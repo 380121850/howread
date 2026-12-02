@@ -77,6 +77,12 @@ public class BilingualSession {
         if (s == null) {
             s = new BilingualSession(book, src, tgt);
             SESSIONS.put(bookPath, s);
+        } else if (book != null && book.isFile()
+                && (s.book == null || !s.book.isFile())) {
+            // a session created before the remote base was assembled holds a
+            // non-file book (empty cache key): upgrade it in place so later
+            // lookups/saves use the real file
+            s.upgradeBook(book);
         }
         return s;
     }
@@ -272,9 +278,14 @@ public class BilingualSession {
             if (com.foobnix.remote.RemoteBook.isRemotePath(path)) {
                 File local = com.foobnix.remote.RemoteBilingualBase
                         .findLocalBaseForBilingual(path);
-                if (local != null) {
-                    bookFile = local;
+                if (local == null) {
+                    // base not assembled yet: creating a session keyed by the
+                    // remote path degrades the cache key to "" and never
+                    // matches the open chain's sha256(base) key
+                    LOG.bench("bilingual attach deferred: remote base not ready " + path);
+                    return;
                 }
+                bookFile = local;
             }
             BilingualSession created = attach(path, bookFile, st.aiBilingualSrc, st.aiBilingualTgt);
             created.hostDc = dc;
@@ -394,10 +405,10 @@ public class BilingualSession {
         }
     }
 
-    private final File book;
+    private volatile File book;
     private final String src;
     private final String tgt;
-    private final TranslationCache cache;
+    private volatile TranslationCache cache;
 
     private volatile Host host;
     // the reader controller currently hosting this session; page feeds reach
@@ -512,6 +523,18 @@ public class BilingualSession {
         for (int i = 0; i < LANES; i++) {
             lanes[i] = new ArrayDeque<String>();
         }
+    }
+
+    private synchronized void upgradeBook(File newBook) {
+        if (newBook == null || !newBook.isFile()) {
+            return;
+        }
+        if (book != null && book.isFile()) {
+            return; // already real
+        }
+        book = newBook;
+        cache = AppState.get().aiSaveTranslation
+                ? new TranslationCache(newBook) : TranslationCache.inMemory(newBook);
     }
 
     public File getBook() {
@@ -1012,6 +1035,10 @@ public class BilingualSession {
             for (BilingualBuilder.Para p : ps) {
                 inFlight.remove(p.md5);
             }
+            // silently placed (streaming) translations were saved to the
+            // in-memory map only: flush once per batch so a paid translation
+            // survives a crash/exit
+            cache.flush();
         }
     }
 
@@ -1048,9 +1075,15 @@ public class BilingualSession {
                 if (num < 1 || num > n) {
                     continue;
                 }
+                int start = Math.min(body.get(i), reply.length());
                 int end = i + 1 < nums.size() ? lineStartOf(reply, body.get(i + 1)) : reply.length();
-                String seg = reply.substring(Math.min(body.get(i), reply.length()),
-                        Math.min(end, reply.length()));
+                if (end < start) {
+                    // marker and body on the same line: lineStartOf returned
+                    // 0, the old substring(start, 0) threw and the whole
+                    // batch was discarded
+                    end = reply.length();
+                }
+                String seg = reply.substring(start, Math.min(end, reply.length()));
                 out[num - 1] = out[num - 1] == null ? seg : out[num - 1] + seg;
             }
             for (int i = 0; i < n; i++) {
@@ -1097,9 +1130,12 @@ public class BilingualSession {
                 if (num < 1 || num > n) {
                     continue;
                 }
+                int start = Math.min(body.get(i), reply.length());
                 int end = lineStartOf(reply, body.get(i + 1));
-                String seg = reply.substring(Math.min(body.get(i), reply.length()),
-                        Math.min(end, reply.length()));
+                if (end < start) {
+                    end = reply.length();
+                }
+                String seg = reply.substring(start, Math.min(end, reply.length()));
                 out[num - 1] = out[num - 1] == null ? seg : out[num - 1] + seg;
             }
             return out;
@@ -1708,6 +1744,12 @@ public class BilingualSession {
             LOG.e(e);
         }
         worker = null;
+        // persist streaming translations that never reached a flush point
+        try {
+            cache.flush();
+        } catch (Throwable t) {
+            LOG.e(t);
+        }
         // the session can outlive the reader in the static SESSIONS map:
         // drop the Activity/controller references so they are not pinned
         host = null;

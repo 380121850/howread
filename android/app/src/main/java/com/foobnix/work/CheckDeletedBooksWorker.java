@@ -45,6 +45,15 @@ public class CheckDeletedBooksWorker extends MessageWorker {
 
         List<FileMeta> all = AppDB.get()
                                   .getAll();
+        // compare canonical paths: the scan returns the configured root form
+        // (/storage/emulated/0/...) while DB rows are stored as /sdcard/...,
+        // so a raw contains() judged the WHOLE library new on every launch
+        final java.util.Set<String> allPaths = new java.util.HashSet<String>();
+        for (FileMeta meta : all) {
+            if (meta != null && meta.getPath() != null) {
+                allPaths.add(com.foobnix.model.MyPath.canonicalize(meta.getPath()));
+            }
+        }
 
         for (FileMeta meta : all) {
             if (meta == null) {
@@ -123,10 +132,11 @@ public class CheckDeletedBooksWorker extends MessageWorker {
             if (isStopped()) {
                 return false;
             }
-            if (!all.contains(meta)) {
-                FileMetaCore.createMetaIfNeedSafe(meta.getPath(), true);
-                newBooks.add(meta.getPath());
-                LOG.d("CheckDeletedBooksWorker", "Add book", meta.getPath());
+            final String canonicalPath = com.foobnix.model.MyPath.canonicalize(meta.getPath());
+            if (!allPaths.contains(canonicalPath)) {
+                FileMetaCore.createMetaIfNeedSafe(canonicalPath, true);
+                newBooks.add(canonicalPath);
+                LOG.d("CheckDeletedBooksWorker", "Add book", canonicalPath);
                 notifyResults = true;
             }
         }

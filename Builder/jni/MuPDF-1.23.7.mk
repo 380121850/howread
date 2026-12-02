@@ -60,6 +60,9 @@ LOCAL_CFLAGS += -DTOFU_CJK_EXT
 
 LOCAL_CFLAGS += -DAA_BITS=8
 LOCAL_CFLAGS += -DFZ_ENABLE_SVG=1
+# HowRead: desktop user-font dir fallback (hr_user_fonts.c) is not part of
+# the Android build; without this the shared html-font.c references it.
+LOCAL_CFLAGS += -DHR_NO_USER_FONTS
 
 
 LOCAL_C_INCLUDES += $(patsubst -I%,$(MUPDF_PATH)/%,$(filter -I%,$(FREETYPE_CFLAGS)))

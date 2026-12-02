@@ -94,6 +94,9 @@ public final class PdfBilingualPageDraw {
      * 段落 bbox（页宽/高分数）经 Page.getPageRegion 映射（自动处理裁边/双页拆分）。
      */
     public static void drawPage(Canvas canvas, Page page, RectF pageBounds, ViewState viewState) {
+        if (kind == PdfBilingualOverlay.KIND_OVERLAY) {
+            return; // mode 1 owns only the overlay badges/cards
+        }
         if (!active) {
             return;
         }

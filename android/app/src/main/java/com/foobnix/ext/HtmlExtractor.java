@@ -31,6 +31,7 @@ public class HtmlExtractor {
     public static FooterNote extract(String inputPath, final String outputDir, boolean force) throws IOException {
         // File file = new File(new File(inputPath).getParent(), OUT_FB2_XML);
         File file = new File(outputDir, OUT_FB2_XML);
+        FileOutputStream out = null;
 
         try {
 
@@ -99,15 +100,15 @@ public class HtmlExtractor {
 
                             Object lock = new Object();
 
-                            FileOutputStream out = new FileOutputStream(new File(CacheZipUtils.CACHE_BOOK_DIR, imageName));
+                            FileOutputStream svgOut = new FileOutputStream(new File(CacheZipUtils.CACHE_BOOK_DIR, imageName));
 
-                            WebViewUtils.renterToPng(imageName, svg, out, lock);
+                            WebViewUtils.renterToPng(imageName, svg, svgOut, lock);
 
                             synchronized (lock) {
                                 lock.wait();
                             }
-                            out.flush();
-                            out.close();
+                            svgOut.flush();
+                            svgOut.close();
 
 
                             findSVG = false;
@@ -127,7 +128,7 @@ public class HtmlExtractor {
             }
             input.close();
 
-            FileOutputStream out = new FileOutputStream(file);
+            out = new FileOutputStream(file);
 
             String string = null;
             if (force) {
@@ -143,10 +144,15 @@ public class HtmlExtractor {
             if (BookCSS.get().isAutoHypens && TxtUtils.isNotEmpty(AppSP.get().hypenLang)) {
                 HypenUtils.applyLanguage(AppSP.get().hypenLang);
                 int bodyInt = string.indexOf("<body");
-                bodyInt = string.indexOf(">", bodyInt);
-
-                string = string.substring(0, bodyInt) + HypenUtils.applyHypnes(string.substring(bodyInt));
-                // string = Jsoup.clean(string, Whitelist.none());
+                if (bodyInt >= 0) {
+                    bodyInt = string.indexOf(">", bodyInt);
+                }
+                if (bodyInt >= 0) {
+                    string = string.substring(0, bodyInt) + HypenUtils.applyHypnes(string.substring(bodyInt));
+                }
+                // No <body> (plain text / tagless html): skip hyphenation
+                // instead of substring(0, -1) -> StringIndexOutOfBounds and a
+                // leaked output stream / 0-byte cache.
             }
             // String string = html.toString();
             if (force) {
@@ -163,6 +169,15 @@ public class HtmlExtractor {
             out.close();
         } catch (Exception e) {
             LOG.e(e);
+        } finally {
+            // the substring() above used to throw before out.close(): the FD
+            // leaked and the cache file stayed 0 bytes (blank page)
+            try {
+                if (out != null) {
+                    out.close();
+                }
+            } catch (Exception ignore) {
+            }
         }
 
         return new FooterNote(file.getPath(), null);

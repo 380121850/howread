@@ -65,6 +65,8 @@ public abstract class HorizontalModeController extends DocumentController {
     /** Remote text book whose full layout is deferred to a background task. */
     private boolean pendingRemoteLayout;
     private float pendingRestorePercent = -1f;
+    /** Outline list is being filled on a background thread. */
+    private volatile boolean outlineLoading;
     /** True while the deferred layout task is inside the native layout call
      * (which holds the global native lock): closing the codec then would
      * block the UI thread until the layout finishes. */
@@ -100,6 +102,7 @@ public abstract class HorizontalModeController extends DocumentController {
         PageImageState.get()
                       .cleanSelectedWords();
         PageImageState.get().pagesText.clear();
+        PageImageState.get().pagesAnnotation.clear();
 
         AppSP.get().isSmartReflow = false;
 
@@ -731,6 +734,34 @@ public abstract class HorizontalModeController extends DocumentController {
         return remoteLanded;
     }
 
+    /**
+     * True while the deferred remote layout has not landed yet: pagesCount is
+     * the provisional 1 (or still growing) and currentPage is 0, so saving
+     * now would persist p=0 or p=1.0 and destroy the real reading position
+     * (SharedBooks' "already read" latch then makes the 100% permanent).
+     */
+    private boolean isProvisionalRemoteLayout() {
+        return pendingRemoteLayout
+                || remoteLayoutRunning
+                || (remoteProgressive && !remoteLanded);
+    }
+
+    @Override public void saveCurrentPage() {
+        if (isProvisionalRemoteLayout()) {
+            LOG.d("_PAGE", "saveCurrentPage skip: remote layout pending");
+            return;
+        }
+        super.saveCurrentPage();
+    }
+
+    @Override public void saveCurrentPageAsync() {
+        if (isProvisionalRemoteLayout()) {
+            LOG.d("_PAGE", "saveCurrentPageAsync skip: remote layout pending");
+            return;
+        }
+        super.saveCurrentPageAsync();
+    }
+
     /** Page count known so far (0 while the deferred layout has not produced
      * its first result). */
     public int getPagesCount() {
@@ -960,6 +991,15 @@ public abstract class HorizontalModeController extends DocumentController {
             return;
         }
 
+        if (outlineLoading) {
+            // First open is still filling the list on the background thread:
+            // hand the panel an empty snapshot. Previously the half-built
+            // list was returned and the adapter (which snapshots at
+            // construction) stayed empty for the rest of the session.
+            outlineResonse.onResultRecive(Collections.emptyList());
+            return;
+        }
+
         if (outline == null) {
             outline = (ArrayList<OutlineLinkWrapper>) CacheZipUtils.loadJavaCache(getCurrentBook());
             if (outline != null) {
@@ -967,9 +1007,11 @@ public abstract class HorizontalModeController extends DocumentController {
                 return;
             }
 
-            outline = new ArrayList<>();
+            outlineLoading = true;
+            final List<OutlineLinkWrapper> filling = new ArrayList<>();
+            outline = filling;
             AppsConfig.executorServiceSingle.execute(() -> {
-
+                boolean success = false;
                 try {
                     for (OutlineLink ol : codeDocument.getOutline()) {
                         if (TempHolder.get().loadingCancelled.get()) {
@@ -987,31 +1029,44 @@ public abstract class HorizontalModeController extends DocumentController {
                             if (ol.getLink() != null && ol.getLink()
                                                           .startsWith("#") && !ol.getLink()
                                                                                  .startsWith("#0")) {
-                                outline.add(
+                                filling.add(
                                         new OutlineLinkWrapper(ol.getTitle(), ol.getLink(), ol.getLevel(), ol.linkUri));
                             } else {
                                 int page = MuPdfLinks.getLinkPageWrapper(ol.docHandle, ol.linkUri) + 1;
                                 page += fb2SplitBaseOffset(ol.linkUri, codeDocument);
-                                outline.add(
+                                filling.add(
                                         new OutlineLinkWrapper(ol.getTitle(), "#" + page, ol.getLevel(), ol.linkUri));
                             }
                         }
                     }
 
-                    CacheZipUtils.savaJavaCache(outline, getCurrentBook());
+                    success = true;
+                    CacheZipUtils.savaJavaCache(filling, getCurrentBook());
 
                     // setOutline(outline);
                     if (outlineResonse != null) {
                         getActivity().runOnUiThread(new Runnable() {
 
                             @Override public void run() {
-                                outlineResonse.onResultRecive(outline);
+                                outlineResonse.onResultRecive(filling);
                             }
                         });
 
                     }
                 } catch (Exception e) {
                     LOG.e(e);
+                } finally {
+                    outlineLoading = false;
+                    if (!success) {
+                        // cancelled/failed: drop the placeholder so the next
+                        // panel open retries instead of sticking to an empty
+                        // outline forever
+                        synchronized (HorizontalModeController.this) {
+                            if (outline == filling) {
+                                outline = null;
+                            }
+                        }
+                    }
                 }
 
             });

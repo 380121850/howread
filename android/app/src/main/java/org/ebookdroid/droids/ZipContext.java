@@ -32,7 +32,10 @@ public class ZipContext extends PdfContext {
             LOG.d("ZipContext", etryPath, cacheFileName.getName());
             if (cacheFileName.exists()) {
                 LOG.d("ZipContext", "FB2 cache exists");
-                return fb2Context.openDocumentInner(etryPath, password);
+                // pass the extracted absolute path: the relative entry name
+                // made Fb2Context.getNotes() throw (footnotes json permanently
+                // empty after this cache-hit path)
+                return fb2Context.openDocumentInner(path, password);
             }
         }
 

@@ -288,7 +288,12 @@ public class AppData {
             final Iterator<SimpleMeta> iterator = res.iterator();
             while (iterator.hasNext()) {
                 SimpleMeta it = iterator.next();
-                String path = SimpleMeta.SyncSimpleMeta(it).getPath();
+                // normalize to the same /sdcard form the DB/library set uses:
+                // comparing the raw internal-storage:/storage/... form dropped
+                // every recent/favorite entry whose shape differed (and the
+                // deleteBy below then missed the DB row)
+                String path = com.foobnix.model.MyPath.canonicalize(
+                        SimpleMeta.SyncSimpleMeta(it).getPath());
                 if (com.foobnix.remote.RemoteBook.isRemotePathLoose(path)
                         || Clouds.isCloud(path) || Clouds.isCloudFile(path)
                         || new File(path).isDirectory()) {

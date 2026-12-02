@@ -5,6 +5,7 @@ import com.foobnix.android.utils.LOG;
 import android.content.Context;
 
 import com.foobnix.android.utils.TxtUtils;
+import com.foobnix.model.AppState;
 import com.foobnix.pdf.info.model.OutlineLinkWrapper;
 import com.foobnix.pdf.info.wrapper.DocumentController;
 
@@ -122,7 +123,11 @@ public class TranslateSession {
         this.tgt = tgt;
         this.lastDc = dc;
         this.book = dc == null ? null : dc.getCurrentBook();
-        this.cache = book == null ? null : TranslationCache.inMemory(book);
+        // honor "save AI translation results": the panel used an in-memory
+        // cache unconditionally, so its paid translations never hit disk
+        this.cache = book == null ? null
+                : (AppState.get().aiSaveTranslation
+                        ? new TranslationCache(book) : TranslationCache.inMemory(book));
         this.outline = dc == null ? null : dc.getCurrentOutline();
         this.suffix = "请把这段文字翻译成" + AiTranslator.targetLangName(tgt)
                 + "，不要启用思考过程，直接回复翻译内容";

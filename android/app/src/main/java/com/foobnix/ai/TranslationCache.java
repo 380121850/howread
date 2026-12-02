@@ -45,6 +45,11 @@ public class TranslationCache {
 
     public TranslationCache(File book) {
         String hash = FileHash.sha256(book);
+        if (hash == null || hash.length() == 0) {
+            // non-file book (remote path / base not assembled): do not share
+            // one ".jsonl" across every such book
+            hash = "nofile-" + Integer.toHexString(book == null ? 0 : book.getPath().hashCode());
+        }
         File dir = new File(AppProfile.SYNC_FOLDER_DEVICE_PROFILE, "ai-translation");
         dir.mkdirs();
         file = new File(dir, hash + ".jsonl");
@@ -132,6 +137,16 @@ public class TranslationCache {
     public synchronized String lookup(String pid, String src, String tgt, String orig) {
         String line = lines.get(key(pid, src, tgt));
         if (line == null) {
+            // The panel keys paragraphs as "chN_h<md5>" while the in-page
+            // pipeline writes "h<md5>": fall back to the md5 tail so cached
+            // translations are shared instead of being paid for again.
+            String md5 = md5FromPid(pid);
+            if (md5 != null) {
+                String tran = doneByTextHash(src, tgt).get(md5);
+                if (TxtUtils.isNotEmpty(tran)) {
+                    return tran;
+                }
+            }
             return null;
         }
         try {

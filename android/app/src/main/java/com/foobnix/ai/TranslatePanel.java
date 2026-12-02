@@ -33,6 +33,11 @@ import java.util.Map;
  */
 public class TranslatePanel {
 
+    /** Single visible panel: constructing a new one dismisses the old one
+     *  (and cancels its session), so two panels cannot stack and burn the
+     *  same translations twice. */
+    private static TranslatePanel CURRENT;
+
     private final Activity a;
     private final ViewGroup host;
     private final View panel;
@@ -93,6 +98,12 @@ public class TranslatePanel {
         }
         panel.setLayoutParams(lp);
         host.addView(panel);
+        synchronized (TranslatePanel.class) {
+            if (CURRENT != null && CURRENT != this) {
+                CURRENT.dismiss();
+            }
+            CURRENT = this;
+        }
     }
 
     /** Attach to the session driving this panel. */
@@ -239,6 +250,11 @@ public class TranslatePanel {
     }
 
     public void dismiss() {
+        synchronized (TranslatePanel.class) {
+            if (CURRENT == this) {
+                CURRENT = null;
+            }
+        }
         if (session != null) {
             session.cancel();
             session = null;

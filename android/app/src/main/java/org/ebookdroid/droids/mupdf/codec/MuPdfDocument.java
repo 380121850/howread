@@ -731,7 +731,11 @@ public class MuPdfDocument extends AbstractCodecDocument {
         this.h = h;
         if (!isEpub) {
             // Chapter-wise layout only applies to reflowable documents.
-            return getPageCount(w, h, size);
+            // Return "no progressive count" (-1) instead of the full count:
+            // the full count is not partial progress, and treating it as such
+            // made DocumentModel mark every fixed-layout document progressive
+            // (skipping the page-size sidecar and FileMeta.pages forever).
+            return -1;
         }
         TempHolder.lockDiag(Thread.currentThread().getName());
         try {
@@ -767,6 +771,13 @@ public class MuPdfDocument extends AbstractCodecDocument {
         final CodecPageInfo info = new CodecPageInfo();
         TempHolder.lockDiag(Thread.currentThread().getName());
         try {
+            // Re-check under the same lock that freeDocument() takes: a
+            // background size/thumbnail task may have passed an outer
+            // liveness check before the document was freed (native UAF).
+            if (isRecycled()) {
+                LOG.d("getPageInfo", "getPageInfo isRecycled");
+                return null;
+            }
             final int res = getPageInfo(documentHandle, pageNumber + 1, info);
             if (res == -1) {
                 return null;
@@ -796,6 +807,10 @@ public class MuPdfDocument extends AbstractCodecDocument {
         TempHolder.lockDiag(Thread.currentThread().getName());
         try {
 
+            if (isRecycled()) {
+                LOG.d("getMeta", "getMeta isRecycled");
+                return "";
+            }
             if (true) {
                 return getMeta(documentHandle, option);
             }

@@ -93,7 +93,7 @@ public class AddWebDavDialog {
             }
             final String feedUrl = WebDavStore.trimSlash(url.getText().toString().trim());
             final String loginText = login.getText().toString().trim();
-            final String passwordText = password.getText().toString().trim();
+            final String passwordText = password.getText().toString();
             final boolean trustAll = trustCerts != null && trustCerts.isChecked();
             if (TxtUtils.isEmpty(feedUrl) || "http://".equals(feedUrl)) {
                 Toast.makeText(a, R.string.incorrect_value, Toast.LENGTH_SHORT).show();
@@ -124,7 +124,7 @@ public class AddWebDavDialog {
         browseBtn.setOnClickListener(v -> {
             final String feedUrl = WebDavStore.trimSlash(url.getText().toString().trim());
             final String loginText = login.getText().toString().trim();
-            final String passwordText = password.getText().toString().trim();
+            final String passwordText = password.getText().toString();
             final boolean trustAll = trustCerts != null && trustCerts.isChecked();
             if (TxtUtils.isEmpty(feedUrl) || "http://".equals(feedUrl)) {
                 Toast.makeText(a, R.string.incorrect_value, Toast.LENGTH_SHORT).show();
@@ -144,7 +144,7 @@ public class AddWebDavDialog {
                 final String feedUrl = WebDavStore.trimSlash(url.getText().toString().trim());
                 final String title = name.getText().toString().trim();
                 final String loginText = login.getText().toString().trim();
-                final String passwordText = password.getText().toString().trim();
+                final String passwordText = password.getText().toString();
                 final boolean trustAll = trustCerts != null && trustCerts.isChecked();
                 if (TxtUtils.isEmpty(feedUrl)) {
                     Toast.makeText(a, R.string.incorrect_value, Toast.LENGTH_SHORT).show();

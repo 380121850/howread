@@ -39,9 +39,13 @@ public class RtfExtract {
     public static FooterNote extract(String inputPath, final String outputDir, final String fileName) throws IOException {
 
         File file = new File(outputDir, fileName);
+        // write to .part first: the old code truncated the final cache file on
+        // construction, so a parse failure left a half/empty HTML that the
+        // "kept:" latch adopted permanently
+        File part = new File(outputDir, fileName + ".part");
         try {
 
-            final PrintWriter writer = new PrintWriter(file);
+            final PrintWriter writer = new PrintWriter(part);
 
             writer.println("<!DOCTYPE html>");
             writer.println("<html>");
@@ -222,8 +226,13 @@ public class RtfExtract {
 
             writer.close();
 
+            if (part.length() > 0 && part.renameTo(file)) {
+                return new FooterNote(file.getPath(), null);
+            }
+            part.delete();
         } catch (Exception e) {
             LOG.e(e);
+            part.delete();
         }
         return new FooterNote(file.getPath(), null);
     }

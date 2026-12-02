@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.widget.Toast;
 
+import com.foobnix.ai.IapStub;
 import com.foobnix.model.AppProfile;
 import com.foobnix.model.AppSP;
 import com.foobnix.pdf.info.AppsConfig;
@@ -35,18 +36,17 @@ public class StubBillingDelegate implements BillingDelegate {
      * Whether the pro unlock (IAP) has been purchased. Hard false for every
      * non-pro flavor (fdroid has no pro features and no IAP by design).
      *
-     * TEMPORARY (2026-09, v1.3.2): the pro flavor unlocks everything by
-     * default so the remote-reading features can be verified on real
-     * devices without the stub purchase. Restore the original
-     * {@code IapStub.UNLOCKED || AppSP.get().iapProUnlocked} logic when the
-     * real billing integration lands.
+     * The pro flavor uses the build-time stub flag ({@link IapStub#UNLOCKED},
+     * -PiapStub=true builds only) ORed with the device-local purchase flag
+     * set by the stub purchase dialog. This keeps real billing as the only
+     * source of truth while still allowing an explicitly unlocked test build.
      */
     @Override
     public boolean isProUnlocked() {
         if (!AppsConfig.isProFlavor()) {
             return false;
         }
-        return true;
+        return IapStub.UNLOCKED || AppSP.get().iapProUnlocked;
     }
 
     /** Display name of the unlock channel (stub: local key; future: App Store / 小米 / 华为). */

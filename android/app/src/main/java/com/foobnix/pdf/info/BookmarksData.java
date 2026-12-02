@@ -43,16 +43,33 @@ public class BookmarksData {
             bookmark.p = 0;
         }
         try {
-            LinkedJSONObject obj = IO.readJsonObject(AppProfile.syncBookmarks);
-            // the key is the creation timestamp in ms: two bookmarks created
-            // in the same millisecond shared a key and the second silently
-            // replaced the first. Nudging t keeps the key numeric, so
-            // remove()/tombstones/sync keep working unchanged.
-            while (obj.has("" + bookmark.t)) {
-                bookmark.t += 1;
+            File target = AppProfile.syncBookmarks;
+            LinkedJSONObject obj = IO.readJsonObject(target);
+            boolean exists = obj.has("" + bookmark.t);
+            // A bookmark loaded from another profile file keeps that file as
+            // its owner: edit it there instead of writing a second copy into
+            // the current profile (which showed up as a duplicate after any
+            // edit and made floating bookmarks grow on every page turn).
+            if (!exists && bookmark.file != null && !bookmark.file.equals(target)) {
+                LinkedJSONObject other = IO.readJsonObject(bookmark.file);
+                if (other.has("" + bookmark.t)) {
+                    target = bookmark.file;
+                    obj = other;
+                    exists = true;
+                }
+            }
+            if (!exists) {
+                // New bookmark: two created in the same millisecond shared a
+                // key and the second silently replaced the first. Nudging t
+                // keeps the key numeric, so remove()/tombstones/sync keep
+                // working unchanged. Existing bookmarks are never nudged.
+                while (obj.has("" + bookmark.t)) {
+                    bookmark.t += 1;
+                }
             }
             obj.put("" + bookmark.t, Objects.toJSONObject(bookmark));
-            IO.writeObjSync(AppProfile.syncBookmarks, obj);
+            IO.writeObjSync(target, obj);
+            bookmark.file = target;
         } catch (Exception e) {
             LOG.e(e);
         }

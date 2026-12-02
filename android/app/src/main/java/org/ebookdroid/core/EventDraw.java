@@ -264,8 +264,10 @@ public class EventDraw implements IEvent {
 
         if (page.selectionAnnotion != null) {
             final RectF rect = page.getPageRegion(pageBounds, new RectF(page.selectionAnnotion));
-            rect.offset(-viewState.viewBase.x, -viewState.viewBase.y);
-            canvas.drawRect(rect, p);
+            if (rect != null) {
+                rect.offset(-viewState.viewBase.x, -viewState.viewBase.y);
+                canvas.drawRect(rect, p);
+            }
         }
 
         if (page.selectedText.isEmpty()) {
@@ -273,6 +275,10 @@ public class EventDraw implements IEvent {
         }
         for (RectF selected : page.selectedText) {
             final RectF rect = page.getPageRegion(pageBounds, new RectF(selected));
+            if (rect == null) {
+                // the rect lies in the other half of a cut-page clone
+                continue;
+            }
             rect.offset(-viewState.viewBase.x, -viewState.viewBase.y);
             canvas.drawRect(rect, p);
         }

@@ -173,10 +173,10 @@ public class EpubExtractor extends BaseExtractor {
                 boolean skipInvalidCss = false;
 
                 while ((line = in.readLine()) != null) {
-                    if (line.indexOf('.', 200) > 0) {
-                        skipInvalidCss = true;
-                        break;
-                    }
+                    // The old heuristic dropped any CSS line with a '.' after
+                    // column 200 - every minified stylesheet - leaving the
+                    // opf references dangling (styles vanished as soon as
+                    // hyphenation/enhancement was enabled). Keep the text.
                     writer.println(line);
                 }
                 writer.close();

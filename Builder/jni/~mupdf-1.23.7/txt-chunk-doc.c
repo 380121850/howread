@@ -105,17 +105,6 @@ txtchunk_read_chapter(fz_context *ctx, txtchunk_document *doc, int k)
             fz_append_data(ctx, buf, scratch, n);
             got += n;
         }
-        while (got < want + TXTCHUNK_EXTEND)
-        {
-            int c = fz_peek_byte(ctx, doc->stream);
-            if (c == EOF)
-                break;
-            (void)fz_read_byte(ctx, doc->stream);
-            fz_append_byte(ctx, buf, (unsigned char)c);
-            got++;
-            if (c == '\n')
-                break;
-        }
         fz_append_byte(ctx, buf, 0);
     }
     fz_catch(ctx)
@@ -369,42 +358,51 @@ txtchunk_open_document_with_stream(fz_context *ctx, fz_stream *file)
         doc->chapters = fz_malloc_array(ctx, doc->nchapters, txtchunk_chapter);
         memset(doc->chapters, 0, doc->nchapters * sizeof(txtchunk_chapter));
         doc->hot_chapter = -1;
-        for (k = 0; k < doc->nchapters; k++)
         {
-            int64_t left;
-            int64_t off = (int64_t)k * TXTCHUNK_SIZE;
-            if (k > 0 && !doc->utf16_bom)
+            /* HowRead: chunk boundaries are end-aligned to a line break and
+             * each chapter covers exactly [off_k, off_{k+1}). The old fixed
+             * grid started chapter k+1 at 256KB while chapter k's reader
+             * extended to the next line, so that boundary line was rendered
+             * twice (and the read extension contradicted the "covers exactly"
+             * comment). Long lines are capped at TXTCHUNK_EXTEND extra bytes. */
+            int64_t off = 0;
+            int actual = 0;
+            for (k = 0; k < doc->nchapters; k++)
             {
-                /* HowRead: back the chunk start up to a UTF-8 character
-                 * boundary (at most 3 continuation bytes). A fixed-grid start
-                 * inside a multi-byte sequence makes the per-chunk encoding
-                 * sniff fail and the whole chunk would be rendered as
-                 * Latin-1 mojibake. */
-                int back = 0;
-                while (back < 3)
+                int64_t end;
+                if (off >= size)
+                    break;
+                end = off + TXTCHUNK_SIZE;
+                if (end >= size)
                 {
-                    int64_t p = off - back;
-                    int pc;
-                    if (p <= 0)
-                        break;
-                    fz_seek(ctx, file, p, 0);
-                    pc = fz_read_byte(ctx, file);
-                    if (pc == EOF || (pc & 0xC0) != 0x80)
-                        break;
-                    back++;
+                    end = size;
                 }
-                off -= back;
+                else if (!doc->utf16_bom)
+                {
+                    int64_t cap = end + TXTCHUNK_EXTEND;
+                    fz_seek(ctx, file, end, 0);
+                    while (end < cap)
+                    {
+                        int c = fz_read_byte(ctx, file);
+                        if (c == EOF)
+                        {
+                            end = size;
+                            break;
+                        }
+                        end++;
+                        if (c == '\n')
+                            break;
+                    }
+                }
+                doc->chapters[k].off = off;
+                doc->chapters[k].len = end - off;
+                doc->chapters[k].pages = -1;
+                actual++;
+                off = end;
             }
-            doc->chapters[k].off = off;
-            left = size - off;
-            doc->chapters[k].len = left < TXTCHUNK_SIZE ? left : TXTCHUNK_SIZE;
-            doc->chapters[k].pages = -1;
-        }
-        /* HowRead: chunk k covers exactly [off_k, off_{k+1}) so the
-         * backed-off starts leave no gaps between chunks. */
-        for (k = 0; k + 1 < doc->nchapters; k++)
-        {
-            doc->chapters[k].len = doc->chapters[k+1].off - doc->chapters[k].off;
+            if (actual < 1)
+                actual = 1;
+            doc->nchapters = actual;
         }
     }
     fz_catch(ctx)

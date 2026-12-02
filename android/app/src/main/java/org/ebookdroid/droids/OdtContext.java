@@ -36,7 +36,13 @@ public class OdtContext extends PdfContext {
 
     @Override
     public File getCacheFileName(String fileNameOriginal) {
-        fileNameCache = fileNameOriginal + BookCSS.get().isAutoHypens + hyphenKeyPart() + AppSP.get().isDouble + AppState.get().isAccurateFontSize + BookCSS.get().isCapitalLetter;
+        // key covers every setting the converted HTML actually depends on;
+        // the old key listed only irrelevant layout toggles
+        fileNameCache = fileNameOriginal + BookCSS.get().isAutoHypens + hyphenKeyPart()
+                + AppState.get().isReferenceMode + AppState.get().isShowPageNumbers
+                + AppState.get().isShowFooterNotesInText
+                + AppState.get().isEnableTextReplacement + AppState.get().textReplacementHash
+                + AppSP.get().isDouble + AppState.get().isAccurateFontSize + BookCSS.get().isCapitalLetter;
         cacheFile = new File(CacheZipUtils.CACHE_BOOK_DIR, fileNameCache.hashCode() + "-0.html");
         return cacheFile;
     }
@@ -50,7 +56,22 @@ public class OdtContext extends PdfContext {
                 return openTextDoc(fileName, cacheFile.getPath(), password);
             }
 
-            CacheZipUtils.removeFiles(CacheZipUtils.CACHE_BOOK_DIR.listFiles());
+            // Do NOT wipe CACHE_BOOK_DIR: every other book's conversion cache
+            // and footnote json used to be deleted on the first open of a new
+            // ODT. Only this book's own temp products are stale.
+            final String tempBase = fileNameCache.hashCode() + ".tmp";
+            final File[] oldTemps = CacheZipUtils.CACHE_BOOK_DIR.listFiles();
+            if (oldTemps != null) {
+                for (File f : oldTemps) {
+                    if (f.getName().startsWith(tempBase)) {
+                        if (f.isDirectory()) {
+                            CacheZipUtils.removeFiles(new File[]{f});
+                        } else {
+                            f.delete();
+                        }
+                    }
+                }
+            }
 
             LocatedOpenDocumentFile documentFile = new LocatedOpenDocumentFile(fileName);
 
@@ -80,17 +101,34 @@ public class OdtContext extends PdfContext {
             LOG.d("OdtContext create", cacheFile.getPath());
 
 
+            final File rawHtml = new File(root, tempFileName + "-0.html");
+            final File part = new File(cacheFile.getPath() + ".part");
+            boolean ok = false;
             try {
-                FileInputStream in = new FileInputStream(new File(root, tempFileName+"-0.html"));
-                OutputStream out = new BufferedOutputStream(new FileOutputStream(cacheFile));
-
-                HypenUtils.applyLanguage(AppSP.get().hypenLang);
-                Fb2Extractor.generateHyphenFileEpub(new InputStreamReader(in), null, out, null,null,0, new ArrayList<>());
-                out.close();
-                in.close();
-
+                FileInputStream in = new FileInputStream(rawHtml);
+                OutputStream out = new BufferedOutputStream(new FileOutputStream(part));
+                try {
+                    HypenUtils.applyLanguage(AppSP.get().hypenLang);
+                    Fb2Extractor.generateHyphenFileEpub(new InputStreamReader(in), null, out, null, null, 0, new ArrayList<>());
+                    out.flush();
+                } finally {
+                    out.close();
+                    in.close();
+                }
+                ok = part.length() > 0;
+                if (ok && !part.renameTo(cacheFile)) {
+                    ok = false;
+                }
             } catch (Exception e) {
                 LOG.e(e);
+            } finally {
+                if (!ok) {
+                    part.delete();
+                }
+            }
+            if (!ok && rawHtml.isFile() && rawHtml.length() > 0) {
+                // hyphenation failed: the raw translated HTML is valid
+                return openTextDoc(fileName, rawHtml.getPath(), password);
             }
 
         } catch (Exception e) {

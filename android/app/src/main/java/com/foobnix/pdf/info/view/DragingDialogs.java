@@ -2890,7 +2890,9 @@ public class DragingDialogs {
 
                 ListBoxHelper.jumpToBookmark(controller, appBookmark);
 
-                onRefeshUI.run();
+                if (onRefeshUI != null) {
+                    onRefeshUI.run();
+                }
             }
         };
 
@@ -2965,7 +2967,9 @@ public class DragingDialogs {
                     @Override public void onClick(final View v) {
                         TTSEngine.fastTTSBookmakr(controller);
                         closeDialog();
-                        onRefeshUI.run();
+                        if (onRefeshUI != null) {
+                            onRefeshUI.run();
+                        }
                     }
                 };
 
@@ -5477,6 +5481,7 @@ public class DragingDialogs {
                     return txt;
                 }
             };
+            dialog.show("file_not_found");
             return;
         }
 

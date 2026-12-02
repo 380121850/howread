@@ -56,12 +56,14 @@ public abstract class AbstractCodecContext implements CodecContext {
     public void removeTempFilesIfCancel() {
         LOG.d("removeTempFiles2", "remove temp files", TempHolder.get().loadingCancelled.get());
         if (TempHolder.get().loadingCancelled.get()) {
-            //recycle();
+            // Do NOT wipe the shared CACHE_BOOK_DIR / CACHE_TEMP here: that
+            // deleted every OTHER book's converted cache, footnote json and
+            // any conversion currently in progress (three call sites:
+            // Epub/Fb2/Mobi). Each conversion cleans its own .tmp/.part on
+            // failure now, so a global sweep is unnecessary and destructive.
             try {
                 Thread.sleep(1000);
-                CacheZipUtils.removeFiles(CacheZipUtils.CACHE_BOOK_DIR.listFiles());
-                CacheZipUtils.removeFiles(CacheZipUtils.CACHE_TEMP.listFiles());
-            }catch (Exception e){
+            } catch (Exception e) {
                 LOG.w(e);
             }
         }

@@ -908,6 +908,219 @@ def fn18_language(dev, case_id, cfg, fixtures):
             raise TestFail('Chinese UI not restored')
 
 
+
+# ------------------------------------------------------------ 0.9.71 我的珍藏
+def fn19_starred_page(dev, case_id, cfg, fixtures):
+    """我的珍藏独立页 (Android FavoritesFragment2 parity): 抽屉入口、五键
+    工具栏弹单、视图/排序/分区过滤事件、以及视图选择重启后保持."""
+    _ensure_home(dev, cfg)
+    with dev.step(case_id, 'drawer entry opens the starred page'):
+        dev.hilog_clear()
+        if not dev.click_id('top_menu_btn'):
+            raise TestFail('top-left menu button not found')
+        time.sleep(0.8)
+        if not dev.click_id('drawer_nav_4'):
+            dev.save_dump('star_nav_fail')
+            raise TestFail('drawer starred row not found')
+        if dev.wait_event('star_page', timeout=15) is None:
+            raise TestFail('star_page event missing')
+    with dev.step(case_id, 'view menu switches to grid (网格)'):
+        dev.hilog_clear()
+        if not dev.click_id('star_view_btn'):
+            raise TestFail('star view button not found')
+        if not dev.click_id('star_view_2'):
+            dev.save_dump('star_view_fail')
+            raise TestFail('star view grid row not found')
+        ev = dev.wait_event('star_mode', timeout=15)
+        if ev is None or ev['kv'].get('id') != '2':
+            raise TestFail('star_mode id=2 not reported: %r' % (ev and ev['kv'],))
+        time.sleep(0.8)
+    with dev.step(case_id, 'sort menu selects date-added (添加日期)'):
+        dev.hilog_clear()
+        if not dev.click_id('star_sort_btn'):
+            raise TestFail('star sort button not found')
+        if not dev.click_id('star_sort_0'):
+            dev.save_dump('star_sort_fail')
+            raise TestFail('star sort row not found')
+        ev = dev.wait_event('star_sort', timeout=15)
+        if ev is None or ev['kv'].get('id') != '0':
+            raise TestFail('star_sort id=0 not reported: %r' % (ev and ev['kv'],))
+        time.sleep(0.8)
+    with dev.step(case_id, 'section filter toggles books off/on'):
+        dev.hilog_clear()
+        if not dev.click_id('star_filter_btn'):
+            raise TestFail('star filter button not found')
+        if not dev.click_id('star_fbooks'):
+            dev.save_dump('star_filter_fail')
+            raise TestFail('books filter row not found')
+        ev = dev.wait_event('star_filter', timeout=15)
+        if ev is None or ev['kv'].get('books') != 'off':
+            raise TestFail('star_filter books=off not reported: %r' % (ev and ev['kv'],))
+        time.sleep(0.5)
+        dev.hilog_clear()
+        dev.click_id('star_fbooks')
+        ev = dev.wait_event('star_filter', timeout=15)
+        if ev is None or ev['kv'].get('books') != 'on':
+            raise TestFail('star_filter books=on not reported: %r' % (ev and ev['kv'],))
+        time.sleep(0.5)
+        dev.click_xy(200, 1600)  # dismiss the popup via its mask
+        time.sleep(0.6)
+    with dev.step(case_id, 'view choice survives a cold restart'):
+        dev.stop_app()
+        time.sleep(1.5)
+        dev.start_app()
+        if not dev.wait_home(timeout=30):
+            raise TestFail('home not restored after restart')
+        dev.hilog_clear()
+        if not dev.click_id('top_menu_btn') or not dev.click_id('drawer_nav_4'):
+            raise TestFail('drawer nav missing after restart')
+        ev = dev.wait_event('star_page', timeout=15)
+        if ev is None or ev['kv'].get('mode') != '2':
+            dev.save_dump('star_persist_fail')
+            raise TestFail('starViewMode not persisted: %r' % (ev and ev['kv'],))
+        dev.click_id('subpage_back')
+        time.sleep(1.0)
+
+def fn20_bm_notes_page(dev, case_id, cfg, fixtures):
+    """0.9.71: 书签笔记页对齐安卓 BookmarksFragment2 — 按书籍分组默认、
+    时间/书籍视图切换、配置弹单、书籍详情、条目删除、阅读器返回即时刷新。"""
+    _ensure_home(dev, cfg)
+    with dev.step(case_id, 'reader quick bookmark fires bookmark_added'):
+        _open_book(dev, 'Alice', expect_pages=82)
+        _ensure_toolbar(dev)
+        if not dev.click_id('reader_btn_bm_toggle'):
+            dev.save_dump('bm20_key_fail')
+            raise TestFail('bookmark key not clickable')
+        got = _wait_any(dev, ['快速书签', 'Quick bookmark', '添加', 'Add'], timeout=8)
+        if not got:
+            dev.save_dump('bm20_dialog_fail')
+            raise TestFail('bookmark dialog not shown')
+        dev.hilog_clear()
+        if not dev.click_id('reader_bm_quick'):
+            dev.save_dump('bm20_quick_fail')
+            raise TestFail('quick bookmark button not clickable')
+        ev = dev.wait_event('bookmark_added', timeout=8)
+        if not ev:
+            # current page may already carry a bookmark (dup skip) — close the
+            # dialog, turn one page via the volume key and retry once
+            dev.click_id('reader_bm_close')
+            time.sleep(0.6)
+            dev.shell('uitest uiInput keyEvent 17')
+            time.sleep(1.4)
+            for _ in range(3):
+                if _toolbar_visible(dev):
+                    break
+                dev.click_xy(660, 1400)
+                time.sleep(1.0)
+            dev.click_id('reader_btn_bm_toggle')
+            time.sleep(0.8)
+            dev.hilog_clear()
+            if not dev.click_id('reader_bm_quick'):
+                dev.save_dump('bm20_quick_retry_fail')
+                raise TestFail('quick bookmark button not clickable (retry)')
+            ev = dev.wait_event('bookmark_added', timeout=8)
+        if not ev:
+            dev.save_dump('bm20_add_fail')
+            raise TestFail('bookmark_added not fired for quick add')
+    with dev.step(case_id, 'returning from reader reloads bookmark data'):
+        dev.hilog_clear()
+        _exit_reader(dev)
+        # onPageShow must refresh the 书签笔记 data (the fix under test)
+        ev2 = dev.wait_event('bm_data_loaded', timeout=8)
+        if not ev2:
+            dev.save_dump('bm20_evt_fail')
+            raise TestFail('bm_data_loaded not fired on page show')
+    with dev.step(case_id, 'by-book group listed (default mode)'):
+        if not dev.click_id('top_menu_btn') or not dev.click_id('drawer_nav_3'):
+            dev.save_dump('bm20_nav_fail')
+            raise TestFail('drawer bookmark nav failed')
+        time.sleep(1.2)
+        grp = None
+        for _ in range(6):
+            grp = dev.find(id_='bm_group_row')
+            if grp is not None:
+                break
+            time.sleep(0.6)
+        if grp is None:
+            # the view mode persists across runs — a prior run may have left
+            # 按时间; switch back via the view menu and re-check
+            dev.click_id('bm_view_btn')
+            time.sleep(0.8)
+            dev.click_id('bm_view_book')
+            time.sleep(1.2)
+            for _ in range(6):
+                grp = dev.find(id_='bm_group_row')
+                if grp is not None:
+                    break
+                time.sleep(0.6)
+        if grp is None:
+            dev.save_dump('bm20_group_fail')
+            raise TestFail('by-book group row not shown')
+    with dev.step(case_id, 'view menu switches time/book modes'):
+        if not dev.click_id('bm_view_btn'):
+            dev.save_dump('bm20_view_fail')
+            raise TestFail('view button not clickable')
+        if not dev.wait_text('按时间', timeout=6):
+            dev.save_dump('bm20_view_menu_fail')
+            raise TestFail('view menu not shown')
+        dev.click_id('bm_view_time')
+        time.sleep(1.0)
+        if not dev.wait_text('快速书签', timeout=8):
+            dev.save_dump('bm20_time_fail')
+            raise TestFail('time-mode entry rows not shown')
+        if not dev.click_id('bm_view_btn') or not dev.wait_text('按书籍', timeout=6):
+            dev.save_dump('bm20_view2_fail')
+            raise TestFail('view menu not reopened')
+        dev.click_id('bm_view_book')
+        time.sleep(1.0)
+        for _ in range(6):
+            if dev.find(id_='bm_group_row') is not None:
+                break
+            time.sleep(0.6)
+        if dev.find(id_='bm_group_row') is None:
+            dev.save_dump('bm20_group2_fail')
+            raise TestFail('by-book mode did not restore')
+    with dev.step(case_id, 'config menu opens with its switches'):
+        if not dev.click_id('bm_cfg_btn'):
+            dev.save_dump('bm20_cfg_fail')
+            raise TestFail('config button not clickable')
+        if not dev.wait_text('显示快速书签', timeout=6):
+            dev.save_dump('bm20_cfg_menu_fail')
+            raise TestFail('config menu not shown')
+        dev.click_xy(660, 2500)  # tap the mask below the popup to dismiss
+        time.sleep(0.8)
+    with dev.step(case_id, 'book group opens detail and back'):
+        if not dev.click_id('bm_group_row'):
+            dev.save_dump('bm20_grpclick_fail')
+            raise TestFail('group row not clickable')
+        time.sleep(1.2)
+        if not dev.wait_text('快速书签', timeout=8):
+            dev.save_dump('bm20_detail_fail')
+            raise TestFail('detail entries not shown')
+        if not dev.click_id('bm_detail_back'):
+            dev.save_dump('bm20_back_fail')
+            raise TestFail('detail back not clickable')
+        time.sleep(1.0)
+        if dev.find(id_='bm_group_row') is None:
+            dev.save_dump('bm20_grpback_fail')
+            raise TestFail('did not return to group list')
+    with dev.step(case_id, 'entry delete refreshes the list'):
+        # switch to time mode so each flat row carries its own ✖ delete key
+        dev.click_id('bm_view_btn')
+        time.sleep(0.8)
+        dev.click_id('bm_view_time')
+        time.sleep(1.0)
+        dev.hilog_clear()
+        if not dev.click_text('✖'):
+            dev.save_dump('bm20_del_fail')
+            raise TestFail('entry delete button not clickable')
+        if not dev.wait_event('bm_data_loaded', timeout=8):
+            dev.save_dump('bm20_del_evt_fail')
+            raise TestFail('bm_data_loaded not fired after delete')
+        dev.key('Back')
+        time.sleep(0.8)
+
+
 ALL = [
     ('FN-01', '开书 EPUB 事件链', fn01_open_epub),
     ('FN-02', '音量键翻页页码递增', fn02_page_turn),
@@ -927,4 +1140,6 @@ ALL = [
     ('FN-16', '远程书在线打开', fn16_remote_open),
     ('FN-17', 'AI 配置连通(mock)', fn17_ai_config),
     ('FN-18', '语言切换冷启生效', fn18_language),
+    ('FN-19', '我的珍藏页工具栏', fn19_starred_page),
+    ('FN-20', '书签笔记子页刷新', fn20_bm_notes_page),
 ]

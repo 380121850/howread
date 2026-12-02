@@ -304,8 +304,15 @@ public class DjvuPage extends AbstractCodecPage {
     }
 
     private boolean renderPageWrapper(long pageHandle, long contextHandle, int targetWidth, int targetHeight, float pageSliceX, float pageSliceY, float pageSliceWidth, float pageSliceHeight, int[] buffer, int renderMode) {
+        // Same global native serialization as MuPdfPage: a cover/thumbnail
+        // task and the decode thread can otherwise render the same
+        // ddjvu_document_t concurrently (djvulibre is not thread-safe).
+        TempHolder.lock.lock();
+        try {
             return renderPage(pageHandle, contextHandle, targetWidth, targetHeight, pageSliceX, pageSliceY, pageSliceWidth, pageSliceHeight, buffer, renderMode);
-
+        } finally {
+            TempHolder.lock.unlock();
+        }
     }
 
     private boolean renderPageBitmapWrapper(long pageHandle, long contextHandle, int targetWidth, int targetHeight, float pageSliceX, float pageSliceY, float pageSliceWidth, float pageSliceHeight, Bitmap bitmap, int renderMode) {

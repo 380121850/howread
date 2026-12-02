@@ -26,6 +26,9 @@ import java.util.Set;
  */
 public class BookWarmer {
     private static final int MAX_WARM_BOOKS = 5;
+    /** Upper bound of books warmed in one scan: a misdetected "whole library
+     *  is new" must not queue hundreds of full layouts. */
+    private static final int MAX_WARM_PER_RUN = 50;
     private static final Set<String> warmed = Collections.synchronizedSet(new LinkedHashSet<String>());
 
     public static void warmAsync(final List<String> paths) {
@@ -35,6 +38,9 @@ public class BookWarmer {
         final List<String> todo = new ArrayList<String>();
         synchronized (warmed) {
             for (String path : paths) {
+                if (todo.size() >= MAX_WARM_PER_RUN) {
+                    break;
+                }
                 if (path == null || warmed.contains(path) || !new File(path).isFile()) {
                     continue;
                 }

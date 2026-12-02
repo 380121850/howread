@@ -35,6 +35,9 @@ export interface RecentBook {
   genre: string;
   /* Phase 2: reading status 0=unread 1=reading 2=finished */
   status: number;
+  /* 0.9.71: favorite timestamp (epoch ms, 0 = unknown) - Android
+   * SimpleMeta.time / FileMeta.isStarTime parity; drives the 添加日期 sort */
+  starTime?: number;
 }
 
 /** Derive a reading status from page progress (0 unread / 1 reading / 2 finished). */
@@ -232,7 +235,10 @@ export async function saveRecentBook(ctx: Context, book: RecentBook): Promise<vo
       tags: (old !== undefined && (book.tags === undefined || book.tags.length === 0)) ? old.tags : book.tags,
       series: (old !== undefined && (book.series === undefined || book.series.length === 0)) ? old.series : book.series,
       genre: (old !== undefined && (book.genre === undefined || book.genre.length === 0)) ? old.genre : book.genre,
-      status: status
+      status: status,
+      /* 0.9.71: keep the favorite timestamp unless this save carries one */
+      starTime: (old !== undefined && typeof book.starTime !== 'number')
+        ? (old.starTime || 0) : (book.starTime || 0)
     };
     if (rehomePath.length > 0 && old !== undefined && book.page === 0) {
       /* the fresh import carries no position - adopt the archived one
@@ -375,7 +381,11 @@ export async function getRecentBooks(ctx: Context): Promise<RecentBook[]> {
           tags: Array.isArray(b.tags) ? b.tags as string[] : [],
           series: typeof b.series === 'string' ? b.series : '',
           genre: typeof b.genre === 'string' ? b.genre : '',
-          status: typeof b.status === 'number' ? b.status : deriveStatus(b.page, b.totalPages)
+          status: typeof b.status === 'number' ? b.status : deriveStatus(b.page, b.totalPages),
+          /* 0.9.71: backfill - legacy starred books take their last-read
+           * time as the favorite timestamp (best available approximation) */
+          starTime: typeof b.starTime === 'number' ? b.starTime
+            : (b.star === true ? (Date.parse(b.lastRead) || 0) : 0)
         };
         list.push(clean);
       }
@@ -405,6 +415,8 @@ export async function toggleStar(ctx: Context, path: string): Promise<boolean> {
   for (let i = 0; i < list.length; i++) {
     if (list[i].path === path) {
       list[i].star = !list[i].star;
+      /* 0.9.71: timestamp the moment a book joins/leaves the favorites */
+      list[i].starTime = list[i].star ? Date.now() : 0;
       newStar = list[i].star;
       break;
     }

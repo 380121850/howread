@@ -137,7 +137,9 @@ public class TxtExtract {
             encoding = ExtUtils.determineTxtEncoding(new FileInputStream(inputPath));
         }
 
-        final String key = inputPath.hashCode() + "_" + BookCSS.get().isAutoHypens + AppSP.get().hypenLang
+        final File inputFile = new File(inputPath);
+        final String key = inputPath.hashCode() + "_" + inputFile.length() + "_" + inputFile.lastModified()
+                + "_" + BookCSS.get().isAutoHypens + AppSP.get().hypenLang
                 + encoding + AppState.get().isCharacterEncoding + "_epubv2";
         File epubFile = new File(outputDir, key.hashCode() + "_.epub");
         if (epubFile.isFile() && epubFile.length() > 0) {

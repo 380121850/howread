@@ -301,6 +301,30 @@ export interface ReaderSettings {
   /** Top/bottom tap zones (vertical mode; same action codes as left/right) */
   tapTopAction: number;
   tapBottomAction: number;
+
+  /* ---- 0.9.71: 我的珍藏 page (Android FavoritesFragment2 starsMode /
+   * sortByFavorite parity; persisted across restarts) ---- */
+  /** Starred page view mode: 0=列表 1=简表 2=网格 3=封面 */
+  starViewMode: number;
+  /** Starred page sort: 0=添加日期 1=文件名 2=时间 3=文件大小 4=标题
+   *  5=作者 6=丛书编号 7=页数 8=格式 */
+  starSortMode: number;
+  /** Starred page sort direction (false = descending, newest first) */
+  starSortAsc: boolean;
+  /** Starred page sections: show the tag rows */
+  starShowTags: boolean;
+  /** Starred page sections: show the playlist rows */
+  starShowPlaylists: boolean;
+  /** Starred page sections: show the book list */
+  starShowBooks: boolean;
+  /* ---- 0.9.71: 书签笔记 page (Android BookmarksFragment2 bookmarksMode /
+   * isShowFastBookmarks / isShowOnlyAvailabeBooks parity) ---- */
+  /** 书签笔记 view mode: 0=按书籍 (default) 1=按时间 */
+  bmViewMode: number;
+  /** 书签笔记 config: show quick-bookmark entries */
+  bmShowQuick: boolean;
+  /** 书签笔记 config: only entries whose book file still exists */
+  bmOnlyExisting: boolean;
 }
 
 const PREF_NAME = 'librera_settings';
@@ -476,7 +500,19 @@ export function defaultSettings(): ReaderSettings {
       linkColorDay: '',
       linkColorNight: '',
       tapTopAction: 0,
-      tapBottomAction: 1
+      tapBottomAction: 1,
+      /* 0.9.71: starred page defaults (Android starsMode=MODE_LIST_COMPACT
+       * 简表, sortByFavorite=STAR_TIME 添加日期 descending) */
+      starViewMode: 1,
+      starSortMode: 0,
+      starSortAsc: false,
+      starShowTags: true,
+      starShowPlaylists: true,
+      starShowBooks: true,
+      /* 0.9.71: 书签笔记 defaults (Android bookmarksMode=BY_BOOK) */
+      bmViewMode: 0,
+      bmShowQuick: true,
+      bmOnlyExisting: false
   };
 }
 
@@ -697,7 +733,20 @@ export async function loadSettings(ctx: Context): Promise<ReaderSettings> {
       linkColorDay: typeof r.linkColorDay === 'string' ? r.linkColorDay : '',
       linkColorNight: typeof r.linkColorNight === 'string' ? r.linkColorNight : '',
       tapTopAction: typeof r.tapTopAction === 'number' ? r.tapTopAction : 0,
-      tapBottomAction: typeof r.tapBottomAction === 'number' ? r.tapBottomAction : 1
+      tapBottomAction: typeof r.tapBottomAction === 'number' ? r.tapBottomAction : 1,
+      /* 0.9.71: starred page fields (range-clamped) */
+      starViewMode: typeof r.starViewMode === 'number' && r.starViewMode >= 0 && r.starViewMode <= 3
+        ? r.starViewMode : d.starViewMode,
+      starSortMode: typeof r.starSortMode === 'number' && r.starSortMode >= 0 && r.starSortMode <= 8
+        ? r.starSortMode : d.starSortMode,
+      starSortAsc: r.starSortAsc === true,
+      starShowTags: r.starShowTags !== false,
+      starShowPlaylists: r.starShowPlaylists !== false,
+      starShowBooks: r.starShowBooks !== false,
+      bmViewMode: typeof r.bmViewMode === 'number' && r.bmViewMode >= 0 && r.bmViewMode <= 1
+        ? r.bmViewMode : d.bmViewMode,
+      bmShowQuick: r.bmShowQuick !== false,
+      bmOnlyExisting: r.bmOnlyExisting === true
     };
     return s;
   } catch (e) {

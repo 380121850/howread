@@ -125,6 +125,11 @@ public class EntryAdapter extends AppRecycleAdapter<Entry, RecyclerView.ViewHold
                     }
                 });
             } else {
+                // recycled row: clear the previous entry's link listener and
+                // link colour instead of leaving them on this book's author
+                holder.author.setOnClickListener(null);
+                holder.author.setClickable(false);
+                holder.author.setTextColor(holder.author.getTextColors().getDefaultColor());
             }
 
         } else {
@@ -209,7 +214,7 @@ public class EntryAdapter extends AppRecycleAdapter<Entry, RecyclerView.ViewHold
 
             } else if (link.isImageLink()) {
                 if (TxtUtils.isNotEmpty(imgLink)) {
-                    if (link.rel.contains("thumbnail")) {
+                    if (link.rel != null && link.rel.contains("thumbnail")) {
                         continue;
                     }
                 }

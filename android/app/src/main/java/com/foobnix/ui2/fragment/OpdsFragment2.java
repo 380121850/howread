@@ -1624,7 +1624,8 @@ public class OpdsFragment2 extends UIFragment<Entry> {
 
                 @Override
                 public void run() {
-                    url = popStack();
+                    // the fallback below already popped one level; popping
+                    // again here moved two levels back and skipped the reload
                 }
             });
             // unreachable catalog: fall back to the parent (or the root when

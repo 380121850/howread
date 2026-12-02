@@ -533,13 +533,17 @@ public class RemoteBookOpener {
                     }
                     LOG.remote("fetchToCache 100%: " + fmtMB(session.size)
                             + " in " + (android.os.SystemClock.elapsedRealtime() - fetchT0) / 1000 + "s");
-                    java.io.FileWriter tw = new java.io.FileWriter(tagFile);
-                    tw.write(session.versionTag == null ? "" : session.versionTag);
-                    tw.close();
                     if (!part.renameTo(target)) {
                         part.delete();
                         throw new java.io.IOException("cannot move the downloaded copy into place");
                     }
+                    // Write the tag only after the rename succeeded: the old
+                    // order left "old content + new version tag" behind when
+                    // the rename failed, and isCopyCurrent() then trusted the
+                    // stale copy forever.
+                    java.io.FileWriter tw = new java.io.FileWriter(tagFile);
+                    tw.write(session.versionTag == null ? "" : session.versionTag);
+                    tw.close();
                     done = true;
                 } catch (Exception e) {
                     LOG.e(e);

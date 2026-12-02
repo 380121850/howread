@@ -395,6 +395,9 @@ public class AiTranslateDialog {
 
     private static void startTranslation(final Activity a, final DocumentController dc,
             final String src, final String tgt) {
+        // opening the panel twice used to leave the old session's workers
+        // running: the same paragraphs were requested (and paid) twice
+        TranslateSession.cancelCurrent();
         // page-aware session: the panel follows the reader position, later
         // pages keep translating in the background
         final TranslateSession session = new TranslateSession(a.getApplicationContext(), dc, src, tgt);

@@ -182,7 +182,13 @@ public class ZipDialog {
             }
 
             String outFileName = ExtUtils.getFileName(fileName);
-            File out = new File(CacheZipUtils.CACHE_RECENT, outFileName);
+            // key by the source archive identity as well: the bare entry name
+            // made archive B reuse archive A's same-named entry
+            String archiveKey = Integer.toHexString((file.getAbsolutePath() + ":"
+                    + file.length() + ":" + file.lastModified()).hashCode());
+            File archiveDir = new File(CacheZipUtils.CACHE_RECENT, archiveKey);
+            archiveDir.mkdirs();
+            File out = new File(archiveDir, outFileName);
             if (out.isFile()) {
                 return out;
             }

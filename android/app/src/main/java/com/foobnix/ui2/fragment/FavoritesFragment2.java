@@ -360,7 +360,11 @@ public class FavoritesFragment2 extends UIFragment<FileMeta> {
 //                    int count = AppDB.get()
 //                                     .getAllWithTag(tag)
 //                                     .size();
-                    m.setPathTxt(pair.first + " (" + pair.second + ")");
+                    // data (tag name) and display (tag + count) are separate:
+                    // the click handler searches by pathTxt, so the count must
+                    // not be part of it (every tag search returned empty)
+                    m.setPathTxt(pair.first);
+                    m.setTitle(pair.first + " (" + pair.second + ")");
                     all.add(m);
                 }
 

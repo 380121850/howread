@@ -30,6 +30,7 @@
              onActivityResult override. -->
         <activity
             android:name="mobi.librera.libgoogle.IapPurchaseActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode|density"
             android:exported="false"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
 

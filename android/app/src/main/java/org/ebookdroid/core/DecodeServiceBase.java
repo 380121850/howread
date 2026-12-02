@@ -61,6 +61,10 @@ public class DecodeServiceBase implements DecodeService {
     final Map<PageTreeNode, DecodeTask> decodingTasks = new IdentityHashMap<PageTreeNode, DecodeTask>();
     final List<Task> tasks = Collections.synchronizedList(new ArrayList<Task>());
     ExecutorRunnable executor = new ExecutorRunnable();
+    /** Decode threads of ExecutorRunnable instances replaced by restore().
+     *  The final drain must join these too: a task started before onStop can
+     *  still be inside a native call when the document is freed. */
+    final List<Thread> retiredDecodeThreads = Collections.synchronizedList(new ArrayList<Thread>());
     /** In-flight performDecode calls: shutdownInner waits (bounded) for this
      * to reach 0 before freeing the native document, so a rendering thread
      * can no longer hit a freed native handle. */
@@ -734,11 +738,22 @@ public class DecodeServiceBase implements DecodeService {
         if (codecDocument == null) {
             return null;
         }
-        final CodecPage page1 = codecDocument.getPage(page);
+        // Owned page + recycle: getPage() serves the shared single-slot
+        // cache, and every long-press fallback leaked one fz_page/display
+        // list until the whole document was recycled.
+        final CodecPage page1 = codecDocument.getOwnedPage(page);
         if (page1 == null) {
             return null;
         }
-        return page1.getPageHTML();
+        try {
+            return page1.getPageHTML();
+        } finally {
+            try {
+                page1.recycle();
+            } catch (Throwable th) {
+                LOG.e(th);
+            }
+        }
     }
 
     @Override
@@ -777,8 +792,15 @@ public class DecodeServiceBase implements DecodeService {
             if (executor.run.get()) {
                 return;
             }
+            final ExecutorRunnable old = executor;
             executor = null;
             executor = new ExecutorRunnable();
+            if (old != null && old.decodeThread != null) {
+                // keep the old (stopping) loop visible to the final drain;
+                // dropping the reference here is what let shutdown join only
+                // the newest thread while the old one was still rendering
+                retiredDecodeThreads.add(old.decodeThread);
+            }
             synchronized (executor.run) {
                 executor.run.notifyAll();
             }
@@ -1040,12 +1062,15 @@ public class DecodeServiceBase implements DecodeService {
             // 2026-10-20 hot FB2→MOBI crash, reproducible 3/3). Moving the free
             // to a background thread that first joins the decode thread removes
             // both the UAF and any UI-thread ANR.
-            final Thread drainerTarget = decodeThread;
+            final List<Thread> drainerTargets = new ArrayList<Thread>(retiredDecodeThreads);
+            if (decodeThread != null) {
+                drainerTargets.add(decodeThread);
+            }
             new Thread(new Runnable() {
                 @Override
                 public void run() {
                     try {
-                        drainAndFreeNative(drainerTarget);
+                        drainAndFreeNative(drainerTargets);
                     } catch (Throwable th) {
                         LOG.e(th);
                     }
@@ -1057,7 +1082,7 @@ public class DecodeServiceBase implements DecodeService {
          *  join the decode thread) and free the native document, pages and
          *  context. Runs on a background thread so the caller (UI destroy
          *  path) is never blocked by a long decode pass. */
-        private void drainAndFreeNative(final Thread decodeThread) {
+        private void drainAndFreeNative(final List<Thread> decodeThreads) {
             LOG.d("Begin shutdown drain");
 
             // Wait for the in-flight decode's native pass to return. A bounded
@@ -1077,19 +1102,23 @@ public class DecodeServiceBase implements DecodeService {
             // same thread and touch the native doc without bumping that
             // counter. Once the thread has exited it cannot make further
             // native calls, so the free below is race-free.
-            if (decodeThread != null && decodeThread.isAlive()) {
-                try {
-                    decodeThread.join(Math.max(1, deadline - System.currentTimeMillis()));
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
+            boolean anyAlive = false;
+            for (final Thread decodeThread : decodeThreads) {
+                if (decodeThread != null && decodeThread.isAlive()) {
+                    try {
+                        decodeThread.join(Math.max(1, deadline - System.currentTimeMillis()));
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
                 }
+                anyAlive |= decodeThread != null && decodeThread.isAlive();
             }
-            if (inFlightDecodes.get() > 0 || (decodeThread != null && decodeThread.isAlive())) {
+            if (inFlightDecodes.get() > 0 || anyAlive) {
                 // 有界折中的残余窗口：解码线程超期仍未退出（单次原生 pass >20s，
                 // 本身就是另一处需要排查的挂起）。留一条取证线索后再回收。
                 LOG.e(new java.util.concurrent.TimeoutException(
                         "shutdown drain timeout: inFlight=" + inFlightDecodes.get()
-                        + " decodeThreadAlive=" + (decodeThread != null && decodeThread.isAlive())));
+                        + " decodeThreadAlive=" + anyAlive));
             }
 
             // same monitor as nextTask/getPageHolder: without it a concurrent

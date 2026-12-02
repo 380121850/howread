@@ -3447,6 +3447,38 @@
     {
       "name": "recent_clear_confirm",
       "value": "Clear all recent documents?"
+    },
+    {
+      "name": "star_date_added",
+      "value": "Date added"
+    },
+    {
+      "name": "star_toolbar_filter",
+      "value": "Filter"
+    },
+    {
+      "name": "star_section_books",
+      "value": "Books"
+    },
+    {
+      "name": "bm_view_time",
+      "value": "By time"
+    },
+    {
+      "name": "bm_view_book",
+      "value": "By book"
+    },
+    {
+      "name": "bm_cfg_quick",
+      "value": "Show quick bookmarks"
+    },
+    {
+      "name": "bm_cfg_exist",
+      "value": "Only existing books"
+    },
+    {
+      "name": "bm_cfg_share",
+      "value": "Share"
     }
   ]
 }

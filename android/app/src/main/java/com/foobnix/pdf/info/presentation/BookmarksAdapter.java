@@ -70,9 +70,12 @@ public class BookmarksAdapter extends BaseAdapter {
         ViewCompat.setElevation(((View) image.getParent()), 0);
         view.setBackgroundColor(Color.TRANSPARENT);
 
-        String pageNumber = TxtUtils.deltaPage(AppSP.get().isCut ?
-                                               com.foobnix.pdf.info.wrapper.ListBoxHelper.resolveLandingPage(controller, bookmark, controller.getPageCount()) * 2 :
-                                               com.foobnix.pdf.info.wrapper.ListBoxHelper.resolveLandingPage(controller, bookmark, controller.getPageCount()));
+        // resolveLandingPage already returns a display (fake) page: the cut
+        // mode page count is doubled by PageUrl.realToFake. Multiplying again
+        // showed a different page in the corner than in the row prefix (and
+        // than the actual jump target).
+        String pageNumber = TxtUtils.deltaPage(
+                com.foobnix.pdf.info.wrapper.ListBoxHelper.resolveLandingPage(controller, bookmark, controller.getPageCount()));
         titleView.setVisibility(View.GONE);
 
         if (bookmark.isF) {

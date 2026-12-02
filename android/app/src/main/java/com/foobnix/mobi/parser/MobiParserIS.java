@@ -3,8 +3,10 @@ package com.foobnix.mobi.parser;
 import com.foobnix.android.utils.LOG;
 
 import java.io.BufferedInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.nio.ByteOrder;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -159,18 +161,95 @@ public class MobiParserIS {
         }
     }
 
+    /**
+     * InputStream over RandomAccessFile whose mark/reset is valid at any
+     * offset. MobiParserIS resets to the stream start before every random
+     * read; a BufferedInputStream invalidates its mark once a skipped offset
+     * passes the mark limit, which made every MOBI with more than ~2038
+     * records throw "Resetting to invalid mark" (metadata/cover lost).
+     */
+    static class SeekableInputStream extends InputStream {
+        private final RandomAccessFile raf;
+        private long marked;
+
+        SeekableInputStream(File file) throws IOException {
+            raf = new RandomAccessFile(file, "r");
+        }
+
+        @Override public int read() throws IOException {
+            return raf.read();
+        }
+
+        @Override public int read(byte[] b, int off, int len) throws IOException {
+            return raf.read(b, off, len);
+        }
+
+        @Override public long skip(long n) throws IOException {
+            final long pos = raf.getFilePointer();
+            final long target = Math.max(0, Math.min(raf.length(), pos + n));
+            raf.seek(target);
+            return target - pos;
+        }
+
+        @Override public int available() throws IOException {
+            return (int) Math.max(0, raf.length() - raf.getFilePointer());
+        }
+
+        @Override public synchronized void mark(int readlimit) {
+            try {
+                marked = raf.getFilePointer();
+            } catch (IOException ignore) {
+            }
+        }
+
+        @Override public synchronized void reset() throws IOException {
+            raf.seek(marked);
+        }
+
+        @Override public boolean markSupported() {
+            return true;
+        }
+
+        @Override public void close() throws IOException {
+            raf.close();
+        }
+    }
+
+    public MobiParserIS(File file) throws Exception {
+        this(new SeekableInputStream(file));
+    }
+
     public MobiParserIS(InputStream is) throws Exception {
         raw1 = is;
-        is = new BufferedInputStream(is);
-        is.mark(16 * 1024);
-        raw = is;
+        try {
+            InputStream in = is;
+            if (in instanceof SeekableInputStream) {
+                // RandomAccessFile-backed: mark/reset works at any offset
+                raw = in;
+            } else {
+                in = new BufferedInputStream(in);
+                // max possible record table: 78 + 65535*8 (~512KB)
+                in.mark(1024 * 1024);
+                raw = in;
+            }
+            init(in);
+        } catch (Exception e) {
+            // a failed constructor must not leak the caller's stream
+            try {
+                is.close();
+            } catch (Exception ignore) {
+            }
+            throw e;
+        }
+    }
 
+    private void init(InputStream is) throws Exception {
         name = asString(raw, 0, 32);
 
         recordsCount = asInt(raw, 76, 2);
 
         for (int i = 78; i < 78 + recordsCount * 8; i += 8) {
-            int recordOffset = asInt(is, i, 4);
+            int recordOffset = asInt(raw, i, 4);
             recordsOffset.add(recordOffset);
         }
         int mobiOffset = recordsOffset.get(0);

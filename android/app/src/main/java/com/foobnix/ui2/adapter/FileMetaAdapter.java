@@ -242,15 +242,24 @@ public class FileMetaAdapter extends AppRecycleAdapter<FileMeta, RecyclerView.Vi
             //AppDB.get().getDao().detach(fileMeta);
             //}
 
-            IMG.getCoverPageWithEffect(holder.image.getContext(), fileMeta.getPath(), bitmap -> {
+            final String boundPath = fileMeta.getPath();
+            final int boundPosition = position;
+            IMG.getCoverPageWithEffect(holder.image.getContext(), boundPath, bitmap -> {
 
                 try {
-                    if (position < items.size() && needRefresh) {
-                        FileMeta it = AppDB.get().load(fileMeta.getPath());
+                    // the holder may have been recycled for another book while
+                    // the cover loaded: verify identity before rebinding
+                    if (holder.getAdapterPosition() != boundPosition) {
+                        return;
+                    }
+                    if (boundPosition < items.size() && needRefresh
+                            && boundPath != null
+                            && boundPath.equals(items.get(boundPosition).getPath())) {
+                        FileMeta it = AppDB.get().load(boundPath);
 
                         if (it != null) {
-                            items.set(position, it);
-                            bindFileMetaView(holder, position);
+                            items.set(boundPosition, it);
+                            bindFileMetaView(holder, boundPosition);
                         }
                     }
                 } catch (Exception e) {
@@ -266,7 +275,8 @@ public class FileMetaAdapter extends AppRecycleAdapter<FileMeta, RecyclerView.Vi
 
         } else if (holderAll instanceof TagViewHolder) {
             final TagViewHolder holder = (TagViewHolder) holderAll;
-            holder.title.setText(fileMeta.getPathTxt());
+            holder.title.setText(TxtUtils.isEmpty(fileMeta.getTitle())
+                    ? fileMeta.getPathTxt() : fileMeta.getTitle());
             TintUtil.setTintImageWithAlpha(holder.image);
             bindItemClickAndLongClickListeners(holder.parent, fileMeta);
 

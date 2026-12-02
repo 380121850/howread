@@ -4,6 +4,7 @@ import router from '@ohos.router';
 import picker from '@ohos.file.picker';
 import util from '@ohos.util';
 import common from '@ohos.app.ability.common';
+import { systemShare } from '@kit.ShareKit';
 import window from '@ohos.window';
 import {
   version, openDocument, pageCount, renderPage, renderPageAsync,
@@ -32,7 +33,7 @@ import { OpdsServer, DavServer, SmbServer, SftpServer, getOpdsServers, saveOpdsS
 import { SyncConfig, SyncLogEntry, SYNC_CONFLICTS, defaultSyncConfig, loadSyncConfig, saveSyncConfig, getSyncLog, runSync, testSyncConnection, syncAiProfiles, syncBookStateMark, davBrowseDirs, davCreateDir } from '../model/Sync';
 import { AiConfig, AiMessage, loadAiConfig, chatCompletion, listModels, testChat, aiConfigReady, PROTOCOL_OPENAI, PROTOCOL_ANTHROPIC, PROTOCOL_GOOGLE, defaultUrl, lastTruncated } from '../model/AiClient';
 import { AiVendorEntry, listVendors, activeVendorName, activeVendor, saveVendor, deleteVendor } from '../model/AiVendors';
-import { addNote, AiNote } from '../model/Notes';
+import { addNote, getNotes, removeNote, AiNote } from '../model/Notes';
 import { biometricAvailable, startBiometricAuth } from '../model/Biometric';
 import { PlaylistMeta, getAllPlaylists, createPlaylist, deletePlaylist, getPlaylistItems, updatePlaylist, addToPlaylist } from '../model/Playlists';
 import http from '@ohos.net.http';
@@ -79,6 +80,10 @@ const VIEW_IDS: number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const RECENT_VIEW_IDS: number[] = [0, 1, 2, 3];
 const VIEW_MENU_LABELS: Resource[] = [$r('app.string.vm_list'), $r('app.string.vm_compact'), $r('app.string.vm_grid'), $r('app.string.vm_cover'), $r('app.string.vm_shelf'), $r('app.string.vm_author'), $r('app.string.vm_genre'), $r('app.string.vm_series'), $r('app.string.vm_keywords'), $r('app.string.vm_language'), $r('app.string.vm_tags'), $r('app.string.vm_publisher'), $r('app.string.vm_pubdate')];
 const VIEW_MENU_ICONS: Resource[] = [$r('app.media.ic_view_list'), $r('app.media.ic_view_compact'), $r('app.media.ic_view_grid'), $r('app.media.ic_view_cover'), $r('app.media.ic_view_shelf'), $r('app.media.ic_view_author'), $r('app.media.ic_view_genre'), $r('app.media.ic_view_series'), $r('app.media.ic_view_keywords'), $r('app.media.ic_view_language'), $r('app.media.ic_view_keywords'), $r('app.media.ic_view_publisher'), $r('app.media.ic_view_pubdate')];
+/* 0.9.71: 我的珍藏 sort popup (Android FavoritesFragment2 sortEntries order:
+ * 添加日期/文件名/时间/文件大小/标题/作者/丛书编号/页数/格式) */
+const STAR_SORT_IDS: number[] = [0, 1, 2, 3, 4, 5, 6, 7, 8];
+const STAR_SORT_LABELS: Resource[] = [$r('app.string.star_date_added'), $r('app.string.libsort_filename'), $r('app.string.libsort_date'), $r('app.string.libsort_size'), $r('app.string.libsort_title'), $r('app.string.libsort_author'), $r('app.string.libsort_series_no'), $r('app.string.libsort_pages'), $r('app.string.libsort_ext')];
 const THEME_PRESETS: string[] = ['#3949AB', '#1565C0', '#00897B', '#2E7D32', '#6D4C41', '#455A64', '#AD1457', '#37474F'];
 const ACCENT_PRESETS: string[] = ['#03A9F4', '#FF4081', '#7CB342', '#FFB300', '#9575CD', '#4DD0E1', '#F06292', '#90A4AE'];
 /* 0.9.56: Android AppState.STYLE_COLORS / ACCENT_COLORS (row palettes) */
@@ -116,6 +121,29 @@ interface HomeSource {
   kind: number;
 }
 
+/* 0.9.71: unified 书签/笔记 entry row model for the 书签笔记 page
+ * (Android AppBookmark: bookmarks + AI notes in one list). */
+interface BmEntry {
+  path: string;
+  isNote: boolean;
+  page: number;
+  pgs: number;
+  label: string;
+  kind: string;
+  text: string;
+  date: string;
+  cover: string;
+  title: string;
+}
+
+/** 书签笔记 by-book group card (one per book that has entries). */
+interface BmGroup {
+  path: string;
+  title: string;
+  cover: string;
+  count: number;
+}
+
 /** Home 书签笔记 card model (one per book that has bookmarks). */
 interface BookmarkCard {
   path: string;
@@ -141,7 +169,14 @@ struct Index {
 
   // ---- Sprint G: Bookmark manager + Browse tab ----
   @State allBookmarks: Bookmark[] = [];
+  @State allNotes: AiNote[] = [];
   @State bookmarkFilter: string = '';
+  /* 0.9.71: 书签笔记 page (Android BookmarksFragment2 parity) */
+  @State bmDetailPath: string = '';        /* detail mode: book path ('' = list) */
+  @State showBmCfg: boolean = false;       /* config popup */
+  @State showBmViewMenu: boolean = false;  /* view-mode popup */
+  @State showBmSearch: boolean = false;    /* search box visibility */
+  @State missingBooks: string[] = [];      /* local paths whose file no longer exists */
   @State browseViewMode: number = 0; /* 0=list, 1=grid */
   /* 2026-09-20 port: Android sortByBrowse - 0 name asc / 1 name desc / 2 newest / 3 largest */
   @State browseSortMode: number = 0;
@@ -235,7 +270,7 @@ struct Index {
    * sub config containers start collapsed so the page opens as a compact
    * link-row list (Android PrefFragment2 parity) */
   @State groupExp: Record<string, boolean> = { 'lib': true, 'gen': true, 'ui': true, 'backup': false, 'fmt': false, 'libset': false, 'libdisp': false, 'cov': false, 'read': false, 'theme': false, 'tabs': false, 'remote': false, 'cachemgr': false, 'dbglog': false };
-  @State subPage: number = 0;           /* full-screen sub-page: 0=none 1=最近阅读 2=书签笔记 */
+  @State subPage: number = 0;           /* full-screen sub-page: 0=none 1=最近阅读 2=书签笔记 3=我的珍藏 */
   /* 0.9.70: Android RecentFragment2 parity - view mode (0=列表 1=简表 2=网格
    * 3=封面, session-only like the shelf libViewMode) + the hidden-path set
    * behind 清空/✕ (progress-safe removal; a book re-enters the list when it
@@ -244,6 +279,13 @@ struct Index {
   @State recentHidden: string[] = [];
   @State showRecentViewMenu: boolean = false;
   @State showRecentClear: boolean = false;
+  /* 0.9.71: 我的珍藏 sub-page (Android FavoritesFragment2) - section filter
+   * toggles persist in settings; the tag filter is a transient chip state */
+  @State starTagFilter: string = '';
+  @State showStarViewMenu: boolean = false;
+  @State showStarSortMenu: boolean = false;
+  @State showStarFilter: boolean = false;
+  @State showStarTagMenu: boolean = false;
   @State showDirPick: boolean = false;  /* local directory picker dialog */
   @State dirPickTarget: string = '';    /* root | fonts | downloads | libFolder | libFolderEdit */
   private dirPickEditOld: string = '';  /* libFolderEdit: the path being replaced */
@@ -514,7 +556,7 @@ struct Index {
     this.consumePendingUri();
     this.consumeSeedUrl();
     this.initSettings();
-    this.loadAllBookmarks();
+    this.loadBookmarkData();
     this.initBrowseDir();
     this.loadQuotes();
     this.loadStats();
@@ -663,6 +705,9 @@ struct Index {
     }
     this.loadStats();
     this.loadLibrary();
+    /* 0.9.71 fix: bookmarks/notes added inside the reader used to reach the
+     * 书签笔记 page only after an app restart — reload on every page show. */
+    this.loadBookmarkData();
     if (this.settings.appLockEnabled && !this.appUnlocked) {
       this.checkAppLock();
     }
@@ -844,6 +889,27 @@ struct Index {
     }
   }
 
+  /** Load all AI notes (简介/翻译) across books for the 书签笔记 page. */
+  private async loadAllNotes(): Promise<void> {
+    try {
+      const ctx = getContext(this);
+      this.allNotes = await getNotes(ctx, '');
+      console.info(`[Index] All notes loaded: ${this.allNotes.length}`);
+    } catch (e) {
+      console.error('[Index] loadAllNotes failed');
+    }
+  }
+
+  /** Refresh bookmarks + notes together and announce the result (HRTEST):
+   *  reader-added entries reached the 书签笔记 page only after an app
+   *  restart before 0.9.71 fix — Index now reloads them on every page show. */
+  private async loadBookmarkData(): Promise<void> {
+    await this.loadAllBookmarks();
+    await this.loadAllNotes();
+    this.verifyBookExistence();
+    tlog('bm_data_loaded', 'bm=' + this.allBookmarks.length + ' notes=' + this.allNotes.length);
+  }
+
   /** Phase 4: start at the my-files: root and load the 书库文件夹 list
    *  (persisted since 2026-09-18; falls back to the 书库 seed). */
   private initBrowseDir(): void {
@@ -883,6 +949,148 @@ struct Index {
     return result;
   }
 
+  /** 书签/笔记 unified entries (Android AppBookmark list parity): newest
+   *  first; search + config filters applied (quick bookmarks / existing). */
+  private bmEntries(): BmEntry[] {
+    const quick = this.L($r('app.string.fast_bookmark'));
+    const out: BmEntry[] = [];
+    for (let i = 0; i < this.allBookmarks.length; i++) {
+      const b = this.allBookmarks[i];
+      if (!this.settings.bmShowQuick && b.label === quick) {
+        continue;
+      }
+      const info = this.bmInfoFor(b.path);
+      out.push({ path: b.path, isNote: false, page: b.page, pgs: b.pgs, label: b.label,
+        kind: '', text: '', date: b.date, cover: info.cover, title: info.title });
+    }
+    for (let j = 0; j < this.allNotes.length; j++) {
+      const n = this.allNotes[j];
+      const info = this.bmInfoFor(n.path);
+      out.push({ path: n.path, isNote: true, page: n.page, pgs: 0, label: '', kind: n.kind,
+        text: n.text, date: n.date, cover: info.cover, title: info.title });
+    }
+    let list = out;
+    if (this.bookmarkFilter.length > 0) {
+      const q = this.bookmarkFilter.toLowerCase();
+      const hit: BmEntry[] = [];
+      for (let k = 0; k < list.length; k++) {
+        const e = list[k];
+        const hay = (e.title + ' ' + e.kind + ' ' + e.label + ' ' + e.text).toLowerCase();
+        if (hay.indexOf(q) >= 0) {
+          hit.push(e);
+        }
+      }
+      list = hit;
+    }
+    if (!this.settings.bmOnlyExisting) {
+      list.sort((a: BmEntry, b2: BmEntry) => b2.date.localeCompare(a.date));
+      return list;
+    }
+    const kept: BmEntry[] = [];
+    for (let m = 0; m < list.length; m++) {
+      if (this.missingBooks.indexOf(list[m].path) < 0) {
+        kept.push(list[m]);
+      }
+    }
+    kept.sort((a: BmEntry, b2: BmEntry) => b2.date.localeCompare(a.date));
+    return kept;
+  }
+
+  /** By-book group cards (cover + name + item count), store order. */
+  private bmGroups(): BmGroup[] {
+    const entries = this.bmEntries();
+    const groups: BmGroup[] = [];
+    for (let i = 0; i < entries.length; i++) {
+      let found: BmGroup | undefined = undefined;
+      for (let j = 0; j < groups.length; j++) {
+        if (groups[j].path === entries[i].path) {
+          found = groups[j];
+          break;
+        }
+      }
+      if (found === undefined) {
+        groups.push({ path: entries[i].path, title: entries[i].title, cover: entries[i].cover, count: 1 });
+      } else {
+        found.count++;
+      }
+    }
+    return groups;
+  }
+
+  /** Detail entries of one book (newest first). */
+  private bmDetailEntries(path: string): BmEntry[] {
+    const all = this.bmEntries();
+    const out: BmEntry[] = [];
+    for (let i = 0; i < all.length; i++) {
+      if (all[i].path === path) {
+        out.push(all[i]);
+      }
+    }
+    return out;
+  }
+
+  /** Cover/title lookup by book path (recentBooks first, filename fallback). */
+  private bmInfoFor(path: string): BmGroup {
+    for (let i = 0; i < this.recentBooks.length; i++) {
+      if (this.recentBooks[i].path === path) {
+        return { path: path, title: this.recentBooks[i].title, cover: this.recentBooks[i].coverPath, count: 0 };
+      }
+    }
+    return { path: path, title: path.substring(path.lastIndexOf('/') + 1), cover: '', count: 0 };
+  }
+
+  /** Bookmark percent [0,100] from the stored page/total, -1 = unknown. */
+  private bmPercent(e: BmEntry): number {
+    return e.pgs > 0 ? Math.round((e.page + 1) * 100 / e.pgs) : -1;
+  }
+
+  /** Info line of an entry row (percent/label or kind/text). */
+  private bmEntryInfo(e: BmEntry): string {
+    if (e.isNote) {
+      return e.kind + ' \u00B7 ' + e.text;
+    }
+    const tail = e.label.length > 0 ? e.label : this.L($r('app.string.reader_bookmark'));
+    const pct = this.bmPercent(e);
+    if (pct >= 0) {
+      return pct + '% \u00B7 ' + tail;
+    }
+    return `\u7B2C ${e.page + 1} \u9875 \u00B7 ` + tail;
+  }
+
+  /** Async: mark local book paths whose file no longer exists (仅存在的书籍).
+   *  remote:// paths cannot be checked cheaply and count as existing. */
+  private async verifyBookExistence(): Promise<void> {
+    try {
+      const paths: string[] = [];
+      for (let i = 0; i < this.allBookmarks.length; i++) {
+        const p = this.allBookmarks[i].path;
+        if (p.startsWith('/') && paths.indexOf(p) < 0) {
+          paths.push(p);
+        }
+      }
+      for (let j = 0; j < this.allNotes.length; j++) {
+        const p = this.allNotes[j].path;
+        if (p.startsWith('/') && paths.indexOf(p) < 0) {
+          paths.push(p);
+        }
+      }
+      const missing: string[] = [];
+      for (let m = 0; m < paths.length; m++) {
+        try {
+          const ok = await fs.access(paths[m]);
+          if (!ok) {
+            missing.push(paths[m]);
+          }
+        } catch (e2) {
+          missing.push(paths[m]);
+        }
+      }
+      this.missingBooks = missing;
+    } catch (e) {
+      console.error('[Index] verifyBookExistence failed');
+    }
+  }
+
   /** Open a book from a bookmark entry. */
   private openBookmarkBook(bm: Bookmark): void {
     const name = bm.path.substring(bm.path.lastIndexOf('/') + 1);
@@ -901,7 +1109,7 @@ struct Index {
     try {
       const ctx = getContext(this);
       await removeBookmark(ctx, bm.path, bm.page);
-      await this.loadAllBookmarks();
+      await this.loadBookmarkData();
       console.info(`[Index] Bookmark deleted: page ${bm.page} of ${bm.path}`);
     } catch (e) {
       console.error('[Index] deleteBookmarkEntry failed');
@@ -1078,7 +1286,7 @@ struct Index {
     this.lastBookAutoOpened = true;
     await this.loadLibrary();
     /* bookmark page data must refresh too (was showing pre-import paths) */
-    await this.loadAllBookmarks();
+    await this.loadBookmarkData();
     this.backupText = this.L($r('app.string.backup_restored_fmt')).replace('%d', String(recents.length));
     promptAction.showToast({ message: this.backupText });
     console.info('[Index] Backup restored');
@@ -1126,7 +1334,7 @@ struct Index {
     await this.loadLibrary();
     /* 0.9.58 review: the bookmarks page reads allBookmarks — refresh it so
      * rewritten paths show up without an app restart. */
-    await this.loadAllBookmarks();
+    await this.loadBookmarkData();
     this.showMigrate = false;
     promptAction.showToast({ message: this.L($r('app.string.migrate_done_fmt')).replace('%d', String(changed + markChanged)) });
     console.info(`[Index] migrated ${changed} recents + ${markChanged} bookmarks: ${from} -> ${to}`);
@@ -1422,7 +1630,7 @@ struct Index {
     this.showProfile = false;
     this.settings = await loadSettings(getContext(this));
     await this.loadLibrary();
-    this.loadAllBookmarks();
+    this.loadBookmarkData();
     this.loadStats();
     promptAction.showToast({ message: `\u5DF2\u5207\u6362\u5230\u6863\u6848\uFF1A${name}` });
     console.info(`[Index] Profile switched to ${name}`);
@@ -1438,7 +1646,7 @@ struct Index {
     if (getCurrentProfile() === DEFAULT_PROFILE) {
       this.settings = await loadSettings(getContext(this));
       await this.loadLibrary();
-      this.loadAllBookmarks();
+      this.loadBookmarkData();
       this.loadStats();
     }
     this.profileList = await listProfiles(getContext(this));
@@ -1854,6 +2062,7 @@ struct Index {
           Image($r('app.media.ic_menu'))
             .width(24).height(24).fillColor(Color.White)
             .width(44).height(44).padding(10)
+            .id('top_menu_btn')
             .onClick(() => {
               this.showDrawer = true;
               this.pickRandomQuote();
@@ -2068,6 +2277,26 @@ struct Index {
       }
       if (this.showPlItems) {
         this.buildPlItemsDialog()
+      }
+
+      // ---- 0.9.71: 我的珍藏 popups (view/sort/section-filter/tag-chooser) ----
+      if (this.showStarViewMenu) {
+        this.buildStarViewMenu()
+      }
+      if (this.showStarSortMenu) {
+        this.buildStarSortMenu()
+      }
+      if (this.showStarFilter) {
+        this.buildStarFilterMenu()
+      }
+      if (this.showStarTagMenu) {
+        this.buildStarTagMenu()
+      }
+      if (this.showBmViewMenu) {
+        this.buildBmViewMenu()
+      }
+      if (this.showBmCfg) {
+        this.buildBmCfgMenu()
       }
 
       // ---- OPDS add/edit dialog (hr05) ----
@@ -4465,7 +4694,8 @@ tlog('download_start', 'name=' + fileName);    try {
   }
 
   /** Section title row: bold dark title + blue 更多 link (Android DashboardFragment2).
-   * moreAction: 0..3 = switch tab, 2 = my files, 9 = bookmarks sub-page, 10 = recent sub-page, -1 = none. */
+   * moreAction: 0..3 = switch tab, 2 = my files, 9 = bookmarks sub-page,
+   * 10 = recent sub-page, 11 = starred sub-page, -1 = none. */
   @Builder
   sectionHeader(title: string, moreAction: number) {
     Row() {
@@ -4478,8 +4708,13 @@ tlog('download_start', 'name=' + fileName);    try {
           .onClick(() => {
             if (moreAction === 9) {
               this.subPage = 2;
+              this.bmDetailPath = '';
+              this.loadBookmarkData();
             } else if (moreAction === 10) {
               this.openRecentPage();
+            } else if (moreAction === 11) {
+              /* 0.9.71: 我的珍藏 opens its own sub-page (Android FavoritesFragment2) */
+              this.openStarredPage();
             } else {
               this.switchTab(moreAction);
             }
@@ -4708,6 +4943,7 @@ tlog('download_start', 'name=' + fileName);    try {
               }, (item: RecentBook) => item.path)
             }
             .padding({ left: 12, right: 12 })
+            .constraintSize({ minWidth: '100%' })
           }
           .scrollable(ScrollDirection.Horizontal)
           .width('100%')
@@ -4758,8 +4994,9 @@ tlog('download_start', 'name=' + fileName);    try {
           .width('100%')
         }
 
-        /* 我的珍藏 (Android keeps the header visible even when empty) */
-        this.sectionHeader(this.L($r('app.string.sec_favorites')), 1)
+        /* 我的珍藏 (Android keeps the header visible even when empty);
+         * 0.9.71: 更多 opens the dedicated starred sub-page */
+        this.sectionHeader(this.L($r('app.string.sec_favorites')), 11)
         if (this.starredBooks.length > 0) {
           Scroll() {
             Row({ space: 12 }) {
@@ -4768,6 +5005,7 @@ tlog('download_start', 'name=' + fileName);    try {
               }, (item: RecentBook) => item.path)
             }
             .padding({ left: 12, right: 12 })
+            .constraintSize({ minWidth: '100%' })
           }
           .scrollable(ScrollDirection.Horizontal)
           .width('100%')
@@ -4822,6 +5060,7 @@ tlog('download_start', 'name=' + fileName);    try {
               }, (s: HomeSource) => s.kind + '_' + s.label)
             }
             .padding({ left: 12, right: 12, top: 4, bottom: 6 })
+            .constraintSize({ minWidth: '100%' })
           }
           .scrollable(ScrollDirection.Horizontal)
           .width('100%')
@@ -5388,6 +5627,8 @@ tlog('download_start', 'name=' + fileName);    try {
               })
           }, (label: string, idx: number) => `chip_${idx}`)
         }
+        .padding({ left: 12, right: 12 })
+        .constraintSize({ minWidth: '100%' })
       }
       .scrollable(ScrollDirection.Horizontal)
       .width('94%').margin({ top: 8 })
@@ -7887,11 +8128,12 @@ tlog('download_start', 'name=' + fileName);    try {
       }
       .width('100%').height(170)
 
-      /* nav items: 最近阅读 / 我的书架 / 我的书库 / 书签笔记
+      /* nav items: 最近阅读 / 我的珍藏 / 我的书架 / 我的书库 / 书签笔记
        * (2026-11-06 Android v1.3.14 parity: 网上书库 row removed;
        *  OPDS stays reachable from the home quick-access block) */
       Column({ space: 0 }) {
         this.drawerNavItem($r('app.media.ic_toc'), this.L($r('app.string.sec_recent')), 0)
+        this.drawerNavItem($r('app.media.ic_star'), this.L($r('app.string.sec_favorites')), 4)
         this.drawerNavItem($r('app.media.ic_book_open'), this.L($r('app.string.drawer_library')), 1)
         this.drawerNavItem($r('app.media.ic_folder'), this.L($r('app.string.tab_my_files')), 2)
         this.drawerNavItem($r('app.media.ic_bookmark'), this.L($r('app.string.sec_bookmarks')), 3)
@@ -7928,8 +8170,8 @@ tlog('download_start', 'name=' + fileName);    try {
     .backgroundColor(this.drawerBg())
   }
 
-  /** One drawer nav row. target: 0=recent sub-page, 1=shelf tab,
-   *  2=my-library tab, 3=bookmarks sub-page. */
+  /** One drawer nav row. target: 0=recent sub-page, 4=starred sub-page,
+   *  1=shelf tab, 2=my-library tab, 3=bookmarks sub-page. */
   @Builder
   drawerNavItem(icon: Resource, label: string, target: number) {
     Row({ space: 18 }) {
@@ -7950,6 +8192,11 @@ tlog('download_start', 'name=' + fileName);    try {
         this.switchTab(2);
       } else if (target === 3) {
         this.subPage = 2;
+        this.bmDetailPath = '';
+        this.loadBookmarkData();
+      } else if (target === 4) {
+        /* 0.9.71: 我的珍藏 sub-page (Android FavoritesFragment2) */
+        this.openStarredPage();
       }
       console.info(`[Index] Drawer nav: ${label}`);
     })
@@ -7997,6 +8244,240 @@ tlog('download_start', 'name=' + fileName);    try {
     });
     tlog('recent_page', 'mode=' + this.recentMode + ' hidden=' + this.recentHidden.length);
     console.info('[Index] Recent page opened');
+  }
+
+  /* ---- 0.9.71: 我的珍藏 sub-page (Android FavoritesFragment2 parity) ---- */
+
+  /** Starred page entry (drawer / home 更多). */
+  openStarredPage(): void {
+    this.subPage = 3;
+    this.starTagFilter = '';
+    this.refreshPlList();
+    tlog('star_page', 'mode=' + this.settings.starViewMode + ' sort=' + this.settings.starSortMode);
+    console.info('[Index] Starred page opened');
+  }
+
+  /** Tags aggregated from the starred books, '#tag (n)' rows sorted by name. */
+  private starTagRows(): string[] {
+    const names: string[] = [];
+    const counts: number[] = [];
+    for (let i = 0; i < this.starredBooks.length; i++) {
+      const tags = this.starredBooks[i].tags;
+      for (let j = 0; j < tags.length; j++) {
+        let idx = -1;
+        for (let k = 0; k < names.length; k++) {
+          if (names[k] === tags[j]) {
+            idx = k;
+            break;
+          }
+        }
+        if (idx < 0) {
+          names.push(tags[j]);
+          counts.push(1);
+        } else {
+          counts[idx] = counts[idx] + 1;
+        }
+      }
+    }
+    const rows: string[] = [];
+    for (let i = 0; i < names.length; i++) {
+      rows.push(names[i] + '\u2002(' + counts[i] + ')');
+    }
+    rows.sort();
+    return rows;
+  }
+
+  /** Tag name behind a rendered row ('#tag (n)' -> '#tag'). */
+  private starTagRowName(row: string): string {
+    const p = row.lastIndexOf('\u2002(');
+    return p > 0 ? row.substring(0, p) : row;
+  }
+
+  /** Sorted starred books (Android getFavoritesSorted): tag filter first,
+   *  then the 9-mode sort + direction (ties fall back to title). */
+  private getStarredSorted(): RecentBook[] {
+    const list: RecentBook[] = [];
+    for (let i = 0; i < this.starredBooks.length; i++) {
+      const b = this.starredBooks[i];
+      if (this.starTagFilter.length > 0 && !b.tags.includes(this.starTagFilter)) {
+        continue;
+      }
+      list.push(b);
+    }
+    const dir: number = this.settings.starSortAsc ? 1 : -1;
+    if (this.settings.starSortMode === 0) {
+      /* 添加日期 (starTime; legacy 0 falls back last, ties by title) */
+      list.sort((a: RecentBook, b2: RecentBook) => {
+        const ta: number = a.starTime || 0;
+        const tb: number = b2.starTime || 0;
+        if (ta !== tb) {
+          return dir * (ta - tb);
+        }
+        return a.title.localeCompare(b2.title);
+      });
+    } else if (this.settings.starSortMode === 1 || this.settings.starSortMode === 4) {
+      /* 文件名 / 标题 */
+      list.sort((a: RecentBook, b2: RecentBook) => dir * a.title.localeCompare(b2.title));
+    } else if (this.settings.starSortMode === 2) {
+      /* 时间 (last opened) */
+      list.sort((a: RecentBook, b2: RecentBook) => dir * a.lastRead.localeCompare(b2.lastRead));
+    } else if (this.settings.starSortMode === 3) {
+      /* 文件大小 (cached stat; remote/missing = 0) */
+      list.sort((a: RecentBook, b2: RecentBook) => {
+        const sa: number = this.fileSizeOf(a.path);
+        const sb: number = this.fileSizeOf(b2.path);
+        if (sa !== sb) {
+          return dir * (sa - sb);
+        }
+        return a.title.localeCompare(b2.title);
+      });
+    } else if (this.settings.starSortMode === 5) {
+      /* 作者 */
+      list.sort((a: RecentBook, b2: RecentBook) => {
+        const c: number = dir * a.author.localeCompare(b2.author);
+        return c !== 0 ? c : a.title.localeCompare(b2.title);
+      });
+    } else if (this.settings.starSortMode === 6) {
+      /* 丛书编号 (series order not tracked on this platform) */
+      list.sort((a: RecentBook, b2: RecentBook) => {
+        const c: number = dir * a.series.localeCompare(b2.series);
+        return c !== 0 ? c : a.title.localeCompare(b2.title);
+      });
+    } else if (this.settings.starSortMode === 7) {
+      /* 页数 */
+      list.sort((a: RecentBook, b2: RecentBook) => {
+        const c: number = dir * (a.totalPages - b2.totalPages);
+        return c !== 0 ? c : a.title.localeCompare(b2.title);
+      });
+    } else if (this.settings.starSortMode === 8) {
+      /* 格式 */
+      list.sort((a: RecentBook, b2: RecentBook) => {
+        const fa: string = fileExtOf(a.path);
+        const fb: string = fileExtOf(b2.path);
+        if (fa !== fb) {
+          return fa.localeCompare(fb);
+        }
+        return a.title.localeCompare(b2.title);
+      });
+    }
+    return list;
+  }
+
+  /** View mode change (persisted, Android starsMode). */
+  private applyStarView(id: number): void {
+    this.settings.starViewMode = id;
+    this.showStarViewMenu = false;
+    this.saveNow();
+    tlog('star_mode', 'id=' + id);
+    console.info('[Index] Starred view mode: ' + id);
+  }
+
+  /** Sort mode change (persisted, Android sortByFavorite). */
+  private applyStarSort(id: number): void {
+    this.settings.starSortMode = id;
+    this.showStarSortMenu = false;
+    this.saveNow();
+    tlog('star_sort', 'id=' + id);
+    console.info('[Index] Starred sort mode: ' + id);
+  }
+
+  /** Sort direction chevron (persisted). */
+  private toggleStarSortAsc(): void {
+    this.settings.starSortAsc = !this.settings.starSortAsc;
+    this.saveNow();
+    tlog('star_sort_asc', this.settings.starSortAsc ? 'asc' : 'desc');
+  }
+
+  /** Section visibility toggle (persisted, Android isShowFav* filters). */
+  private toggleStarSection(key: string): void {
+    let on = false;
+    if (key === 'tags') {
+      this.settings.starShowTags = !this.settings.starShowTags;
+      on = this.settings.starShowTags;
+    } else if (key === 'playlists') {
+      this.settings.starShowPlaylists = !this.settings.starShowPlaylists;
+      on = this.settings.starShowPlaylists;
+    } else {
+      this.settings.starShowBooks = !this.settings.starShowBooks;
+      on = this.settings.starShowBooks;
+    }
+    this.saveNow();
+    tlog('star_filter', key + '=' + (on ? 'on' : 'off'));
+  }
+
+  /** 书签笔记 view mode: 0=按书籍 1=按时间 (Android bookmarksMode parity). */
+  private applyBmViewMode(mode: number): void {
+    this.settings.bmViewMode = mode;
+    this.showBmViewMenu = false;
+    this.saveNow();
+    tlog('bm_view_mode', 'id=' + mode);
+  }
+
+  /** 书签笔记 config toggles (Android isShowFastBookmarks / isShowOnlyAvailabeBooks). */
+  private toggleBmCfg(key: string): void {
+    let on = false;
+    if (key === 'quick') {
+      this.settings.bmShowQuick = !this.settings.bmShowQuick;
+      on = this.settings.bmShowQuick;
+    } else {
+      this.settings.bmOnlyExisting = !this.settings.bmOnlyExisting;
+      on = this.settings.bmOnlyExisting;
+    }
+    this.saveNow();
+    tlog('bm_cfg', key + '=' + (on ? 'on' : 'off'));
+  }
+
+  /** Share the current 书签笔记 list as text (Android sendAllBookmarksTo). */
+  private shareBmList(): void {
+    try {
+      const entries = this.bmDetailPath.length > 0 ? this.bmDetailEntries(this.bmDetailPath) : this.bmEntries();
+      const lines: string[] = [];
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i];
+        const head = e.isNote ? e.kind : (e.label.length > 0 ? e.label : `\u7B2C ${e.page + 1} \u9875`);
+        lines.push(e.title + ' \u2014 ' + head);
+      }
+      const rec: systemShare.SharedRecord = {
+        utd: 'general.text',
+        content: lines.join('\n'),
+        title: this.L($r('app.string.sec_bookmarks'))
+      };
+      const data = new systemShare.SharedData(rec);
+      const controller = new systemShare.ShareController(data);
+      controller.show(getContext(this) as common.UIAbilityContext, {}).catch(() => {
+      });
+      tlog('bm_share', 'n=' + lines.length);
+    } catch (e) {
+      console.error('[Index] shareBmList failed');
+    }
+  }
+
+  /** Unified delete for a 书签/笔记 entry row. */
+  private async deleteBmEntry(e: BmEntry): Promise<void> {
+    try {
+      if (e.isNote) {
+        await removeNote(getContext(this), e.date);
+      } else {
+        await removeBookmark(getContext(this), e.path, e.page);
+      }
+      await this.loadBookmarkData();
+      console.info('[Index] bookmark/note entry deleted');
+    } catch (err) {
+      console.error('[Index] deleteBmEntry failed');
+    }
+  }
+
+  /** Open the book of an entry (bookmarks and notes alike). */
+  private openBmEntry(e: BmEntry): void {
+    const name = e.title.length > 0 ? e.title : e.path.substring(e.path.lastIndexOf('/') + 1);
+    this.prefetchOpen(e.path);
+    router.pushUrl({ url: 'components/Reader', params: { docPath: e.path, title: name } })
+      .then(() => {
+        console.info(`[Index] Opened book from entry: ${name}`);
+      })
+      .catch((err: Error) => {
+        console.error('[Index] Navigate to entry book failed');
+      });
   }
 
   /** Visible recent rows = store order minus hidden minus (hide-read ? finished). */
@@ -8073,8 +8554,9 @@ tlog('download_start', 'name=' + fileName);    try {
     console.info('[Index] Recent mode: ' + id);
   }
 
-  /** Full-screen sub-page: 1=最近阅读 2=书签笔记 (Android Recent/BookmarksFragment;
-   *  2026-09-18: home 更多 switches the whole page instead of a popup). */
+  /** Full-screen sub-page: 1=最近阅读 2=书签笔记 3=我的珍藏 (Android
+   *  Recent/Bookmarks/FavoritesFragment; 2026-09-18: home 更多 opens a
+   *  full page instead of a popup). */
   @Builder
   buildSubPage() {
     Column() {
@@ -8086,7 +8568,8 @@ tlog('download_start', 'name=' + fileName);    try {
           .onClick(() => {
             this.subPage = 0;
           })
-        Text(this.subPage === 1 ? this.L($r('app.string.sec_recent')) : this.L($r('app.string.sec_bookmarks')))
+        Text(this.subPage === 1 ? this.L($r('app.string.sec_recent'))
+          : (this.subPage === 3 ? this.L($r('app.string.sec_favorites')) : this.L($r('app.string.sec_bookmarks'))))
           .fontSize(17).fontWeight(FontWeight.Medium).fontColor(this.txtPri())
           .layoutWeight(1)
           .maxLines(1)
@@ -8096,6 +8579,8 @@ tlog('download_start', 'name=' + fileName);    try {
       Divider().color(this.divColor())
       if (this.subPage === 1) {
         this.buildRecentList()
+      } else if (this.subPage === 3) {
+        this.buildStarredPage()
       } else {
         this.buildBookmarkList()
       }
@@ -8187,59 +8672,355 @@ tlog('download_start', 'name=' + fileName);    try {
     .height('100%')
   }
 
-  /** 书签笔记 body: search + entries (full-screen sub-page content). */
+  /** 我的珍藏 body (0.9.71 Android FavoritesFragment2 parity): toolbar
+   * 过滤/标签/播放列表/排序/视图 (left to right like fragment_starred.xml)
+   * + tag rows with counts, playlist rows and the sorted book list
+   * (list/compact/grid/cover reusing LibRow/LibGridCell). */
+  @Builder
+  buildStarredPage() {
+    Column() {
+      /* toolbar row: count label + five tool buttons */
+      Row({ space: 4 }) {
+        Text(this.L($r('app.string.sec_favorites')) + ' (' + this.starredBooks.length + ')')
+          .fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.txtPri())
+          .layoutWeight(1)
+          .maxLines(1)
+          .id('star_count')
+        Column({ space: 1 }) {
+          Image($r('app.media.ic_filter')).width(18).height(18).fillColor(this.txtMid())
+          Text($r('app.string.star_toolbar_filter')).fontSize(9).fontColor(this.txtMid())
+        }
+        .width(44)
+        .justifyContent(FlexAlign.Center)
+        .id('star_filter_btn')
+        .onClick(() => {
+          this.showStarFilter = true;
+        })
+        Column({ space: 1 }) {
+          Image($r('app.media.ic_tag')).width(18).height(18).fillColor(this.txtMid())
+          Text($r('app.string.lib_tags')).fontSize(9).fontColor(this.txtMid())
+        }
+        .width(44)
+        .justifyContent(FlexAlign.Center)
+        .id('star_tag_btn')
+        .onClick(() => {
+          this.showStarTagMenu = true;
+        })
+        Column({ space: 1 }) {
+          Image($r('app.media.ic_playlist')).width(18).height(18).fillColor(this.txtMid())
+          Text($r('app.string.pl_title')).fontSize(9).fontColor(this.txtMid())
+        }
+        .width(44)
+        .justifyContent(FlexAlign.Center)
+        .id('star_pl_btn')
+        .onClick(() => {
+          this.openPlManage();
+        })
+        Column({ space: 1 }) {
+          Row({ space: 2 }) {
+            Image($r('app.media.ic_sort_amount')).width(18).height(18).fillColor(this.txtMid())
+            Image(this.settings.starSortAsc ? $r('app.media.ic_chevron_up') : $r('app.media.ic_chevron_down'))
+              .width(12).height(12).fillColor(this.txtMid())
+              .id('star_sort_dir')
+              .onClick(() => {
+                this.toggleStarSortAsc();
+              })
+          }
+          Text($r('app.string.label_sort')).fontSize(9).fontColor(this.txtMid())
+        }
+        .width(44)
+        .justifyContent(FlexAlign.Center)
+        .id('star_sort_btn')
+        .onClick(() => {
+          this.showStarSortMenu = true;
+        })
+        Column() {
+          Image(VIEW_MENU_ICONS[this.settings.starViewMode]).width(20).height(20).fillColor(this.txtMid())
+        }
+        .width(34).height(34).justifyContent(FlexAlign.Center)
+        .id('star_view_btn')
+        .onClick(() => {
+          this.showStarViewMenu = true;
+        })
+      }
+      .width('100%')
+      .height(46)
+      .padding({ left: 12, right: 6 })
+      .backgroundColor(this.cardBg())
+
+      Scroll() {
+        Column() {
+          /* tags section (Android isShowFavTags) */
+          if (this.settings.starShowTags && this.starTagRows().length > 0) {
+            Text($r('app.string.lib_tags'))
+              .fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.txtSec())
+              .width('100%').padding({ left: 12, top: 10, bottom: 2 })
+            ForEach(this.starTagRows(), (row: string) => {
+              Row({ space: 8 }) {
+                Text(row).fontSize(14)
+                  .fontColor(this.starTagFilter === this.starTagRowName(row) ? this.thm() : this.txtPri())
+                  .layoutWeight(1).maxLines(1)
+                if (this.starTagFilter === this.starTagRowName(row)) {
+                  Image($r('app.media.ic_check')).width(16).height(16).fillColor(this.thm())
+                }
+              }
+              .width('100%')
+              .padding({ left: 14, right: 12, top: 9, bottom: 9 })
+              .backgroundColor(this.cardBg())
+              .id('star_tag_row')
+              .onClick(() => {
+                const t: string = this.starTagRowName(row);
+                this.starTagFilter = this.starTagFilter === t ? '' : t;
+              })
+            }, (row: string) => row + '_' + this.starTagFilter)
+          }
+
+          /* playlists section (Android isShowFavPlaylist) */
+          if (this.settings.starShowPlaylists && this.plList.length > 0) {
+            Text($r('app.string.pl_title'))
+              .fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.txtSec())
+              .width('100%').padding({ left: 12, top: 10, bottom: 2 })
+            ForEach(this.plList, (pl: PlaylistMeta) => {
+              Row({ space: 8 }) {
+                Image($r('app.media.ic_playlist')).width(18).height(18).fillColor(this.thm())
+                Text(pl.name).fontSize(14).fontColor(this.txtPri()).layoutWeight(1).maxLines(1)
+                Text('(' + pl.count + ')').fontSize(12).fontColor(this.txtFaint())
+              }
+              .width('100%')
+              .padding({ left: 14, right: 12, top: 9, bottom: 9 })
+              .backgroundColor(this.cardBg())
+              .id('star_pl_row')
+              .onClick(() => {
+                this.openPlItems(pl.name);
+              })
+            }, (pl: PlaylistMeta) => pl.name)
+          }
+
+          /* books section (Android isShowFavBooks) */
+          if (this.settings.starShowBooks) {
+            Text($r('app.string.star_section_books'))
+              .fontSize(13).fontWeight(FontWeight.Medium).fontColor(this.txtSec())
+              .width('100%').padding({ left: 12, top: 10, bottom: 2 })
+            if (this.getStarredSorted().length === 0) {
+              Text($r('app.string.lib_empty_import'))
+                .fontSize(13).fontColor(this.txtFaint()).margin({ top: 30 })
+            } else if (this.settings.starViewMode <= 1) {
+              /* list / compact */
+              Column({ space: 0 }) {
+                ForEach(this.getStarredSorted(), (book: RecentBook) => {
+                  this.LibRow(book, this.settings.starViewMode === 1, false)
+                  Divider().color(this.inputBg())
+                }, (item: RecentBook) => `${item.path}_${item.page}_${item.status}_${item.star}_${this.settings.starViewMode}_${this.settings.starSortMode}_${this.settings.starSortAsc}_${this.starTagFilter}`)
+              }
+              .width('100%').padding({ left: 8, right: 8, top: 4 })
+            } else {
+              /* grid / cover — wood background, shelf grid parity */
+              Stack({ alignContent: Alignment.TopStart }) {
+                Image($r('app.media.bg_wood'))
+                  .width('100%').height('100%')
+                  .objectFit(ImageFit.Cover)
+                Column() {
+                  Grid() {
+                    ForEach(this.getStarredSorted(), (book: RecentBook) => {
+                      GridItem() {
+                        this.LibGridCell(book, this.settings.starViewMode === 2)
+                      }
+                    }, (item: RecentBook) => `${item.path}_${item.page}_${item.star}_${this.settings.starViewMode}_${this.settings.starSortMode}_${this.settings.starSortAsc}_${this.starTagFilter}`)
+                  }
+                  .columnsTemplate(this.coverColsTemplate())
+                  .columnsGap(8).rowsGap(14)
+                  .width('94%')
+                  .padding({ top: 4 })
+                }
+                .width('100%')
+                .padding({ top: 4, bottom: 16 })
+              }
+              .width('100%')
+            }
+          }
+
+          /* every section hidden (Android keeps the header visible anyway) */
+          if (!this.settings.starShowTags && !this.settings.starShowPlaylists && !this.settings.starShowBooks) {
+            Text($r('app.string.lib_empty_import'))
+              .fontSize(13).fontColor(this.txtFaint()).margin({ top: 60 })
+          }
+        }
+        .width('100%').padding({ bottom: 16 })
+        .constraintSize({ minHeight: '100%' })
+      }
+      .width('100%')
+      .layoutWeight(1)
+      .scrollBar(BarState.Off)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  /** 书签笔记 body (0.9.71 redesign, Android BookmarksFragment2 parity):
+   *  toolbar 配置/搜索/视图 + by-book groups (default) or time-ordered
+   *  entries; tapping a book opens its entries, each row deletable. */
   @Builder
   buildBookmarkList() {
     Column({ space: 8 }) {
-      Row({ space: 8 }) {
-        TextInput({ placeholder: $r('app.string.bm_search_placeholder') })
-          .fontSize(13).height(34).layoutWeight(1)
-          .onChange((value: string) => {
-            this.bookmarkFilter = value;
-          })
+      Row({ space: 4 }) {
+        if (this.bmDetailPath.length > 0) {
+          Text('\u2039')
+            .fontSize(24).fontColor(this.thm())
+            .width(34).height(34).textAlign(TextAlign.Center)
+            .id('bm_detail_back')
+            .onClick(() => {
+              this.bmDetailPath = '';
+            })
+        }
+        Text(this.L($r('app.string.sec_bookmarks')))
+          .fontSize(14).fontWeight(FontWeight.Medium).fontColor(this.txtPri())
+          .layoutWeight(1)
+          .maxLines(1)
+        Column() {
+          Image($r('app.media.ic_settings'))
+            .width(18).height(18).fillColor(this.txtMid())
+        }
+        .width(32).height(34).justifyContent(FlexAlign.Center)
+        .id('bm_cfg_btn')
+        .onClick(() => {
+          this.showBmCfg = true;
+        })
+        Column() {
+          Image($r('app.media.ic_search'))
+            .width(18).height(18).fillColor(this.txtMid())
+        }
+        .width(32).height(34).justifyContent(FlexAlign.Center)
+        .id('bm_search_btn')
+        .onClick(() => {
+          this.showBmSearch = !this.showBmSearch;
+        })
+        Column() {
+          Image($r('app.media.ic_view_list'))
+            .width(18).height(18).fillColor(this.txtMid())
+        }
+        .width(32).height(34).justifyContent(FlexAlign.Center)
+        .id('bm_view_btn')
+        .onClick(() => {
+          this.showBmViewMenu = true;
+        })
       }
-      .width('94%').margin({ top: 6 })
+      .width('100%')
+      .height(42)
+      .padding({ left: 12, right: 6 })
+      .backgroundColor(this.cardBg())
+
+      if (this.showBmSearch) {
+        Row({ space: 8 }) {
+          TextInput({ placeholder: $r('app.string.bm_search_placeholder'), text: this.bookmarkFilter })
+            .fontSize(13).height(34).layoutWeight(1)
+            .onChange((value: string) => {
+              this.bookmarkFilter = value;
+            })
+        }
+        .width('94%')
+      }
+
       Scroll() {
         Column({ space: 6 }) {
-          if (this.getFilteredBookmarks().length === 0) {
-            Text(this.allBookmarks.length === 0 ? $r('app.string.bookmarks_empty_alt') : $r('app.string.bm_no_match'))
-              .fontSize(13).fontColor(this.txtFaint()).margin({ top: 40 })
-          } else {
-            ForEach(this.getFilteredBookmarks(), (bm: Bookmark) => {
-              Row() {
-                Column({ space: 2 }) {
-                  Text(bm.label.length > 0 ? bm.label : `\u7B2C ${bm.page + 1} \u9875`)
-                    .fontSize(13).fontColor(this.txtPri()).maxLines(1)
-                  Text(bm.path.substring(bm.path.lastIndexOf('/') + 1))
-                    .fontSize(11).fontColor(this.txtHint()).maxLines(1)
+          if (this.bmDetailPath.length > 0) {
+            if (this.bmDetailEntries(this.bmDetailPath).length === 0) {
+              Text($r('app.string.bm_no_match'))
+                .fontSize(13).fontColor(this.txtFaint()).margin({ top: 40 })
+            } else {
+              this.bmEntryRows()
+            }
+          } else if (this.settings.bmViewMode === 0) {
+            if (this.bmGroups().length === 0) {
+              Text(this.allBookmarks.length === 0 && this.allNotes.length === 0 ? $r('app.string.bookmarks_empty_alt') : $r('app.string.bm_no_match'))
+                .fontSize(13).fontColor(this.txtFaint()).margin({ top: 40 })
+            } else {
+              ForEach(this.bmGroups(), (g: BmGroup) => {
+                Row({ space: 12 }) {
+                  if (g.cover.length > 0) {
+                    Image(g.cover).width(40).height(54).borderRadius(2).objectFit(ImageFit.Cover)
+                  } else {
+                    Column() {
+                      Image($r('app.media.ic_book_open')).width(22).height(22).fillColor(this.txtFaint())
+                    }
+                    .width(40).height(54).justifyContent(FlexAlign.Center)
+                    .backgroundColor(this.inputBg())
+                    .borderRadius(2)
+                  }
+                  Text(`${g.title} (${g.count})`)
+                    .fontSize(14).fontColor(this.txtPri())
+                    .maxLines(2)
+                    .layoutWeight(1)
                 }
-                .layoutWeight(1)
-                .alignItems(HorizontalAlign.Start)
-
-                Text('\u2716')
-                  .fontSize(14).fontColor(this.txtFaint()).margin({ right: 8 })
-                  .onClick(() => {
-                    this.deleteBookmarkEntry(bm);
-                  })
-              }
-              .width('100%')
-              .padding({ left: 8, right: 8, top: 8, bottom: 8 })
-              .backgroundColor(this.inputBg())
-              .borderRadius(6)
-              .onClick(() => {
-                this.openBookmarkBook(bm);
-              })
-            }, (bm: Bookmark) => `${bm.path}_${bm.page}`)
+                .width('100%')
+                .padding({ left: 8, right: 8, top: 8, bottom: 8 })
+                .backgroundColor(this.inputBg())
+                .borderRadius(6)
+                .id('bm_group_row')
+                .onClick(() => {
+                  this.bmDetailPath = g.path;
+                })
+              }, (g: BmGroup) => g.path)
+            }
+          } else {
+            if (this.bmEntries().length === 0) {
+              Text(this.allBookmarks.length === 0 && this.allNotes.length === 0 ? $r('app.string.bookmarks_empty_alt') : $r('app.string.bm_no_match'))
+                .fontSize(13).fontColor(this.txtFaint()).margin({ top: 40 })
+            } else {
+              this.bmEntryRows()
+            }
           }
         }
         .width('100%')
         .padding({ left: 8, right: 8, top: 4 })
+        .constraintSize({ minHeight: '100%' })
       }
       .layoutWeight(1)
       .width('100%')
     }
     .width('100%')
     .height('100%')
+  }
+
+  /** Entry rows: cover + title + info line + \u2716 delete (书签 & 笔记).
+   *  Reads entries from state directly: a by-value @Builder param would
+   *  freeze the rows and deletes would not re-render the list. */
+  @Builder
+  bmEntryRows() {
+    ForEach(this.bmDetailPath.length > 0 ? this.bmDetailEntries(this.bmDetailPath) : this.bmEntries(), (e: BmEntry) => {
+        Row({ space: 10 }) {
+          if (e.cover.length > 0) {
+            Image(e.cover).width(40).height(54).borderRadius(2).objectFit(ImageFit.Cover)
+          } else {
+            Column() {
+              Image($r('app.media.ic_book_open')).width(22).height(22).fillColor(this.txtFaint())
+            }
+            .width(40).height(54).justifyContent(FlexAlign.Center)
+            .backgroundColor(this.inputBg())
+            .borderRadius(2)
+          }
+          Column({ space: 2 }) {
+            Text(e.title)
+              .fontSize(13).fontColor(this.txtPri()).maxLines(1)
+            Text(this.bmEntryInfo(e))
+              .fontSize(11).fontColor(this.txtHint()).maxLines(2)
+          }
+          .layoutWeight(1)
+          .alignItems(HorizontalAlign.Start)
+
+          Text('\u2716')
+            .fontSize(14).fontColor(this.txtFaint()).margin({ right: 4 })
+            .onClick(() => {
+              this.deleteBmEntry(e);
+            })
+        }
+        .width('100%')
+        .padding({ left: 8, right: 8, top: 8, bottom: 8 })
+        .backgroundColor(this.inputBg())
+        .borderRadius(6)
+        .onClick(() => {
+          this.openBmEntry(e);
+        })
+    }, (e: BmEntry) => e.date + (e.isNote ? '_n' : '_b'))
   }
   /** Modal overlay: network library (OPDS 网上书库 + WebDAV 云盘; OPDS in Phase 5). */
   @Builder
@@ -12893,6 +13674,300 @@ tlog('download_start', 'name=' + fileName);    try {
       .borderRadius(8)
       .shadow({ radius: 6, color: '#33000000', offsetX: 0, offsetY: 2 })
       .margin({ top: 110, right: 12 })
+    }
+    .width('100%').height('100%')
+  }
+
+  /* ---- 0.9.71: 我的珍藏 popups (Android FavoritesFragment2 parity) ---- */
+
+  /** Starred view popup: 列表/简表/网格/封面 (Android popupMenu). */
+  /** 书签笔记 view popup: 按时间 / 按书籍 (Android bookmarksMode). */
+  @Builder
+  buildBmViewMenu() {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showBmViewMenu = false;
+        })
+      Column({ space: 2 }) {
+        this.bmViewRow($r('app.string.bm_view_time'), 1, 'bm_view_time')
+        this.bmViewRow($r('app.string.bm_view_book'), 0, 'bm_view_book')
+      }
+      .width(220)
+      .padding(8)
+      .backgroundColor(this.cardBg())
+      .borderRadius(8)
+      .shadow({ radius: 6, color: '#33000000', offsetX: 0, offsetY: 2 })
+      .margin({ top: 110, right: 12 })
+    }
+    .width('100%').height('100%')
+  }
+
+  @Builder
+  bmViewRow(label: Resource, mode: number, idStr: string) {
+    Row({ space: 10 }) {
+      Text(label)
+        .fontSize(14).fontColor(this.settings.bmViewMode === mode ? this.thm() : this.txtPri())
+        .layoutWeight(1)
+      if (this.settings.bmViewMode === mode) {
+        Image($r('app.media.ic_check'))
+          .width(16).height(16).fillColor(this.thm())
+      }
+    }
+    .width('100%')
+    .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+    .borderRadius(6)
+    .id(idStr)
+    .onClick(() => {
+      this.applyBmViewMode(mode);
+    })
+  }
+
+  /** 书签笔记 config popup (Android onSettings menu parity). */
+  @Builder
+  buildBmCfgMenu() {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showBmCfg = false;
+        })
+      Column({ space: 2 }) {
+        this.bmCfgRow($r('app.string.bm_cfg_quick'), this.settings.bmShowQuick, 'quick', 'bm_cfg_quick')
+        this.bmCfgRow($r('app.string.bm_cfg_exist'), this.settings.bmOnlyExisting, 'exist', 'bm_cfg_exist')
+        Row({ space: 10 }) {
+          Image($r('app.media.ic_share'))
+            .width(16).height(16).fillColor(this.txtMid())
+          Text($r('app.string.bm_cfg_share'))
+            .fontSize(14).fontColor(this.txtPri())
+            .layoutWeight(1)
+        }
+        .width('100%')
+        .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+        .borderRadius(6)
+        .id('bm_cfg_share')
+        .onClick(() => {
+          this.showBmCfg = false;
+          this.shareBmList();
+        })
+      }
+      .width(220)
+      .padding(8)
+      .backgroundColor(this.cardBg())
+      .borderRadius(8)
+      .shadow({ radius: 6, color: '#33000000', offsetX: 0, offsetY: 2 })
+      .margin({ top: 110, right: 12 })
+    }
+    .width('100%').height('100%')
+  }
+
+  @Builder
+  bmCfgRow(label: Resource, on: boolean, key: string, idStr: string) {
+    Row({ space: 10 }) {
+      Text(on ? '\u2611' : '\u2610')
+        .fontSize(16).fontColor(this.thm())
+      Text(label)
+        .fontSize(14).fontColor(this.txtPri())
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+    .borderRadius(6)
+    .id(idStr)
+    .onClick(() => {
+      this.toggleBmCfg(key);
+    })
+  }
+
+  @Builder
+  buildStarViewMenu() {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showStarViewMenu = false;
+        })
+      Column({ space: 2 }) {
+        ForEach(RECENT_VIEW_IDS, (id: number) => {
+          Row({ space: 10 }) {
+            Image(VIEW_MENU_ICONS[id])
+              .width(18).height(18)
+              .fillColor(this.settings.starViewMode === id ? this.thm() : this.txtMid())
+            Text(VIEW_MENU_LABELS[id])
+              .fontSize(14).fontColor(this.settings.starViewMode === id ? this.thm() : this.txtPri())
+              .layoutWeight(1)
+            if (this.settings.starViewMode === id) {
+              Image($r('app.media.ic_check'))
+                .width(16).height(16).fillColor(this.thm())
+            }
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12, top: 8, bottom: 8 })
+          .borderRadius(6)
+          .id('star_view_' + id)
+          .onClick(() => {
+            this.applyStarView(id);
+          })
+        }, (id: number) => `sviewm_${id}`)
+      }
+      .width(220)
+      .padding(8)
+      .backgroundColor(this.cardBg())
+      .borderRadius(8)
+      .shadow({ radius: 6, color: '#33000000', offsetX: 0, offsetY: 2 })
+      .margin({ top: 110, right: 12 })
+    }
+    .width('100%').height('100%')
+  }
+
+  /** Starred sort popup: 9 modes, text rows (Android sortEntries). */
+  @Builder
+  buildStarSortMenu() {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showStarSortMenu = false;
+        })
+      Column({ space: 2 }) {
+        ForEach(STAR_SORT_IDS, (id: number) => {
+          Row({ space: 8 }) {
+            Text(STAR_SORT_LABELS[id])
+              .fontSize(14).fontColor(this.settings.starSortMode === id ? this.thm() : this.txtPri())
+              .layoutWeight(1)
+            if (this.settings.starSortMode === id) {
+              Image($r('app.media.ic_check'))
+                .width(16).height(16).fillColor(this.thm())
+            }
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+          .borderRadius(6)
+          .id('star_sort_' + id)
+          .onClick(() => {
+            this.applyStarSort(id);
+          })
+        }, (id: number) => `ssortm_${id}`)
+      }
+      .width(200)
+      .padding(8)
+      .backgroundColor(this.cardBg())
+      .borderRadius(8)
+      .shadow({ radius: 6, color: '#33000000', offsetX: 0, offsetY: 2 })
+      .margin({ top: 110, right: 12 })
+    }
+    .width('100%').height('100%')
+  }
+
+  /** Starred section filter popup (Android onShowMenu checkboxes). */
+  @Builder
+  buildStarFilterMenu() {
+    Stack({ alignContent: Alignment.TopEnd }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showStarFilter = false;
+        })
+      Column({ space: 2 }) {
+        this.starFilterRow($r('app.string.lib_tags'), this.settings.starShowTags, 'tags', 'star_ftags')
+        this.starFilterRow($r('app.string.pl_title'), this.settings.starShowPlaylists, 'playlists', 'star_fpls')
+        this.starFilterRow($r('app.string.star_section_books'), this.settings.starShowBooks, 'books', 'star_fbooks')
+      }
+      .width(220)
+      .padding(8)
+      .backgroundColor(this.cardBg())
+      .borderRadius(8)
+      .shadow({ radius: 6, color: '#33000000', offsetX: 0, offsetY: 2 })
+      .margin({ top: 110, right: 12 })
+    }
+    .width('100%').height('100%')
+  }
+
+  /** One filter checkbox row (used by buildStarFilterMenu only). */
+  @Builder
+  starFilterRow(label: Resource, on: boolean, key: string, idStr: string) {
+    Row({ space: 10 }) {
+      Text(on ? '\u2611' : '\u2610')
+        .fontSize(16).fontColor(this.thm())
+      Text(label)
+        .fontSize(14).fontColor(this.txtPri())
+        .layoutWeight(1)
+    }
+    .width('100%')
+    .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+    .borderRadius(6)
+    .id(idStr)
+    .onClick(() => {
+      this.toggleStarSection(key);
+    })
+  }
+
+  /** Starred tag chooser: 全部 + tags aggregated from starred books. */
+  @Builder
+  buildStarTagMenu() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showStarTagMenu = false;
+        })
+      Column({ space: 10 }) {
+        Text($r('app.string.lib_tags'))
+          .fontSize(16).fontWeight(FontWeight.Bold).fontColor(this.txtPri())
+          .width('100%')
+        Scroll() {
+          Column() {
+            Row({ space: 10 }) {
+              Text(this.starTagFilter.length === 0 ? '\u2611' : '\u2610')
+                .fontSize(16).fontColor(this.thm())
+              Text($r('app.string.chip_all'))
+                .fontSize(14).fontColor(this.txtPri()).layoutWeight(1)
+            }
+            .width('100%')
+            .padding({ top: 8, bottom: 8 })
+            .id('star_tag_all')
+            .onClick(() => {
+              this.starTagFilter = '';
+              this.showStarTagMenu = false;
+            })
+            ForEach(this.starTagRows(), (row: string) => {
+              Row({ space: 10 }) {
+                Text(this.starTagFilter === this.starTagRowName(row) ? '\u2611' : '\u2610')
+                  .fontSize(16).fontColor(this.thm())
+                Text(row)
+                  .fontSize(14).fontColor(this.txtPri()).layoutWeight(1).maxLines(1)
+              }
+              .width('100%')
+              .padding({ top: 8, bottom: 8 })
+              .onClick(() => {
+                const t: string = this.starTagRowName(row);
+                this.starTagFilter = this.starTagFilter === t ? '' : t;
+                this.showStarTagMenu = false;
+              })
+            }, (row: string) => row)
+          }
+          .width('100%')
+        }
+        .constraintSize({ maxHeight: 260 })
+
+        Button($r('app.string.common_close'))
+          .fontSize(13).height(34).width('60%')
+          .backgroundColor(this.chipBg()).fontColor(this.txtPri())
+          .onClick(() => {
+            this.showStarTagMenu = false;
+          })
+      }
+      .width('70%')
+      .padding(14)
+      .backgroundColor(this.cardBg())
+      .borderRadius(10)
     }
     .width('100%').height('100%')
   }

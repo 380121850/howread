@@ -65,8 +65,9 @@ public class MyPath {
         } else if (p.startsWith("/storage/self/primary/")) {
             p = "/sdcard/" + p.substring("/storage/self/primary/".length());
         }
-        // intent/URI 来源的路径可能带 URL 编码（%20、%E5...），解码后再比较
-        if (p.indexOf('%') >= 0) {
+        // intent/URI 来源的路径可能带 URL 编码（%20、%E5...），解码后再比较。
+        // 真名含 % 的文件是合法路径：存在即不要解码（%XX 与真名无法区分）。
+        if (p.indexOf('%') >= 0 && !new File(p).exists()) {
             try {
                 final String dec = android.net.Uri.decode(p);
                 if (dec != null && dec.length() > 0) {

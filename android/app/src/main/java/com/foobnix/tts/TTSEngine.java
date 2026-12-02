@@ -573,6 +573,22 @@ public class TTSEngine {
 
         } catch (Exception e) {
             LOG.e(e);
+            // prepare()/setDataSource() failed: mp stays non-null in the
+            // Error state, and the next open's mp3Destroy() would call
+            // stop() on it -> IllegalStateException on the UI thread.
+            try {
+                if (mp != null) {
+                    mp.reset();
+                    mp.release();
+                }
+            } catch (Exception ex) {
+                LOG.e(ex);
+            }
+            mp = null;
+            if (mTimer != null) {
+                mTimer.cancel();
+                mTimer = null;
+            }
         }
     }
 
@@ -581,15 +597,35 @@ public class TTSEngine {
     }
 
     public void mp3Destroy() {
-        if (mp != null) {
-            mp.stop();
-            mp.reset();
-            mp = null;
-            if (mTimer != null) {
+        final MediaPlayer old = mp;
+        mp = null;
+        if (old != null) {
+            // stop() throws IllegalStateException for a player whose prepare
+            // failed (Error state); never let that kill the caller.
+            try {
+                old.stop();
+            } catch (Exception e) {
+                LOG.e(e);
+            }
+            try {
+                old.reset();
+            } catch (Exception e) {
+                LOG.e(e);
+            }
+            try {
+                old.release();
+            } catch (Exception e) {
+                LOG.e(e);
+            }
+        }
+        if (mTimer != null) {
+            try {
                 mTimer.purge();
                 mTimer.cancel();
-                mTimer = null;
+            } catch (Exception e) {
+                LOG.e(e);
             }
+            mTimer = null;
         }
         LOG.d("mp3Desproy");
     }

@@ -723,8 +723,14 @@ public class ProfileStateIO {
                 item.put("startDir", srv.startDir == null ? "" : srv.startDir);
                 if (c != null) {
                     String[] creds = WebDavCredentials.load(c, srv.url);
-                    item.put("login", creds != null ? creds[0] : "");
-                    item.put("password", creds != null ? creds[1] : "");
+                    // empty credentials mean "keystore unavailable", not "the
+                    // user cleared the password": omit the fields entirely so
+                    // the three-way merge cannot publish an empty value over
+                    // the remote copy (B3-4)
+                    if (creds != null) {
+                        item.put("login", creds[0]);
+                        item.put("password", creds[1]);
+                    }
                     item.put("trustAll", WebDavCredentials.isTrustAll(c, srv.url));
                 }
                 webdav.put(item);
@@ -762,10 +768,14 @@ public class ProfileStateIO {
             item.put("startDir", srv.startDir == null ? "" : srv.startDir);
             if (c != null) {
                 String[] creds = WebDavCredentials.load(c, RemoteStore.credentialsKey(srv.id));
-                item.put("password", creds != null ? creds[1] : "");
+                if (creds != null) {
+                    item.put("password", creds[1]);
+                }
                 if (RemoteBook.TYPE_SFTP.equals(type)) {
                     String[] kp = WebDavCredentials.load(c, RemoteStore.keyPassKey(srv.id));
-                    item.put("keyPass", kp != null ? kp[1] : "");
+                    if (kp != null) {
+                        item.put("keyPass", kp[1]);
+                    }
                 }
             }
             arr.put(item);
@@ -1301,8 +1311,12 @@ public class ProfileStateIO {
                 }
             } else if (r == null || r.toString().equals(l.toString())) {
                 keep = l;                 // deletion not propagated / already equal
-            } else if (b == null || r.toString().equals(b.toString())) {
-                keep = l;                 // no base, or remote unchanged: keep the local edit
+            } else if (b == null) {
+                // no base (first sync on this device): merge field-wise so an
+                // empty local credential cannot wipe the remote one
+                keep = mergeItemFields(l, r, new LinkedJSONObject());
+            } else if (r.toString().equals(b.toString())) {
+                keep = l;                 // remote unchanged: keep the local edit
             } else if (l.toString().equals(b.toString())) {
                 keep = r;                 // locally unchanged: accept the remote edit
             } else {
@@ -1336,6 +1350,15 @@ public class ProfileStateIO {
         for (String k : keys) {
             boolean lh = l.has(k), rh = r.has(k), bh = b.has(k);
             Object lv = lh ? l.opt(k) : null, rv = rh ? r.opt(k) : null, bv = bh ? b.opt(k) : null;
+            // Credentials: an empty local value is "no value" (keystore
+            // unavailable / first sync), never a user edit. Always adopt the
+            // non-empty remote value instead of publishing "" to the server.
+            if (("password".equals(k) || "keyPass".equals(k))
+                    && (!lh || String.valueOf(lv).length() == 0)
+                    && rh && String.valueOf(rv).length() > 0) {
+                out.put(k, rv);
+                continue;
+            }
             boolean localChanged = lh != bh || (lh && !String.valueOf(lv).equals(String.valueOf(bv)));
             boolean remoteChanged = rh != bh || (rh && !String.valueOf(rv).equals(String.valueOf(bv)));
             if (localChanged) {
@@ -1422,12 +1445,16 @@ public class ProfileStateIO {
                 }
             } else if (r == null || lf.equals(rf)) {
                 keep = l;
-            } else if (b == null || rf.equals(bf)) {
+            } else if (b == null) {
+                keep = mergeRemoteGroupItems(l, r, b);
+            } else if (rf.equals(bf)) {
                 keep = l;
             } else if (lf.equals(bf)) {
                 keep = r;
             } else {
-                keep = l;
+                // both sides changed: merge item by item so an empty local
+                // credential cannot wipe the remote copy
+                keep = mergeRemoteGroupItems(l, r, b);
             }
             if (keep != null) {
                 for (LinkedJSONObject item : keep) {
@@ -1436,6 +1463,47 @@ public class ProfileStateIO {
             }
         }
         return out;
+    }
+
+    /** Both-side group edit: per-item three-way merge (empty credentials are
+     *  "no value" and adopt the remote value, see mergeItemFields). */
+    private static java.util.List<LinkedJSONObject> mergeRemoteGroupItems(
+            java.util.List<LinkedJSONObject> l, java.util.List<LinkedJSONObject> r,
+            java.util.List<LinkedJSONObject> b) {
+        java.util.List<LinkedJSONObject> out = new ArrayList<LinkedJSONObject>();
+        for (LinkedJSONObject li : l) {
+            LinkedJSONObject ri = findGroupItem(r, li);
+            if (ri == null) {
+                out.add(li);
+                continue;
+            }
+            LinkedJSONObject bi = findGroupItem(b, li);
+            out.add(bi != null ? mergeItemFields(li, ri, bi)
+                    : mergeItemFields(li, ri, new LinkedJSONObject()));
+        }
+        return out;
+    }
+
+    /** Match an item of the same connection group by id (fallback host+port). */
+    private static LinkedJSONObject findGroupItem(java.util.List<LinkedJSONObject> list,
+            LinkedJSONObject ref) {
+        if (list == null) {
+            return null;
+        }
+        String id = ref.optString("id", "");
+        for (LinkedJSONObject it : list) {
+            if (id.length() > 0 && id.equals(it.optString("id", ""))) {
+                return it;
+            }
+        }
+        String host = ref.optString("host", "");
+        String port = ref.optString("port", "");
+        for (LinkedJSONObject it : list) {
+            if (host.equals(it.optString("host", "")) && port.equals(it.optString("port", ""))) {
+                return it;
+            }
+        }
+        return null;
     }
 
     /**

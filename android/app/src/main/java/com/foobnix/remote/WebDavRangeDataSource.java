@@ -1,9 +1,13 @@
 package com.foobnix.remote;
 
+import com.foobnix.LibreraApp;
 import com.foobnix.android.utils.LOG;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.RandomAccessFile;
 import java.security.SecureRandom;
 import java.security.cert.X509Certificate;
 import java.util.concurrent.TimeUnit;
@@ -54,6 +58,12 @@ public class WebDavRangeDataSource implements RemoteDataSource {
     private String lastModified = "";
     /** Set by the open() probe: 206 = real range support, 200 = ignored. */
     private boolean rangeSupported = true;
+    /** No-Range server fallback: one full body spooled to this temp file,
+     *  then all reads served locally (prevents the O(n^2) prefix re-download
+     *  the old "skip offset" path caused). */
+    private final Object fullLock = new Object();
+    private volatile RandomAccessFile fullRaf;
+    private File fullFile;
 
     public WebDavRangeDataSource(String url, String login, String password, boolean trustAll) {
         this(url, null, login, password, trustAll);
@@ -257,6 +267,11 @@ public class WebDavRangeDataSource implements RemoteDataSource {
         if (offset >= size) {
             return 0;
         }
+        if (fullRaf != null) {
+            synchronized (fullLock) {
+                return readFullLocked(offset, buffer, off, len);
+            }
+        }
         long end = Math.min(offset + len, size) - 1;
         Request.Builder rb = new Request.Builder().url(activeUrl);
         if (offset > 0 || end < size - 1) {
@@ -273,6 +288,11 @@ public class WebDavRangeDataSource implements RemoteDataSource {
             }
             if (resp.code() != 206 && resp.code() != 200) {
                 throw new IOException("WebDAV read failed: HTTP " + resp.code());
+            }
+            if (resp.code() == 200 && offset > 0) {
+                // Server ignored Range and this is not the very first block:
+                // spool the single full body once, then serve from disk.
+                return spoolFullAndRead(resp, offset, buffer, off, len);
             }
             InputStream in = resp.body().byteStream();
             long skip = resp.code() == 200 ? offset : 0; // 200 = full body
@@ -321,6 +341,97 @@ public class WebDavRangeDataSource implements RemoteDataSource {
         }
     }
 
+    /** Consumes the current 200 body into a temp file (once) and returns the
+     *  requested slice; later readAt calls take the local-file path. */
+    private int spoolFullAndRead(Response resp, long offset, byte[] buffer, int off, int len)
+            throws IOException {
+        synchronized (fullLock) {
+            if (fullRaf == null) {
+                if (LibreraApp.context == null) {
+                    throw new IOException("full-fetch fallback unavailable: no context");
+                }
+                File f = new File(LibreraApp.context.getCacheDir(),
+                        "webdav-full-" + Integer.toHexString(System.identityHashCode(this)) + ".bin");
+                FileOutputStream out = null;
+                RandomAccessFile raf = null;
+                try {
+                    out = new FileOutputStream(f);
+                    InputStream in = resp.body().byteStream();
+                    byte[] tmp = new byte[64 * 1024];
+                    long written = 0;
+                    int n;
+                    while ((n = in.read(tmp)) > 0) {
+                        out.write(tmp, 0, n);
+                        written += n;
+                    }
+                    out.flush();
+                    out.close();
+                    out = null;
+                    if (size > 0 && written != size) {
+                        throw new IOException("full fetch truncated: " + written
+                                + " of " + size);
+                    }
+                    if (size <= 0) {
+                        size = written;
+                    }
+                    raf = new RandomAccessFile(f, "r");
+                    fullFile = f;
+                    fullRaf = raf;
+                    rangeSupported = false;
+                    LOG.remote("webdav: no Range support, full body spooled once: "
+                            + written + "B");
+                } catch (IOException e) {
+                    if (out != null) {
+                        try {
+                            out.close();
+                        } catch (IOException ignore) {
+                        }
+                    }
+                    if (raf != null) {
+                        try {
+                            raf.close();
+                        } catch (IOException ignore) {
+                        }
+                    }
+                    f.delete();
+                    throw e;
+                }
+            } else {
+                // another thread finished spooling first: this response is
+                // redundant (the caller still closes it)
+                try {
+                    resp.close();
+                } catch (Exception ignore) {
+                }
+            }
+            return readFullLocked(offset, buffer, off, len);
+        }
+    }
+
+    private int readFullLocked(long offset, byte[] buffer, int off, int len) throws IOException {
+        final RandomAccessFile raf = fullRaf;
+        if (raf == null) {
+            throw new IOException("full-fetch fallback not ready");
+        }
+        if (offset >= size) {
+            return 0;
+        }
+        final int want = (int) Math.min((long) len, size - offset);
+        raf.seek(offset);
+        int total = 0;
+        while (total < want) {
+            int n = raf.read(buffer, off + total, want - total);
+            if (n < 0) {
+                break;
+            }
+            total += n;
+        }
+        if (total < want) {
+            throw new IOException("full-fetch read truncated at offset " + offset);
+        }
+        return total;
+    }
+
     @Override
     public String versionTag() {
         if (!etag.isEmpty()) {
@@ -342,5 +453,18 @@ public class WebDavRangeDataSource implements RemoteDataSource {
     @Override
     public void close() {
         // The shared OkHttpClient / connection pool stays alive for reuse.
+        synchronized (fullLock) {
+            if (fullRaf != null) {
+                try {
+                    fullRaf.close();
+                } catch (IOException ignore) {
+                }
+                fullRaf = null;
+            }
+            if (fullFile != null) {
+                fullFile.delete();
+                fullFile = null;
+            }
+        }
     }
 }

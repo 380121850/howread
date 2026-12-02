@@ -188,6 +188,23 @@ public class AppDB {
         if (isBlank(dst.getParentPath())) {
             dst.setParentPath(src.getParentPath());
         }
+        // fields the dedupe merge used to drop entirely (silent data loss on
+        // upgrade / cross-device merge)
+        if (isBlank(dst.getSequence())) {
+            dst.setSequence(src.getSequence());
+        }
+        if (isBlank(dst.getGenre())) {
+            dst.setGenre(src.getGenre());
+        }
+        if (isBlank(dst.getChild())) {
+            dst.setChild(src.getChild());
+        }
+        if (dst.getFilesCount() == null) {
+            dst.setFilesCount(src.getFilesCount());
+        }
+        if (dst.getReadCount() == null) {
+            dst.setReadCount(src.getReadCount());
+        }
     }
 
     private static boolean isBlank(final String s) {
@@ -231,6 +248,7 @@ public class AppDB {
                     final List<FileMeta> all = dedupeDao.loadAll();
                     final java.util.LinkedHashMap<String, FileMeta> keep = new java.util.LinkedHashMap<String, FileMeta>();
                     final List<FileMeta> remove = new ArrayList<FileMeta>();
+                    final List<FileMeta> fixedRows = new ArrayList<FileMeta>();
                     for (final FileMeta m : all) {
                         final String key = MyPath.canonicalize(m.getPath());
                         if (key == null) {
@@ -243,11 +261,17 @@ public class AppDB {
                         }
                         mergeMeta(cur, m);
                         remove.add(m);
+                        // the surviving row itself was merged into: when it
+                        // already sits on the canonical key it is not rebuilt
+                        // below, so without this the merged state was thrown
+                        // away with the duplicate row
+                        if (key.equals(cur.getPath())) {
+                            fixedRows.add(cur);
+                        }
                     }
                     // 代表行路径统一改写成规范化形态（internal-storage:/ 前缀不是
                     // 真实文件系统路径，openFile/Dashboard 的 File.exists 都会失败）
                     boolean rewritten = false;
-                    final List<FileMeta> fixedRows = new ArrayList<FileMeta>();
                     for (final String key : keep.keySet()) {
                         final FileMeta m = keep.get(key);
                         if (!key.equals(m.getPath())) {
@@ -277,6 +301,11 @@ public class AppDB {
                             fixed.setState(m.getState());
                             fixed.setPublisher(m.getPublisher());
                             fixed.setIsbn(m.getIsbn());
+                            fixed.setSequence(m.getSequence());
+                            fixed.setGenre(m.getGenre());
+                            fixed.setChild(m.getChild());
+                            fixed.setFilesCount(m.getFilesCount());
+                            fixed.setReadCount(m.getReadCount());
                             fixed.setParentPath(MyPath.canonicalize(m.getParentPath()));
                             remove.add(m);
                             keep.put(key, fixed);
@@ -290,18 +319,26 @@ public class AppDB {
                     // 恰好落在规范键上，先插必撞 PATH 主键（greenDAO insert
                     // 非 replace），异常会吞掉整个去重——必须先腾出主键位；
                     // insertOrReplace 兜底万一有删除失败的残留行
-                    if (!remove.isEmpty()) {
-                        for (final FileMeta m : remove) {
-                            try {
-                                dedupeDao.delete(m);
-                            } catch (final Throwable t) {
-                                LOG.w(t);
+                    // one transaction: a kill between the delete and the
+                    // insert used to drop the merged row entirely
+                    dedupeDao.getDatabase().beginTransaction();
+                    try {
+                        if (!remove.isEmpty()) {
+                            for (final FileMeta m : remove) {
+                                try {
+                                    dedupeDao.delete(m);
+                                } catch (final Throwable t) {
+                                    LOG.w(t);
+                                }
                             }
+                            LOG.bench("AppDB dedupe merged " + remove.size() + " duplicate path rows");
                         }
-                        LOG.bench("AppDB dedupe merged " + remove.size() + " duplicate path rows");
-                    }
-                    if (!fixedRows.isEmpty()) {
-                        dedupeDao.insertOrReplaceInTx(fixedRows);
+                        if (!fixedRows.isEmpty()) {
+                            dedupeDao.insertOrReplaceInTx(fixedRows);
+                        }
+                        dedupeDao.getDatabase().setTransactionSuccessful();
+                    } finally {
+                        dedupeDao.getDatabase().endTransaction();
                     }
                 } catch (final Throwable t) {
                     LOG.w(t);
@@ -700,16 +737,20 @@ public class AppDB {
     public boolean isStarFolderByFiles(String path) {
         final List<FileMeta> folders = AppData.get()
                                               .getAllFavoriteFolders();
-        return TxtUtils.isListNotEmpty(folders) && folders.contains(new FileMeta(path));
+        return TxtUtils.isListNotEmpty(folders)
+                && folders.contains(new FileMeta(MyPath.canonicalize(path)));
 
     }
     public boolean isStarFolder(String path) {
         try {
-            FileMeta load = fileMetaDao.load(path);
+            // DB rows are keyed by the canonical /sdcard form; the browser
+            // passes its raw folder path, so the load missed and the star
+            // never showed (and a second tap looked like "unstar")
+            FileMeta load = fileMetaDao.load(MyPath.canonicalize(path));
             if (load == null) {
                 return false;
             }
-            return load != null && load.getIsStar();
+            return Boolean.TRUE.equals(load.getIsStar());
         } catch (Exception e) {
             return false;
         }

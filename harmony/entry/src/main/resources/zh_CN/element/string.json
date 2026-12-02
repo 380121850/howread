@@ -3439,6 +3439,38 @@
     {
       "name": "recent_clear_confirm",
       "value": "确定要清空最近阅读列表吗？"
+    },
+    {
+      "name": "star_date_added",
+      "value": "添加日期"
+    },
+    {
+      "name": "star_toolbar_filter",
+      "value": "过滤"
+    },
+    {
+      "name": "star_section_books",
+      "value": "书籍"
+    },
+    {
+      "name": "bm_view_time",
+      "value": "按时间"
+    },
+    {
+      "name": "bm_view_book",
+      "value": "按书籍"
+    },
+    {
+      "name": "bm_cfg_quick",
+      "value": "显示快速书签"
+    },
+    {
+      "name": "bm_cfg_exist",
+      "value": "仅存在的书籍"
+    },
+    {
+      "name": "bm_cfg_share",
+      "value": "分享"
     }
   ]
 }

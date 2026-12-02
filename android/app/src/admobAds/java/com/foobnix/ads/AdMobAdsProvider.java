@@ -62,6 +62,11 @@ public class AdMobAdsProvider implements AdsProvider {
     private InterstitialAd interstitialAd;
     private RewardedAd rewardedAd;
     private AdView adView;
+    // One load in flight per ad type: overlapping loads used to null each
+    // other's field from the late failure callback (same bug fixed in the
+    // Huawei provider). The failure callback must not clear an existing ad.
+    private boolean interstitialLoading;
+    private boolean rewardedLoading;
 
     /** True when the ad-unit meta-data holds a non-blank id (ads activated). */
     private static boolean isAdUnitConfigured(String adUnitId) {
@@ -237,6 +242,10 @@ public class AdMobAdsProvider implements AdsProvider {
         if (ADS.get().isRewardActivated()) {
             return;
         }
+        if (interstitialLoading) {
+            LOG.d("ADS1", "Interstitial already loading");
+            return;
+        }
 
         LOG.d("ADS1", "Interstitial try show");
 
@@ -264,23 +273,28 @@ public class AdMobAdsProvider implements AdsProvider {
                 LOG.d("ADS1", "Interstitial skipped: no ad unit id configured");
                 return;
             }
+            interstitialLoading = true;
             InterstitialAd.load(LibreraApp.context, adUnitId, getAdRequest(a), new InterstitialAdLoadCallback() {
                 @Override
                 public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
                     super.onAdFailedToLoad(loadAdError);
                     LOG.d("ADS1", "Interstitial LoadAdError", loadAdError);
-                    interstitialAd = null;
+                    // Keep any previously loaded ad: this failure belongs to
+                    // the new request, not to the cached instance.
+                    interstitialLoading = false;
                 }
 
                 @Override
                 public void onAdLoaded(@NonNull InterstitialAd interstitialAd) {
                     super.onAdLoaded(interstitialAd);
                     LOG.d("ADS1", "Interstitial loaded");
+                    interstitialLoading = false;
                     AdMobAdsProvider.this.interstitialAd = interstitialAd;
                     AppSP.get().interstitialLoadAdTime = System.currentTimeMillis();
                 }
             });
         } catch (Exception e) {
+            interstitialLoading = false;
             LOG.e(e);
         }
     }
@@ -329,6 +343,10 @@ public class AdMobAdsProvider implements AdsProvider {
             }
             return;
         }
+        if (rewardedLoading) {
+            LOG.d("ADS1", "RewardedAd already loading");
+            return;
+        }
         LOG.d("ADS1", "RewardedAd load started...");
 
         String adUnitId = Apps.getMetaData(LibreraApp.context, "librera.ADMOB_REWARD");
@@ -336,23 +354,31 @@ public class AdMobAdsProvider implements AdsProvider {
             LOG.d("ADS1", "Rewarded skipped: no ad unit id configured");
             return;
         }
-        RewardedAd.load(a, adUnitId, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
-            @Override
-            public void onAdLoaded(@NonNull RewardedAd rewardedAdLoaded) {
-                rewardedAd = rewardedAdLoaded;
-                AppSP.get().rewardedAdLoadedTime = System.currentTimeMillis();
-                if (onRewardLoaded != null) {
-                    onRewardLoaded.run();
+        rewardedLoading = true;
+        try {
+            RewardedAd.load(a, adUnitId, new AdRequest.Builder().build(), new RewardedAdLoadCallback() {
+                @Override
+                public void onAdLoaded(@NonNull RewardedAd rewardedAdLoaded) {
+                    rewardedLoading = false;
+                    rewardedAd = rewardedAdLoaded;
+                    AppSP.get().rewardedAdLoadedTime = System.currentTimeMillis();
+                    if (onRewardLoaded != null) {
+                        onRewardLoaded.run();
+                    }
+                    LOG.d("ADS1", "RewardedAd loaded");
                 }
-                LOG.d("ADS1", "RewardedAd loaded");
-            }
 
-            @Override
-            public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
-                rewardedAd = null;
-                LOG.d("ADS1", "RewardedAd failed", loadAdError);
-            }
-        });
+                @Override
+                public void onAdFailedToLoad(@NonNull LoadAdError loadAdError) {
+                    // Do not clear a previously loaded rewarded ad.
+                    rewardedLoading = false;
+                    LOG.d("ADS1", "RewardedAd failed", loadAdError);
+                }
+            });
+        } catch (Exception e) {
+            rewardedLoading = false;
+            LOG.e(e);
+        }
     }
 
     @Override

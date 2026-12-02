@@ -134,7 +134,11 @@ public class RemoteSessionFactory {
             // the first miss and the stored version is verified in background
             BlockCacheStore cached = null;
             try {
-                cached = BlockCacheStore.openExisting(RemoteBook.cacheKey(remotePath));
+                // a background verify found the cached copy stale: skip the
+                // cache-first shortcut so open() re-probes and wipes the cache
+                if (!staleCache.contains(remotePath)) {
+                    cached = BlockCacheStore.openExisting(RemoteBook.cacheKey(remotePath));
+                }
             } catch (Exception ignore) {
             }
             if (cached != null) {
@@ -151,7 +155,7 @@ public class RemoteSessionFactory {
                 }
                 if (cachedSession != null) {
                     SESSIONS.put(remotePath, cachedSession);
-                    verifyVersionAsync(remotePath, cached.getVersionTag(), cached.getFileSize());
+                    verifyVersionAsync(remotePath, cached.getVersionTag(), cached.getFileSize(), cachedSession);
                     LOG.remote("cache-first open: " + remotePath);
                     return cachedSession;
                 }
@@ -168,12 +172,18 @@ public class RemoteSessionFactory {
                 LOG.remote("offline open from block cache: " + remotePath);
             }
             SESSIONS.put(remotePath, session);
+            staleCache.remove(remotePath);
             return session;
         }
     }
 
     /** One background version verification per path at a time. */
     private static final java.util.Set<String> verifying =
+            java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
+    /** Paths whose block cache was proven stale: the next obtain() must skip
+     *  the cache-first shortcut and re-probe the source (RemoteBookSession.open
+     *  wipes the cache dir on a version mismatch). */
+    private static final java.util.Set<String> staleCache =
             java.util.Collections.newSetFromMap(new java.util.concurrent.ConcurrentHashMap<String, Boolean>());
 
     /**
@@ -183,7 +193,8 @@ public class RemoteSessionFactory {
      * fresh. Offline / unreachable server: the cache simply stays.
      */
     private static void verifyVersionAsync(final String remotePath, final String expectTag,
-                                           final long expectSize) {
+                                           final long expectSize,
+                                           final RemoteBookSession expectedSession) {
         if (!verifying.add(remotePath)) {
             return;
         }
@@ -195,23 +206,34 @@ public class RemoteSessionFactory {
                     String tag = src.versionTag();
                     long size = src.size();
                     if (size != expectSize || !tag.equals(expectTag)) {
-                        LOG.remote("cache-first: remote version changed, invalidating: "
+                        LOG.remote("cache-first: remote version changed, invalidating next open: "
                                 + remotePath);
-                        RemoteBookSession s;
+                        // Do NOT abort/close the session handed to the opener:
+                        // that raced the main-thread warmTail() into a
+                        // RejectedExecutionException and killed the process.
+                        // Mark it stale, drop it from the pool and let the
+                        // viewer finish on the cached bytes; the next open
+                        // skips cache-first and re-probes (open() wipes the
+                        // cache dir on the version mismatch).
+                        RemoteBookSession s = null;
+                        boolean same = false;
                         synchronized (LOCK) {
-                            s = SESSIONS.remove(remotePath);
-                        }
-                        if (s != null) {
-                            try {
-                                s.abort();
-                            } catch (Exception ignore) {
-                            }
-                            try {
-                                s.close();
-                            } catch (Exception ignore) {
+                            s = SESSIONS.get(remotePath);
+                            // only mark the instance this probe belongs to: a
+                            // newer session for the same path may have replaced it
+                            if (s != null && s == expectedSession) {
+                                s.versionChanged = true;
+                                SESSIONS.remove(remotePath);
+                                same = true;
                             }
                         }
-                        BlockCacheStore.clearBook(RemoteBook.cacheKey(remotePath));
+                        staleCache.add(remotePath);
+                        if (s != null && same && s.isClosed()) {
+                            // nobody can be reading it any more: safe to drop
+                            // the stale cache immediately
+                            BlockCacheStore.clearBook(RemoteBook.cacheKey(remotePath));
+                            staleCache.remove(remotePath);
+                        }
                     } else {
                         LOG.remote("cache-first: version verified: " + remotePath);
                     }
@@ -227,6 +249,11 @@ public class RemoteSessionFactory {
         t.setDaemon(true);
         t.setPriority(Thread.MIN_PRIORITY);
         t.start();
+    }
+
+    /** Called by a session whose stale cache was cleared on close. */
+    static void clearStale(String remotePath) {
+        staleCache.remove(remotePath);
     }
 
     /** Opens a fresh session bypassing the reuse pool. */

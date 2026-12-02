@@ -86,6 +86,23 @@ public class SendReceiveActivity extends Activity {
         }
     }
 
+    /**
+     * Keep only the last path segment of an externally supplied file name.
+     * DISPLAY_NAME / Content-Disposition / URL segments are attacker
+     * controlled for exported share intents; a raw "../x" would otherwise be
+     * resolved by File(parent, name) and overwrite arbitrary writable files.
+     */
+    private static String safeFileName(String name) {
+        if (name == null) {
+            return "downloaded_file.pdf";
+        }
+        String base = new File(name.replace('\\', '/')).getName().trim();
+        if (base.length() == 0 || ".".equals(base) || "..".equals(base)) {
+            return "downloaded_file.pdf";
+        }
+        return base;
+    }
+
     private void updateIntent() throws Exception {
         Intent intent = getIntent();
         Bundle extras = getIntent().getExtras();
@@ -140,7 +157,9 @@ public class SendReceiveActivity extends Activity {
             Cursor cursor = getContentResolver().query(fileUri, null, null, null, null);
             if (cursor != null && cursor.moveToFirst()) {
                 int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                fileName = cursor.getString(nameIndex);
+                if (nameIndex >= 0) {
+                    fileName = safeFileName(cursor.getString(nameIndex));
+                }
                 cursor.close();
             }
         }
@@ -148,8 +167,10 @@ public class SendReceiveActivity extends Activity {
 
         if (fileUri != null) {
             try {
-                // Create a local file in your app's internal "files" directory
-                File localFile = new File(BookCSS.get().downlodsPath, fileName);
+                // Create a local file in your app's internal "files" directory.
+                // safeFileName() strips any directory part from the externally
+                // supplied DISPLAY_NAME, so "../" can never escape downloadsPath.
+                File localFile = new File(BookCSS.get().downlodsPath, safeFileName(fileName));
 
                 InputStream inputStream = getContentResolver().openInputStream(fileUri);
                 OutputStream outputStream = new FileOutputStream(localFile);
@@ -202,7 +223,7 @@ public class SendReceiveActivity extends Activity {
                 //String contentType = response.header("Content-Type");
                 String contentDisposition = response.header("content-disposition");
                 if (contentDisposition != null && contentDisposition.contains("filename=")) {
-                    String filename = contentDisposition.split("filename=")[1].replaceAll("\"", "");
+                    String filename = safeFileName(contentDisposition.split("filename=")[1].replaceAll("\"", ""));
 
                     File file = new File(BookCSS.get().downlodsPath, filename);
                     file.delete();
@@ -224,7 +245,7 @@ public class SendReceiveActivity extends Activity {
             if (uri != null && ((String) text).endsWith(".pdf")) {
                 LOG.d("SendReceiveActivity", "updateIntent is Uri", uri);
 
-                File file = new File(BookCSS.get().downlodsPath, uri.getLastPathSegment());
+                File file = new File(BookCSS.get().downlodsPath, safeFileName(uri.getLastPathSegment()));
                 file.delete();
 
                 Request request = new Request.Builder().cacheControl(

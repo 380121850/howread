@@ -592,25 +592,36 @@ public class RemoteBookSession {
      * waited on tail network reads before the first page could appear.
      */
     public void warmTail() {
+        if (cancelled || closedFlag) {
+            // the session may have been closed by a background verify while
+            // the opener was still preparing the viewer
+            return;
+        }
         final int n = cache.getBlockCount();
         if (n <= 0) {
             return;
         }
-        prefetch.execute(() -> {
-            for (long i = n - 1; i >= Math.max(0, n - 2); i--) {
-                if (cancelled) {
-                    return;
-                }
-                try {
-                    if (!cache.hasBlock(i)) {
-                        fetchBlock(i);
+        try {
+            prefetch.execute(() -> {
+                for (long i = n - 1; i >= Math.max(0, n - 2); i--) {
+                    if (cancelled) {
+                        return;
                     }
-                } catch (Exception e) {
-                    LOG.w(e);
-                    return;
+                    try {
+                        if (!cache.hasBlock(i)) {
+                            fetchBlock(i);
+                        }
+                    } catch (Exception e) {
+                        LOG.w(e);
+                        return;
+                    }
                 }
-            }
-        });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            // prefetch pool already shut down (session closed concurrently):
+            // a best-effort warm-up must never crash the caller
+            LOG.w(e);
+        }
     }
 
     /**
@@ -820,6 +831,16 @@ public class RemoteBookSession {
         closedFlag = true;
         cancelled = true;
         prefetch.shutdownNow();
+        if (versionChanged) {
+            // stale bytes were served for this open: make sure the next open
+            // re-downloads instead of trusting the cache again
+            try {
+                BlockCacheStore.clearBook(cacheKey);
+            } catch (Exception e) {
+                LOG.w(e);
+            }
+            RemoteSessionFactory.clearStale(remotePath);
+        }
         if (filler != null) {
             filler.interrupt();
         }

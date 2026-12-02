@@ -1875,7 +1875,17 @@ struct Reader {
       linkColorDay: this.linkColorDay,
       linkColorNight: this.linkColorNight,
       tapTopAction: this.tapTopAction,
-      tapBottomAction: this.tapBottomAction
+      tapBottomAction: this.tapBottomAction,
+      /* 0.9.71: 我的珍藏 page fields are Index-managed - carry them through */
+      starViewMode: cur.starViewMode,
+      starSortMode: cur.starSortMode,
+      starSortAsc: cur.starSortAsc,
+      starShowTags: cur.starShowTags,
+      starShowPlaylists: cur.starShowPlaylists,
+      starShowBooks: cur.starShowBooks,
+      bmViewMode: cur.bmViewMode,
+      bmShowQuick: cur.bmShowQuick,
+      bmOnlyExisting: cur.bmOnlyExisting
     };
     await saveSettings(ctx, s);
   }

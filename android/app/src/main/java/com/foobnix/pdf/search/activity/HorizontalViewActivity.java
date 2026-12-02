@@ -2472,6 +2472,11 @@ public class HorizontalViewActivity extends AdsFragmentActivity implements Bilin
         pannelBookTitle.setText(dc.getTitle());
         createAdapter();
 
+        // loadUI() runs again on every reload (theme/contrast/settings):
+        // without the remove the same listener instance is stacked and each
+        // page turn fires updateUI/saveCurrentPage/floating-bookmark-add N
+        // times (side effects multiplied per reload).
+        viewPager.removeOnPageChangeListener(onViewPagerChangeListener);
         viewPager.addOnPageChangeListener(onViewPagerChangeListener);
         viewPager.setCurrentItem(dc.getCurentPage(), false);
 

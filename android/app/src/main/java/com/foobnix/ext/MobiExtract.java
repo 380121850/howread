@@ -26,8 +26,7 @@ public class MobiExtract {
         File file = new File(path);
         try {
 
-            final FileInputStream is = new FileInputStream(file);
-            MobiParserIS parse = new MobiParserIS(is);
+            MobiParserIS parse = new MobiParserIS(file);
             try {
                 String title = parse.getTitle();
                 String author = parse.getAuthor();
@@ -58,7 +57,6 @@ public class MobiExtract {
 
                 return ebookMeta;
             } finally {
-                is.close();
                 parse.close();
             }
 
@@ -72,7 +70,7 @@ public class MobiExtract {
         String info = "";
         try {
             File file = new File(path);
-            MobiParserIS parse = new MobiParserIS(new FileInputStream(file));
+            MobiParserIS parse = new MobiParserIS(file);
             try {
                 info = parse.getDescription();
             } finally {
@@ -88,7 +86,7 @@ public class MobiExtract {
         LOG.d("getBookCover", path);
         try {
             File file = new File(path);
-            MobiParserIS parse = new MobiParserIS(new FileInputStream(file));
+            MobiParserIS parse = new MobiParserIS(file);
             try {
                 byte[] coverOrThumb = parse.getCoverOrThumb();
                 return coverOrThumb;

@@ -87,7 +87,12 @@ public class PdfBilingualOverlay extends View implements TranslateSession.Listen
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         CURRENT = o;
         s.setListener(o);
-        PdfBilingualPageDraw.activate(s, kind, a);
+        // Mode 1 (KIND_OVERLAY) draws only badges + expandable cards here;
+        // activating the page-level renderer made it rewrite the page as
+        // "original + translation" (mode 3 semantics with an extra card).
+        if (kind != KIND_OVERLAY) {
+            PdfBilingualPageDraw.activate(s, kind, a);
+        }
         return true;
     }
 
@@ -239,7 +244,9 @@ public class PdfBilingualOverlay extends View implements TranslateSession.Listen
             float pad = dp(8);
             float cardH = headL.getHeight() + body.getHeight() + pad * 2 + dp(4);
             RectF card = new RectF(cardLeft, cy + r + dp(3), cardLeft + cardW, cy + r + dp(3) + cardH);
-            paint.setColor(0xF7FFFFFF);
+            // night mode: the fixed white card + light-grey body text was
+            // unreadable (contrast ~1.1:1); follow the page background
+            paint.setColor(night() ? 0xF7222222 : 0xF7FFFFFF);
             canvas.drawRoundRect(card, dp(6), dp(6), paint);
             paint.setColor(0xFF3D8BFF);
             paint.setStrokeWidth(dp(1));

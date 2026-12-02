@@ -73,6 +73,7 @@ public abstract class UIFragment<T> extends Fragment {
     };
 
     volatile boolean inProgress = false;
+    private final Object populateLock = new Object();
 
     public abstract Pair<Integer, Integer> getNameAndIconRes();
 
@@ -273,14 +274,21 @@ public abstract class UIFragment<T> extends Fragment {
     }
 
     public void populate() {
-        if (inProgress) {
-            LOG.d("IN_PROGRESS");
-            return;
+        // check-and-set atomically in the caller: the old flag was set only
+        // inside the background runnable, so two rapid populate() calls both
+        // passed and their results could land out of order
+        synchronized (populateLock) {
+            if (inProgress) {
+                LOG.d("IN_PROGRESS");
+                return;
+            }
+            inProgress = true;
         }
 
         final Runnable target = () -> {
 
             if (getActivity() == null) {
+                inProgress = false;
                 return;
             }
 
@@ -301,7 +309,6 @@ public abstract class UIFragment<T> extends Fragment {
 
             final List<T> result;
             try {
-                inProgress = true;
                 result = prepareDataInBackgroundSync();
             } finally {
                 inProgress = false;
@@ -329,7 +336,12 @@ public abstract class UIFragment<T> extends Fragment {
                 }
             });
         };
-        AppsConfig.executorService.submit(target);
+        try {
+            AppsConfig.executorService.submit(target);
+        } catch (Exception e) {
+            inProgress = false;
+            LOG.e(e);
+        }
     }
 
     public void onGridList(int mode,

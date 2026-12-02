@@ -102,3 +102,19 @@ docs/**/build/
 /docs_listing.txt
 /android/com_files.txt
 /android/net_files.txt
+
+# ---------- 构建/脚本临时产物（2026-12-02 补充） ----------
+# HarmonyOS build_hap_all.sh 的 ABI 预编译库暂存目录（正常退出会还原；构建中断时可能残留）
+harmony/.libs-*-stash/
+# HarmonyOS pro 变体换装时的备份目录（build_hap_all.sh 自动生成，正常退出自动删除）
+harmony/.variantbak/
+# build_hap_all.sh 每次构建自动覆盖写入的编译时间（勿手改）
+# 注意：该文件此前已被 git 跟踪，本规则只在执行 git rm --cached 后才真正生效（由用户执行）
+harmony/entry/src/main/ets/model/BuildInfo.ets
+# 仓库根目录误执行 configure 留下的空文件
+/Configure
+# Android 本机 SDK 路径文件（旧的 /local.properties 只锚定仓库根，漏掉 android/）
+/android/local.properties
+# Builder 下的 IDE 元数据、desktop unrar 交叉编译中间产物（.o 已忽略，补上日志/目录）
+/Builder/.idea/
+/Builder/unrar/build-mxe*/

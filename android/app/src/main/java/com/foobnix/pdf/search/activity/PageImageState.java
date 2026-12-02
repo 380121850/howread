@@ -39,6 +39,10 @@ public class PageImageState {
         selectedWords.clear();
         pagesText.clear();
         pagesLinks.clear();
+        // annotations belong to the closed document too: leaving them let a
+        // later non-PDF book hit the previous book's annotation at the same
+        // page index and pop its text
+        pagesAnnotation.clear();
     }
 
     public List<TextWord> getSelectedWords(int page) {
