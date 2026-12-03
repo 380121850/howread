@@ -29,6 +29,7 @@
 #include <sys/types.h>
 #include <unistd.h>
 
+#include <atomic>
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
@@ -216,6 +217,12 @@ struct SmbConn {
     std::string password;
     uint64_t size = 0;
     uint64_t mtime = 0;
+    /* FIX-3 (2026-12-03 recheck): the registry owns one reference; every
+     * job resolving a handle takes one more, and *CloseAsync marks closed
+     * and drops the registry reference. The last release deletes, so a
+     * close racing an in-flight read can never free memory still in use. */
+    std::atomic<int> refs{0};
+    bool closed = false;
 };
 
 static pthread_mutex_t g_smbMu = PTHREAD_MUTEX_INITIALIZER;
@@ -284,6 +291,23 @@ static void SmbConnDestroy(SmbConn *conn)
     }
 }
 
+/* FIX-3: drop one reference; the last owner frees the connection. */
+static void SmbConnRelease(SmbConn *conn)
+{
+    if (conn != nullptr && conn->refs.fetch_sub(1) == 1) {
+        delete conn;
+    }
+}
+
+/* RAII holder for a resolved handle (never leaks on exception). */
+struct SmbConnRef {
+    explicit SmbConnRef(SmbConn *conn) : c(conn) {}
+    ~SmbConnRef() { SmbConnRelease(c); }
+    SmbConnRef(const SmbConnRef &) = delete;
+    SmbConnRef &operator=(const SmbConnRef &) = delete;
+    SmbConn *c;
+};
+
 static SmbConn *SmbConnFind(int64_t handle)
 {
     SmbConn *conn = nullptr;
@@ -291,6 +315,7 @@ static SmbConn *SmbConnFind(int64_t handle)
     std::map<int64_t, SmbConn *>::iterator it = g_smbConns.find(handle);
     if (it != g_smbConns.end()) {
         conn = it->second;
+        conn->refs.fetch_add(1); /* FIX-3: pin while the job uses it */
     }
     pthread_mutex_unlock(&g_smbMu);
     return conn;
@@ -309,6 +334,7 @@ static napi_value SmbOpenAsync(napi_env env, napi_callback_info info)
     }
 
     auto *conn = new SmbConn();
+    conn->refs.store(1); /* registry owner reference */
     conn->server = GetStrArg(env, args[0]);
     conn->share = GetStrArg(env, args[1]);
     conn->path = GetStrArg(env, args[2]);
@@ -331,7 +357,9 @@ static napi_value SmbOpenAsync(napi_env env, napi_callback_info info)
             conn->size = st.smb2_size;
             conn->mtime = st.smb2_mtime;
         } catch (...) {
+            SmbConnDestroy(conn);
             pthread_mutex_unlock(&conn->mu);
+            SmbConnRelease(conn); /* never registered: creator reference */
             throw;
         }
         pthread_mutex_unlock(&conn->mu);
@@ -379,9 +407,14 @@ static napi_value SmbReadAtAsync(napi_env env, napi_callback_info info)
         if (conn == nullptr) {
             throw NetError("SMB_ERROR", "connection not found (closed?)");
         }
+        SmbConnRef connRef(conn); /* FIX-3: keep the object alive past close */
         bool err = false;
         size_t got = 0;
         pthread_mutex_lock(&conn->mu);
+        if (conn->closed) {
+            pthread_mutex_unlock(&conn->mu);
+            throw NetError("SMB_ERROR", "connection closed");
+        }
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
                 if (conn->ctx == nullptr || conn->fh == nullptr) {
@@ -452,9 +485,10 @@ static napi_value SmbCloseAsync(napi_env env, napi_callback_info info)
         pthread_mutex_unlock(&g_smbMu);
         if (conn != nullptr) {
             pthread_mutex_lock(&conn->mu);
+            conn->closed = true;
             SmbConnDestroy(conn);
             pthread_mutex_unlock(&conn->mu);
-            delete conn;
+            SmbConnRelease(conn); /* registry owner reference */
         }
         job->result = "ok";
     };
@@ -551,15 +585,40 @@ struct SftpConn {
     std::string keyPath;
     std::string keyPass;
     bool trustAll = false;
-    std::string fingerprint;  /* SHA256 host key hash (base64, from libssh2) */
+    /* SHA256 host key digest as 64 lowercase hex chars. libssh2 returns the
+     * raw 32-byte digest (no NUL terminator, not base64); keeping the bytes
+     * in std::string truncated at NUL and JSON/NAPI transport rewrote the
+     * rest, so TOFU always failed on the second connect. */
+    std::string fingerprint;
     std::string openPath;     /* file opened via sftpOpenAsync, for reconnect */
     uint64_t size = 0;
     uint64_t mtime = 0;
+    /* FIX-3: see SmbConn::refs */
+    std::atomic<int> refs{0};
+    bool closed = false;
 };
 
 static pthread_mutex_t g_sftpMu = PTHREAD_MUTEX_INITIALIZER;
 static std::map<int64_t, SftpConn *> g_sftpConns;
 static int64_t g_sftpNextId = 1;
+
+/* Encode libssh2's raw SHA-256 host-key digest (32 bytes) as 64 lowercase
+ * hex chars: printable and lossless across the NAPI/JSON bridge. */
+static std::string SftpFingerprintHex(const char *fp)
+{
+    static const char hex[] = "0123456789abcdef";
+    std::string out;
+    if (fp == nullptr) {
+        return out;
+    }
+    out.reserve(64);
+    for (int i = 0; i < 32; i++) {
+        unsigned char b = static_cast<unsigned char>(fp[i]);
+        out += hex[b >> 4];
+        out += hex[b & 0x0f];
+    }
+    return out;
+}
 
 static int SftpTcpConnect(const std::string &host, int port)
 {
@@ -630,7 +689,7 @@ static void SftpHandshakeAuth(SftpConn *conn, const std::string &expectFp)
     }
 
     const char *fp = libssh2_hostkey_hash(conn->session, LIBSSH2_HOSTKEY_HASH_SHA256);
-    conn->fingerprint = (fp != nullptr) ? std::string(fp) : std::string();
+    conn->fingerprint = SftpFingerprintHex(fp);
     if (!conn->trustAll && !expectFp.empty() && !conn->fingerprint.empty() && expectFp != conn->fingerprint) {
         throw NetError("SFTP_HOSTKEY_CHANGED", conn->fingerprint);
     }
@@ -678,6 +737,22 @@ static void SftpConnDestroy(SftpConn *conn)
     }
 }
 
+/* FIX-3: drop one reference; the last owner frees the connection. */
+static void SftpConnRelease(SftpConn *conn)
+{
+    if (conn != nullptr && conn->refs.fetch_sub(1) == 1) {
+        delete conn;
+    }
+}
+
+struct SftpConnRef {
+    explicit SftpConnRef(SftpConn *conn) : c(conn) {}
+    ~SftpConnRef() { SftpConnRelease(c); }
+    SftpConnRef(const SftpConnRef &) = delete;
+    SftpConnRef &operator=(const SftpConnRef &) = delete;
+    SftpConn *c;
+};
+
 /* One-shot connect+auth (new SftpConn). Caller registers or destroys it. */
 static SftpConn *SftpConnectAndAuth(const std::string &host, int port,
                                     const std::string &user,
@@ -688,6 +763,7 @@ static SftpConn *SftpConnectAndAuth(const std::string &host, int port,
                                     const std::string &expectFp)
 {
     auto *conn = new SftpConn();
+    conn->refs.store(1); /* creator/registry owner reference */
     try {
         conn->host = host;
         conn->port = port;
@@ -701,7 +777,7 @@ static SftpConn *SftpConnectAndAuth(const std::string &host, int port,
         return conn;
     } catch (...) {
         SftpConnDestroy(conn);
-        delete conn;
+        SftpConnRelease(conn);
         throw;
     }
 }
@@ -730,6 +806,7 @@ static SftpConn *SftpConnFind(int64_t handle)
     std::map<int64_t, SftpConn *>::iterator it = g_sftpConns.find(handle);
     if (it != g_sftpConns.end()) {
         conn = it->second;
+        conn->refs.fetch_add(1); /* FIX-3: pin while the job uses it */
     }
     pthread_mutex_unlock(&g_sftpMu);
     return conn;
@@ -793,7 +870,12 @@ static napi_value SftpOpenAsync(napi_env env, napi_callback_info info)
         if (conn == nullptr) {
             throw NetError("SFTP_ERROR", "connection not found (closed?)");
         }
+        SftpConnRef connRef(conn); /* FIX-3: keep the object alive past close */
         pthread_mutex_lock(&conn->mu);
+        if (conn->closed) {
+            pthread_mutex_unlock(&conn->mu);
+            throw NetError("SFTP_ERROR", "connection closed");
+        }
         try {
             if (conn->fh != nullptr) {
                 libssh2_sftp_close(conn->fh);
@@ -858,9 +940,14 @@ static napi_value SftpReadAtAsync(napi_env env, napi_callback_info info)
         if (conn == nullptr) {
             throw NetError("SFTP_ERROR", "connection not found (closed?)");
         }
+        SftpConnRef connRef(conn); /* FIX-3: keep the object alive past close */
         bool err = false;
         size_t got = 0;
         pthread_mutex_lock(&conn->mu);
+        if (conn->closed) {
+            pthread_mutex_unlock(&conn->mu);
+            throw NetError("SFTP_ERROR", "connection closed");
+        }
         for (int attempt = 0; attempt < 2; attempt++) {
             try {
                 if (attempt > 0) {
@@ -990,11 +1077,11 @@ static napi_value SftpListAsync(napi_env env, napi_callback_info info)
             json += "]";
         } catch (...) {
             SftpConnDestroy(conn);
-            delete conn;
+            SftpConnRelease(conn);
             throw;
         }
         SftpConnDestroy(conn);
-        delete conn;
+        SftpConnRelease(conn);
         job->result = json;
     };
     return StartNetJob(env, job, "sftp_list");
@@ -1014,7 +1101,12 @@ static napi_value SftpHomeAsync(napi_env env, napi_callback_info info)
         if (conn == nullptr) {
             throw NetError("SFTP_ERROR", "connection not found (closed?)");
         }
+        SftpConnRef connRef(conn); /* FIX-3: keep the object alive past close */
         pthread_mutex_lock(&conn->mu);
+        if (conn->closed) {
+            pthread_mutex_unlock(&conn->mu);
+            throw NetError("SFTP_ERROR", "connection closed");
+        }
         char home[1024];
         memset(home, 0, sizeof(home));
         if (libssh2_sftp_realpath(conn->sftp, ".", home, sizeof(home)) != 0 || home[0] == '\0') {
@@ -1044,9 +1136,10 @@ static napi_value SftpCloseAsync(napi_env env, napi_callback_info info)
         pthread_mutex_unlock(&g_sftpMu);
         if (conn != nullptr) {
             pthread_mutex_lock(&conn->mu);
+            conn->closed = true;
             SftpConnDestroy(conn);
             pthread_mutex_unlock(&conn->mu);
-            delete conn;
+            SftpConnRelease(conn); /* registry owner reference */
         }
         job->result = "ok";
     };

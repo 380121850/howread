@@ -42,9 +42,9 @@ void *hr_qt_open_stream(const char *magic, long long size, hr_stream_read cb, vo
 
 /* ---- M4 划词 / 搜索 / 段落 / PDF 注解 ---- */
 
-/* 划词：页坐标两点 → 选中文字（UTF-8，调用方 free）+ 高亮矩形（页坐标，返回条数）。
+/* 划词：页坐标两点 → 选中文字（UTF-8，调用方 free/hr_qt_free）+ 高亮矩形（页坐标，返回条数）。
  * rects 每条 {x0,y0,x1,y1}（v1.12.0 起仅选区内精确 quad，原实现误返全页各行 bbox）；
- * snap=1 词吸附（双击/右键选词）；rectsBuf 由调用方 malloc float[4*n]。返回 0=ok。 */
+ * snap=1 词吸附（双击/右键选词）；*outRects 由桥内 malloc，调用方 free。返回 0=ok。 */
 int hr_qt_selection(void *doc, int page, float ax, float ay, float bx, float by,
                     int snap, char **outText, float **outRects, int *outRectN);
 
@@ -77,7 +77,14 @@ int hr_qt_docx_to_html(const char *input, const char *output);
 int hr_qt_odt_to_html(const char *input, const char *output);
 int hr_qt_rtf_to_html(const char *input, const char *output);
 
-#ifdef __cplusplus
+/* ---- 2026-12-03 复核修复：句柄引用计数与跨 CRT 释放 ---- */
+/* 增加一个引用（worker 派发前调用）；0=句柄已关闭 */
+int  hr_qt_retain(void *doc);
+/* 释放一个引用（task 结束必调）；最后一个引用真正关闭文档 */
+void hr_qt_release(void *doc);
+/* 释放桥内 malloc 的缓冲（render/selection 返回，替代跨 DLL free） */
+void hr_qt_free(void *p);
+
 /* P2 适配 2026-11-04（B3/B4/B2）：加速器/分章计数/zip 首书（对齐 WIN DocumentHandle） */
 int hr_qt_count_chapters(void *doc);                       /* fz_count_chapters；djvu=1 */
 int hr_qt_count_pages_of(void *doc, int chapter);          /* fz_count_pages_in_chapter */
@@ -94,6 +101,8 @@ int hr_qt_rar_extract(const char *rarPath, const char *destDir,
  * 大 EPUB（>=100MB）layout 前开、排版完关：图片不在排版期解码，渲染时按需解码。
  * 对齐安卓 deferHtml（MuPdfDocument Round 12）。 */
 void hr_qt_defer_images(int defer);
+
+#ifdef __cplusplus
 }
 #endif
 

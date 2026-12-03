@@ -15,6 +15,9 @@
 
 #include <stdio.h>
 #include <limits.h>
+#ifdef HR_ANTIWORD
+#include <setjmp.h>
+#endif
 #if defined(__riscos)
 #include "DeskLib:Font.h"
 #include "DeskLib:Wimp.h"
@@ -29,6 +32,13 @@
 #include "wordtypes.h"
 #include "fail.h"
 #include "debug.h"
+
+#ifdef HR_ANTIWORD
+/* HowRead (libhrfmt): diagram output stream + fatal-error escape hooks.
+ * Set by hr_doc_convert.c before pCreateDiagram(); see draw.c/unix.c. */
+extern FILE *hr_antiword_out;
+extern jmp_buf *hr_antiword_jmp;
+#endif
 
 /* Constants */
 #if !defined(PATH_MAX)

@@ -266,7 +266,8 @@ export async function sha256Hex(input: string): Promise<string> {
 const DIRECT_OPEN_EXTS: string[] = ['pdf', 'epub', 'txt', 'cbz', 'xps', 'oxps'];
 const SIMPLE_FETCH_EXTS: string[] = ['html', 'htm', 'fb2', 'rtf'];
 /** heavy formats: whole-book download only (online parse cost too high) */
-const HEAVY_EXTS: string[] = ['mobi', 'azw', 'azw3', 'prc', 'djvu', 'cbr', 'doc', 'docx'];
+const HEAVY_EXTS: string[] = ['mobi', 'azw', 'azw3', 'azw4', 'prc', 'djvu', 'cbr', 'doc', 'docx',
+  'mht', 'mhtml', 'tiff', 'tif', 'epub2', 'fbd', 'zip', 'okular'];
 /** page-image formats use 1MB blocks (Android RemoteBookSession.isPageFormat) */
 const PAGE_FORMAT_EXTS: string[] = ['pdf', 'cbz', 'xps', 'oxps', 'djvu'];
 
@@ -279,7 +280,9 @@ const PAGE_FORMAT_EXTS: string[] = ['pdf', 'cbz', 'xps', 'oxps', 'djvu'];
 /* P2-12 (0.9.37): djvu left the list - the engine opens DjVu through
  * djvulibre (HR_DJVU handler); remote clicks take the HEAVY
  * download-then-open flow and the local open succeeds. */
-const ENGINE_UNSUPPORTED_EXTS: string[] = ['azw3', 'azw', 'cbr', 'doc'];
+/* 0.9.72: azw3/azw/cbr/doc are handled by the libhrfmt converters now, so
+ * nothing is blocked here anymore (kept as the extension point). */
+const ENGINE_UNSUPPORTED_EXTS: string[] = [];
 
 export function isEngineUnsupportedExt(ext: string): boolean {
   return ENGINE_UNSUPPORTED_EXTS.indexOf(ext) >= 0;

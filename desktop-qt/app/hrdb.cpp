@@ -4,6 +4,7 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QSet> /* P2（A2） */
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -150,11 +151,28 @@ void Db::setBookmarkFav(long long id, bool on)
 void Db::touchRecent(const QString &path)
 {
     if (!s_ok) return;
+    /* 2026-12-03（B6-01/B7-N5）：INSERT OR REPLACE 会抹掉 sync_key（云端双份来源），
+     * 且重开书不清 recent 墓碑→此后永远跳过最近同步。改真 UPSERT + 清墓碑/待定。 */
+    QString key;
+    {
+        QSqlQuery kq(conn());
+        kq.prepare("SELECT sync_key FROM recent WHERE path=?");
+        kq.addBindValue(path);
+        if (kq.exec() && kq.next()) key = kq.value(0).toString();
+    }
+    const QString booksKey =
+        QString::fromLatin1("internal-storage:Books/") + QFileInfo(path).fileName();
+    if (key.isEmpty()) key = booksKey;
     QSqlQuery q(conn());
-    q.prepare("INSERT OR REPLACE INTO recent(path,last_read_at) VALUES(?,?)");
+    q.prepare("INSERT INTO recent(path,last_read_at) VALUES(?,?)"
+              " ON CONFLICT(path) DO UPDATE SET last_read_at=excluded.last_read_at");
     q.addBindValue(path);
     q.addBindValue(QDateTime::currentMSecsSinceEpoch());
     q.exec();
+    tombstoneClear("recent", QString::fromLatin1(""), key);
+    if (key != booksKey) tombstoneClear("recent", QString::fromLatin1(""), booksKey);
+    metaSyncDelete("recent", key);
+    if (key != booksKey) metaSyncDelete("recent", booksKey);
 }
 
 QString Db::lastRecent()
@@ -178,11 +196,16 @@ void Db::upsertFileMeta(const QString &path, const QString &title, int pages, lo
      * added_at 与扩展列保留（author 仅在新值非空时覆盖）。 */
     q.prepare("INSERT INTO file_meta(path,title,pages,size,mtime,added_at,author,series,series_index)"
               " VALUES(?,?,?,?,?,?,?,?,?)"
-              " ON CONFLICT(path) DO UPDATE SET title=excluded.title, pages=excluded.pages,"
-              " size=excluded.size, mtime=excluded.mtime,"
+              " ON CONFLICT(path) DO UPDATE SET"
+              " title=CASE WHEN IFNULL(excluded.title,'')<>'' THEN excluded.title"
+              " ELSE file_meta.title END,"
+              " pages=excluded.pages, size=excluded.size, mtime=excluded.mtime,"
               " author=CASE WHEN IFNULL(excluded.author,'')<>'' THEN excluded.author"
               " ELSE file_meta.author END,"
-              " series=excluded.series, series_index=excluded.series_index");
+              " series=CASE WHEN IFNULL(excluded.series,'')<>'' THEN excluded.series"
+              " ELSE file_meta.series END,"
+              " series_index=CASE WHEN IFNULL(excluded.series,'')<>'' THEN excluded.series_index"
+              " ELSE file_meta.series_index END");
     q.addBindValue(path);
     q.addBindValue(title);
     q.addBindValue(pages);

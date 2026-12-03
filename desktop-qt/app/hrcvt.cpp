@@ -5,21 +5,66 @@
 #include "hrpaths.h"
 
 #include <QCryptographicHash>
+#include <QCollator>
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QMutex>
-#include <string> /* P1：std::wstring */
 #include <QMutexLocker>
 #include <QProcess>
-#include <algorithm> /* v0.104.0：convCacheTrim sort */
+#include <QReadWriteLock>
+#include <QRegularExpression>
+#include <QSaveFile>
+#include <QSet>
+#include <QSharedPointer>
 #include <QSettings> /* v0.104.0：convCacheMB */
+#include <QStringList>
+#include <QThread>
 #include <QVector>
+#include <algorithm> /* v0.104.0：convCacheTrim sort */
+#include <string>    /* P1：std::wstring */
 
 namespace hr
 {
+
+/* ---------------------------------------------------------------------------
+ * 2026-12-03（B9-NEW-05/B9-03）：转换与缓存裁剪的并发闸门。
+ * 各转换函数持读锁并发执行；convCacheTrim 持写锁且 tryLock 失败即跳过，
+ * 避免裁剪线程删掉另一线程正在生成/读取的产物。
+ * 同一缓存 key 另有一把分片互斥锁，串行化"同书"的重复转换。
+ * ------------------------------------------------------------------------- */
+static QReadWriteLock g_convGate;
+static QMutex g_convMapMu;
+static QHash<QString, QSharedPointer<QMutex>> g_convLocks;
+
+static QSharedPointer<QMutex> convLockFor(const QString &key)
+{
+    QMutexLocker lock(&g_convMapMu);
+    QHash<QString, QSharedPointer<QMutex>>::iterator it = g_convLocks.find(key);
+    if (it == g_convLocks.end())
+        it = g_convLocks.insert(key, QSharedPointer<QMutex>::create());
+    return it.value();
+}
+
+/* 统一原子写：写临时文件 + 提交改名；失败不留半截产物（B9-03）。
+ * QSaveFile 在 Windows 上走 MoveFileEx 语义，崩溃/磁盘满不会污染既有缓存。 */
+static bool writeFileAtomic(const QString &dest, const QByteArray &data)
+{
+    QSaveFile sf(dest);
+    if (!sf.open(QIODevice::WriteOnly)) return false;
+    const bool ok = (sf.write(data) == data.size());
+    if (!ok)
+    {
+        sf.cancelWriting();
+        return false;
+    }
+    return sf.commit();
+}
 
 static QString cvtCacheDir()
 {
@@ -38,7 +83,15 @@ static QString cvtKey(const QString &src)
         QCryptographicHash::hash(seed.toUtf8(), QCryptographicHash::Md5).toHex().left(12));
 }
 
-/* mobitool 定位：发行包 exe 同级 tools/ / exe 同级 / 开发树 prebuilt/ / 工作目录 tools/ */
+static QByteArray readHead(const QString &path, int n)
+{
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly)) return QByteArray();
+    return f.read(n);
+}
+
+/* mobitool 定位：发行包 exe 同级 tools/ / exe 同级 / 开发树 prebuilt/
+ * （2026-12-03 B9-07：删除"工作目录 tools/"候选，避免不可信 CWD 劫持） */
 static QString findMobitool()
 {
     const QString exe = QString::fromLatin1("mobitool.exe");
@@ -48,20 +101,22 @@ static QString findMobitool()
         appDir.filePath(exe),
         QDir(appDir.filePath(QString::fromLatin1("../..")))
             .filePath(QString::fromLatin1("prebuilt/windows/x86_64/tools/") + exe),
-        QDir::current().filePath(QString::fromLatin1("tools/") + exe),
     };
     for (const QString &c : cands)
         if (QFileInfo(c).isFile()) return c;
     return QString();
 }
 
-/* azw3(KF8) / >8MB KF7 → mobitool 转 EPUB（Azw3Convert.convertedEpub 同语义；失败回落 null） */
+/* azw3(KF8) / >8MB KF7 → mobitool 转 EPUB（Azw3Convert.convertedEpub 同语义；失败回落 null）
+ * 2026-12-03：改按 key 分片锁（B9-NEW-08），临时目录产出成功后才原子切入 outDir（B9-03）。 */
 static QString azw3Convert(const QString &src, bool force)
 {
-    static QMutex mu;
-    QMutexLocker lock(&mu); /* Java 版无锁，此处加锁避免封面/打开双转换竞态写坏同目录 */
     const QFileInfo fi(src);
-    const QString outDir = cvtCacheDir() + QString::fromLatin1("/azw3-") + cvtKey(src);
+    const QString key = cvtKey(src);
+    QSharedPointer<QMutex> lk = convLockFor(QString::fromLatin1("azw3:") + key);
+    QMutexLocker lock(lk.data());
+    QReadLocker gate(&g_convGate);
+    const QString outDir = cvtCacheDir() + QString::fromLatin1("/azw3-") + key;
     const QString epub = outDir + QString::fromLatin1("/") + fi.completeBaseName() +
                          QString::fromLatin1(".epub");
     if (!force && QFileInfo(epub).isFile() && QFileInfo(epub).size() > 0) return epub;
@@ -72,28 +127,48 @@ static QString azw3Convert(const QString &src, bool force)
         return QString();
     }
     const qint64 t0 = QDateTime::currentMSecsSinceEpoch();
-    QDir().mkpath(outDir);
+    const QString tmpDir = outDir + QString::fromLatin1(".tmp") +
+                           QString::number((qulonglong)QThread::currentThreadId());
+    QDir(tmpDir).removeRecursively();
+    QDir().mkpath(tmpDir);
     QProcess p;
     p.start(tool, QStringList() << QString::fromLatin1("-e") << QString::fromLatin1("-o")
-                                << outDir << QDir::toNativeSeparators(fi.absoluteFilePath()));
-    if (!p.waitForStarted(-1) || !p.waitForFinished(120000))
+                                << tmpDir << QDir::toNativeSeparators(fi.absoluteFilePath()));
+    if (!p.waitForStarted(10000) || !p.waitForFinished(120000))
     {
         p.kill();
-        p.waitForFinished(3000); /* v1.15.13：等进程真正退出再删——mobitool 仍握着输出文件时
-                                 * 删除失败，截断的 EPUB 留在缓存里被当成命中 */
-        QDir(outDir).removeRecursively();
+        p.waitForFinished(3000); /* 等进程真正退出再删——mobitool 仍握着输出文件时删除失败 */
+        QDir(tmpDir).removeRecursively();
         evt(QString::fromLatin1("azw3_convert_fail"), QString::fromLatin1("timeout/start"));
         return QString();
     }
     const int rc = p.exitCode();
     const QString outTxt = QString::fromLocal8Bit(p.readAllStandardOutput() +
                                                   p.readAllStandardError());
-    if (rc != 0 || !QFileInfo(epub).isFile() || QFileInfo(epub).size() <= 0)
+    const QString tmpEpub = tmpDir + QString::fromLatin1("/") + fi.completeBaseName() +
+                            QString::fromLatin1(".epub");
+    if (p.exitStatus() != QProcess::NormalExit || rc != 0 || !QFileInfo(tmpEpub).isFile() ||
+        QFileInfo(tmpEpub).size() <= 0)
     {
-        QDir(outDir).removeRecursively();
+        QDir(tmpDir).removeRecursively();
         evt(QString::fromLatin1("azw3_convert_fail"),
-            QString::fromLatin1("rc=%1 %2").arg(rc).arg(outTxt.left(160)));
+            QString::fromLatin1("rc=%1 status=%2 %3")
+                .arg(rc).arg((int)p.exitStatus()).arg(outTxt.left(160)));
         return QString();
+    }
+    QDir(outDir).removeRecursively();
+    if (!QDir().rename(tmpDir, outDir))
+    {
+        /* 目录改名失败（杀软/索引器占用）：退化为单文件改名，仍保证目标完整 */
+        QDir().mkpath(outDir);
+        if (!QFile::rename(tmpEpub, epub) || QFileInfo(epub).size() <= 0)
+        {
+            QDir(tmpDir).removeRecursively();
+            QDir(outDir).removeRecursively();
+            evt(QString::fromLatin1("azw3_convert_fail"), QString::fromLatin1("rename"));
+            return QString();
+        }
+        QDir(tmpDir).removeRecursively();
     }
     evt(QString::fromLatin1("azw3_convert"),
         QString::fromLatin1("%1ms size=%2")
@@ -107,6 +182,7 @@ static QString docConvert(const QString &src, bool force)
 {
     static QMutex mu;
     QMutexLocker lock(&mu); /* DocConvert.@Synchronized 同款 */
+    QReadLocker gate(&g_convGate);
     const QFileInfo fi(src);
     const QString key = cvtKey(src);
     const QString out = cvtCacheDir() + QString::fromLatin1("/doc-") + key +
@@ -124,9 +200,8 @@ static QString docConvert(const QString &src, bool force)
     {
         QFile f(tmp);
         if (f.open(QIODevice::ReadOnly)) body = QString::fromUtf8(f.readAll());
-        f.close(); /* 先关再删：Windows 下打开句柄未释放时 remove 静默失败 */
-        QFile::remove(tmp);
     }
+    QFile::remove(tmp); /* 无条件清理：转换失败/写盘失败也不留残缺 .xml（B9-NEW-08） */
     if (body.trimmed().isEmpty())
     {
         evt(QString::fromLatin1("doc_convert_fail"), QString::fromLatin1("ext=doc rc=%1").arg(rc));
@@ -135,10 +210,7 @@ static QString docConvert(const QString &src, bool force)
     const QString html = QString::fromLatin1(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>") + body +
         QString::fromLatin1("</body></html>");
-    QFile o(out);
-    if (!o.open(QIODevice::WriteOnly | QIODevice::Truncate)) return QString();
-    o.write(html.toUtf8());
-    o.close();
+    if (!writeFileAtomic(out, html.toUtf8())) return QString();
     evt(QString::fromLatin1("doc_convert_ok"),
         QString::fromLatin1("ext=doc ms=%1 size=%2")
             .arg(QDateTime::currentMSecsSinceEpoch() - t0)
@@ -151,11 +223,28 @@ static QString officeConvert(const QString &src, const QString &kind, bool force
 {
     static QMutex mu;
     QMutexLocker lock(&mu);
+    QReadLocker gate(&g_convGate);
     const QFileInfo fi(src);
     const QString key = cvtKey(src);
     const QString out = cvtCacheDir() + QString::fromLatin1("/") + kind +
                         QString::fromLatin1("-") + key + QString::fromLatin1(".html");
     if (!force && QFileInfo(out).isFile() && QFileInfo(out).size() > 0) return out;
+    /* 2026-12-03（B9-NEW-06）：RTF 转换只接受真 RTF（前导空白/BOM 后的 {\rtf 魔数），
+     * 否则任意二进制都会被包成 <p> 垃圾并永久进缓存。 */
+    if (kind == QString::fromLatin1("rtf"))
+    {
+        const QByteArray head = readHead(src, 512);
+        int i = head.startsWith("\xEF\xBB\xBF") ? 3 : 0;
+        while (i < head.size() &&
+               (head[i] == ' ' || head[i] == '\t' || head[i] == '\r' || head[i] == '\n'))
+            i++;
+        if (head.mid(i, 5) != QByteArray("{\\rtf"))
+        {
+            evt(QString::fromLatin1("office_not_rtf"),
+                QString::fromLatin1("kind=rtf path=%1").arg(src.left(80)));
+            return QString();
+        }
+    }
     const qint64 t0 = QDateTime::currentMSecsSinceEpoch();
     const QString tmp = cvtCacheDir() + QString::fromLatin1("/") + kind +
                         QString::fromLatin1("-") + key + QString::fromLatin1(".frag");
@@ -174,9 +263,8 @@ static QString officeConvert(const QString &src, const QString &kind, bool force
     {
         QFile f(tmp);
         if (f.open(QIODevice::ReadOnly)) body = QString::fromUtf8(f.readAll());
-        f.close(); /* 先关再删：Windows 下打开句柄未释放时 remove 静默失败 */
-        QFile::remove(tmp);
     }
+    QFile::remove(tmp); /* 无条件清理（B9-NEW-08） */
     if (body.trimmed().isEmpty())
     {
         evt(QString::fromLatin1("office_convert_fail"),
@@ -186,17 +274,15 @@ static QString officeConvert(const QString &src, const QString &kind, bool force
     const QString html = QString::fromLatin1(
         "<!DOCTYPE html><html><head><meta charset=\"utf-8\"></head><body>") + body +
     QString::fromLatin1("</body></html>");
-    QFile o(out);
-    if (!o.open(QIODevice::WriteOnly | QIODevice::Truncate)) return QString();
-    o.write(html.toUtf8());
-    o.close();
+    if (!writeFileAtomic(out, html.toUtf8())) return QString();
     evt(QString::fromLatin1("office_convert_ok"),
         QString::fromLatin1("kind=%1 ms=%2 size=%3")
             .arg(kind).arg(QDateTime::currentMSecsSinceEpoch() - t0).arg(QFileInfo(out).size()));
     return out;
 }
 
-/* P1 适配（B1）：TXT 编码——BOM/UTF-8 校验/GB18030 转码副本（对齐 WIN TxtDecode） */
+/* P1 适配（B1）：TXT 编码——BOM/UTF-8 校验/GB18030 转码副本（对齐 WIN TxtDecode）。
+ * 2026-12-03（B9-04）：按 RFC 3629 严格校验，并补无 BOM UTF-16 启发式。 */
 static bool txtLooksUtf8(const QByteArray &b)
 {
     int i = 0;
@@ -205,54 +291,128 @@ static bool txtLooksUtf8(const QByteArray &b)
     {
         const unsigned char c = (unsigned char)b[i];
         int len = 0;
-        if (c < 0x80) len = 1;
-        else if ((c & 0xE0) == 0xC0) len = 2;
-        else if ((c & 0xF0) == 0xE0) len = 3;
-        else if ((c & 0xF8) == 0xF0) len = 4;
-        else return false;
+        unsigned int cp = 0;
+        if (c == 0) return false; /* NUL：不是 UTF-8 文本（多半是 UTF-16/二进制） */
+        if (c < 0x80)
+        {
+            i++;
+            continue;
+        }
+        else if ((c & 0xE0) == 0xC0)
+        {
+            len = 2;
+            cp = c & 0x1F;
+        }
+        else if ((c & 0xF0) == 0xE0)
+        {
+            len = 3;
+            cp = c & 0x0F;
+        }
+        else if ((c & 0xF8) == 0xF0)
+        {
+            len = 4;
+            cp = c & 0x07;
+        }
+        else
+            return false; /* 0x80..0xBF 裸尾字节 / 0xF8..0xFF */
         if (i + len > n) return false;
         for (int k = 1; k < len; k++)
-            if (((unsigned char)b[i + k] & 0xC0) != 0x80) return false;
+        {
+            const unsigned char cc = (unsigned char)b[i + k];
+            if ((cc & 0xC0) != 0x80) return false;
+            cp = (cp << 6) | (cc & 0x3F);
+        }
+        if ((len == 2 && cp < 0x80) || (len == 3 && cp < 0x800) ||
+            (len == 4 && cp < 0x10000) || cp > 0x10FFFF ||
+            (cp >= 0xD800 && cp <= 0xDFFF))
+            return false; /* overlong / 代理区 / >U+10FFFF */
         i += len;
     }
     return true;
 }
 
+/* 无 BOM UTF-16 启发式：返回 1=LE, 2=BE, 0=非 UTF-16。
+ * UTF-8/GBK 文本不会出现 0x00；偶/奇位零字节显著偏置即判 UTF-16。 */
+static int txtSniffUtf16(const QByteArray &b)
+{
+    if (b.size() < 4 || (b.size() & 1)) return 0;
+    const int n = qMin(b.size(), 4096) & ~1;
+    int zeroEven = 0, zeroOdd = 0;
+    for (int i = 0; i + 1 < n; i += 2)
+    {
+        if ((unsigned char)b[i] == 0) zeroEven++;
+        if ((unsigned char)b[i + 1] == 0) zeroOdd++;
+    }
+    const int pairs = n / 2;
+    if (pairs < 2) return 0;
+    const int zeros = zeroEven + zeroOdd;
+    if (zeros * 4 < pairs) return 0; /* 零字节太少，不像 UTF-16 文本 */
+    if (zeroOdd > zeroEven * 2) return 1; /* 高字节在奇数位 = 小端 */
+    if (zeroEven > zeroOdd * 2) return 2; /* 高字节在偶数位 = 大端 */
+    return 0;
+}
+
 static QString txtConvert(const QString &path, bool force)
 {
+    const QFileInfo fi(path);
+    const QString key = cvtKey(path); /* B9-04：统一键（绝对路径#大小#mtime） */
+    QSharedPointer<QMutex> lk = convLockFor(QString::fromLatin1("txt:") + key);
+    QMutexLocker lock(lk.data());
+    QReadLocker gate(&g_convGate);
+    const QString ext = fi.suffix().toLower();
+    const bool nativeTxt = (ext == QString::fromLatin1("txt") ||
+                            ext == QString::fromLatin1("md"));
+    const QString dir = dataDir() + QString::fromLatin1("/cache/txt");
+    const QString dest = dir + "/" + key.left(12) + QString::fromLatin1(".txt");
+    /* 缓存命中先于整本读盘（B9-NEW-08），且 0 字节文件不算命中（B9-03） */
+    if (!force && QFileInfo(dest).isFile() && QFileInfo(dest).size() > 0) return dest;
+
     QFile f(path);
-    if (!f.open(QIODevice::ReadOnly)) return QString();
+    if (!f.open(QIODevice::ReadOnly)) return nativeTxt ? path : QString();
     const QByteArray all = f.readAll();
     f.close();
-    QString cs;
-    if (all.startsWith("\xFF\xFE") || all.startsWith("\xFE\xFF"))
-        cs = QString::fromLatin1("utf-16");
-    else if (txtLooksUtf8(all))
-        return path; /* UTF-8（含 BOM）：引擎直读 */
-    else
-        cs = QString::fromLatin1("gb18030");
+    if (all.isEmpty()) return nativeTxt ? path : QString();
 
-    const QString key = QString::fromLatin1(
-        QCryptographicHash::hash(
-            (path + "#" + QString::number(QFileInfo(path).size()) + "#" +
-             QString::number(QFileInfo(path).lastModified().toMSecsSinceEpoch()))
-                .toUtf8(),
-            QCryptographicHash::Md5)
-            .toHex());
-    const QString dir = hr::dataDir() + QString::fromLatin1("/cache/txt");
-    QDir().mkpath(dir);
-    const QString dest = dir + "/" + key.left(12) + ".txt";
-    if (!force && QFileInfo::exists(dest)) return dest;
+    int enc = 0; /* 0=utf-8, 1=utf-16le, 2=utf-16be, 3=gb18030 */
+    int off = 0;
+    if (all.startsWith("\xEF\xBB\xBF"))
+        off = 3;
+    else if (all.startsWith("\xFF\xFE"))
+    {
+        enc = 1;
+        off = 2;
+    }
+    else if (all.startsWith("\xFE\xFF"))
+    {
+        enc = 2;
+        off = 2;
+    }
+    else if (txtLooksUtf8(all))
+        enc = 0;
+    else
+    {
+        const int u = txtSniffUtf16(all);
+        if (u == 1)
+        {
+            enc = 1;
+        }
+        else if (u == 2)
+        {
+            enc = 2;
+        }
+        else
+            enc = 3;
+    }
+    /* UTF-8 原生 txt/md：引擎直读，不落副本 */
+    if (enc == 0 && nativeTxt) return path;
 
     QString text;
-    if (cs == QString::fromLatin1("utf-16"))
+    if (enc == 1 || enc == 2)
     {
-        const int off = (all.size() >= 2) ? 2 : 0; /* 跳 BOM */
         const int nU = (all.size() - off) / 2;
+        if (nU <= 0) return nativeTxt ? path : QString();
         const ushort *u = reinterpret_cast<const ushort *>(all.constData() + off);
-        /* v1.15.13：上方 BOM 判定同时放行 FE FF（大端）与 FF FE（小端），这里却一律按
-         * 宿主小端解码——大端文件整本字节序颠倒=全书乱码 */
-        if (all.startsWith("\xFE\xFF"))
+        if (enc == 2)
         {
             QVector<ushort> sw(nU);
             for (int i = 0; i < nU; i++) sw[i] = (ushort)(((u[i] << 8) & 0xFF00) | (u[i] >> 8));
@@ -261,7 +421,7 @@ static QString txtConvert(const QString &path, bool force)
         else
             text = QString::fromUtf16(u, nU);
     }
-    else
+    else if (enc == 3)
     {
         /* GB18030（54936，向下兼容 GBK/GB2312）→ UTF-16 */
         std::wstring ws;
@@ -277,36 +437,59 @@ static QString txtConvert(const QString &path, bool force)
         }
         text = QString::fromStdWString(ws);
     }
-    QFile of(dest);
-    if (!of.open(QIODevice::WriteOnly | QIODevice::Truncate)) return QString();
-    of.write(text.toUtf8());
-    of.close();
-    evt("txt_convert", QString("cs=%1 size=%2").arg(cs).arg(all.size()));
+    else
+        text = QString::fromUtf8(all.constData() + off, all.size() - off);
+
+    if (text.isEmpty()) return nativeTxt ? path : QString();
+    QDir().mkpath(dir);
+    if (!writeFileAtomic(dest, text.toUtf8())) return nativeTxt ? path : QString();
+    const char *cs = enc == 1 ? "utf-16le" : enc == 2 ? "utf-16be"
+                     : enc == 3 ? "gb18030" : "utf-8";
+    evt(QString::fromLatin1("txt_convert"),
+        QString::fromLatin1("cs=%1 size=%2").arg(QString::fromLatin1(cs)).arg(all.size()));
     return dest;
 }
 
 /* v0.104.0（P2-11）：转换缓存总量上限（convert+txt+zip 三处；默认 500MB，cache/convCapMB=0 关闭）。
  * v0.106.0（P0-3）：+cache/cbr（unrar 解包图）纳入同一上限。
  * v0.107.0（P2-8）：+cache/covers（封面可按键重建，删除安全）。
- * 按目录项 mtime LRU 删最旧直至回到限额；正被占用文件 Windows 下删除失败自然跳过。 */
+ * 按目录项 mtime LRU 删最旧直至回到限额；正被占用文件 Windows 下删除失败自然跳过。
+ * 2026-12-03（B9-08/NEW-02/NEW-05）：60s 节流、持写锁、跳过 60s 内活跃项、
+ * CBR 的 <key>/<key>.done/<key>.ldir 作为原子单元一起淘汰。 */
 static qint64 treeSize(const QString &path)
 {
     const QFileInfo fi(path);
     if (!fi.exists()) return 0;
     if (fi.isFile()) return fi.size();
     qint64 t = 0;
-    const QFileInfoList fs =
-        QDir(path).entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
+    const QFileInfoList fs = QDir(path).entryInfoList(
+        QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot | QDir::NoSymLinks);
     for (const QFileInfo &f : fs) t += treeSize(f.absoluteFilePath());
     return t;
 }
 
 static void convCacheTrim()
 {
+    static QMutex stampMu;
+    static qint64 lastRun = 0;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    {
+        QMutexLocker sl(&stampMu);
+        if (lastRun != 0 && now - lastRun < 60000) return; /* 60s 节流（B9-08） */
+    }
+    if (!g_convGate.tryLockForWrite()) return; /* 有转换在跑：本轮跳过，不阻塞打开 */
+    {
+        QMutexLocker sl(&stampMu);
+        lastRun = now;
+    }
     const qint64 t0 = QDateTime::currentMSecsSinceEpoch();
     const QSettings st(dataDir() + QString::fromLatin1("/qt-prefs.ini"), QSettings::IniFormat);
     const long long capMB = st.value(QString::fromLatin1("cache/convCapMB"), 500).toLongLong();
-    if (capMB <= 0) return;
+    if (capMB <= 0)
+    {
+        g_convGate.unlock();
+        return;
+    }
     const qint64 cap = capMB * 1024 * 1024;
     const QString roots[] = {
         dataDir() + QString::fromLatin1("/cache/convert"),
@@ -315,18 +498,29 @@ static void convCacheTrim()
         dataDir() + QString::fromLatin1("/cache/cbr"),
         dataDir() + QString::fromLatin1("/cache/covers"),
     };
-    QList<QPair<qint64, QFileInfo>> items; /* <mtime, 项> */
+    struct Item
+    {
+        qint64 mtime;
+        qint64 size;
+        QFileInfo fi;
+    };
+    QVector<Item> items;
     qint64 total = 0;
     for (int i = 0; i < 5; i++)
     {
         const QDir d(roots[i]);
         if (!d.exists()) continue;
-        const QFileInfoList fs = d.entryInfoList(QDir::Files | QDir::Dirs | QDir::NoDotAndDotDot);
+        const QFileInfoList fs = d.entryInfoList(QDir::Files | QDir::Dirs |
+                                                 QDir::NoDotAndDotDot | QDir::NoSymLinks);
         for (const QFileInfo &f : fs)
         {
             const qint64 sz = treeSize(f.absoluteFilePath());
             total += sz;
-            items.append(qMakePair(f.lastModified().toMSecsSinceEpoch(), f));
+            Item it;
+            it.mtime = f.lastModified().toMSecsSinceEpoch();
+            it.size = sz;
+            it.fi = f;
+            items.append(it);
         }
     }
     evt(QString::fromLatin1("conv_trim"),
@@ -338,22 +532,42 @@ static void convCacheTrim()
             QString::fromLatin1("ms=%1 items=%2 over=0")
                 .arg(QDateTime::currentMSecsSinceEpoch() - t0)
                 .arg(items.size()));
+        g_convGate.unlock();
         return;
     }
-    std::sort(items.begin(), items.end(),
-              [](const QPair<qint64, QFileInfo> &a, const QPair<qint64, QFileInfo> &b)
-              { return a.first < b.first; }); /* 最旧先删 */
+    std::sort(items.begin(), items.end(), [](const Item &a, const Item &b)
+              { return a.mtime < b.mtime; }); /* 最旧先删 */
     int del = 0;
-    for (const auto &p : items)
+    for (const Item &p : items)
     {
         if (total <= cap) break;
-        const QString fp = p.second.absoluteFilePath();
-        const qint64 sz = treeSize(fp);
-        const bool gone = p.second.isDir() ? QDir(fp).removeRecursively()
-                                           : QFile::remove(fp);
-        if (gone)
+        if (now - p.mtime < 60000) continue; /* 活跃项（正在写/刚写完）跳过 */
+        const QString fp = p.fi.absoluteFilePath();
+        QStringList targets;
+        if (p.fi.isDir())
+            targets << fp << fp + QString::fromLatin1(".done")
+                    << fp + QString::fromLatin1(".ldir");
+        else if (fp.endsWith(QString::fromLatin1(".done")) ||
+                 fp.endsWith(QString::fromLatin1(".ldir")))
         {
-            total -= sz;
+            const QString base = fp.left(fp.size() - 5);
+            targets << base << base + QString::fromLatin1(".done")
+                    << base + QString::fromLatin1(".ldir");
+        }
+        else
+            targets << fp;
+        qint64 removed = 0;
+        for (const QString &t : targets)
+        {
+            const QFileInfo ti(t);
+            if (!ti.exists()) continue;
+            const qint64 sz = treeSize(t);
+            const bool gone = ti.isDir() ? QDir(t).removeRecursively() : QFile::remove(t);
+            if (gone) removed += sz;
+        }
+        if (removed > 0)
+        {
+            total -= removed;
             del++;
         }
     }
@@ -365,6 +579,7 @@ static void convCacheTrim()
             .arg(del));
     if (del > 0)
         evt(QString::fromLatin1("conv_trim_del"), QString::fromLatin1("n=%1").arg(del));
+    g_convGate.unlock();
 }
 
 /* ---------- v0.105.0（P1-5）：MHT/MHTML → HTML（MIME 分段解码；图片 base64 内嵌
@@ -387,7 +602,10 @@ static UINT codepageFor(const QByteArray &cs)
     if (c.contains("shift") || c.contains("sjis") || c.contains("932")) return 932;
     if (c.contains("euc-kr") || c.contains("949") || c.contains("ksc")) return 949;
     if (c.contains("1252") || c.contains("8859-1") || c.contains("latin")) return 1252;
-    if (c.contains("1251") || c.contains("koi8")) return 1251;
+    /* 2026-12-03（B9-06）：KOI8-R/U 是独立代码页，不能映射到 1251 */
+    if (c.contains("koi8-u")) return 21866;
+    if (c.contains("koi8")) return 20866;
+    if (c.contains("1251")) return 1251;
     return 65001; /* utf-8/未知 */
 }
 
@@ -413,14 +631,24 @@ static QByteArray qpDecode(const QByteArray &in)
                 out += (char)(hexv2(in[i + 1]) * 16 + hexv2(in[i + 2]));
                 i += 2;
             }
-            else if (i + 2 < in.size() && in[i + 1] == '\r' && in[i + 2] == '\n')
-                i += 2; /* =CRLF 软换行 */
-            else if (i + 1 < in.size() && (in[i + 1] == '\n' || in[i + 1] == '\r'))
-                i += 1; /* =CR/=LF 软换行 */
-            else if (i == in.size() - 1)
-                ; /* 末尾孤立 = 丢弃 */
             else
-                out += c;
+            {
+                /* RFC 2045：软换行 = '=' [ \t]* CR? LF（B9-06） */
+                int j = i + 1;
+                while (j < in.size() && (in[j] == ' ' || in[j] == '\t')) j++;
+                if (j < in.size() && in[j] == '\r')
+                {
+                    j++;
+                    if (j < in.size() && in[j] == '\n') j++;
+                    i = j - 1;
+                }
+                else if (j < in.size() && in[j] == '\n')
+                    i = j;
+                else if (i == in.size() - 1)
+                    ; /* 末尾孤立 = 丢弃 */
+                else
+                    out += c;
+            }
         }
         else
             out += c;
@@ -455,9 +683,95 @@ static void toUtf8Bytes(const QByteArray &body, const QByteArray &cs, QByteArray
     if (un > 0) WideCharToMultiByte(CP_UTF8, 0, w.c_str(), wn, out.data(), un, NULL, NULL);
 }
 
+/* 2026-12-03（B9-NEW-07）：只替换 src/href 属性值与 CSS url() 中的完整图片引用，
+ * 绝不对正文做 base 文件名全文 replace（短名如 "1"/"a" 会引爆整篇文档）。 */
+static QString mhtInlineImages(const QString &html, const QList<QByteArray> &locs,
+                               const QList<QByteArray> &mimes, const QList<QByteArray> &data)
+{
+    QHash<QString, QString> byLoc, byBase;
+    QSet<QString> dupBase;
+    for (int i = 0; i < locs.size(); ++i)
+    {
+        const QString loc = QString::fromUtf8(locs[i]).trimmed();
+        if (loc.isEmpty() || data[i].isEmpty()) continue;
+        const QString dataUri = QString::fromLatin1("data:") +
+                                QString::fromLatin1(mimes[i]) +
+                                QString::fromLatin1(";base64,") +
+                                QString::fromLatin1(data[i].toBase64());
+        byLoc.insert(loc.toLower(), dataUri);
+        const int slash = qMax(loc.lastIndexOf('/'), loc.lastIndexOf('\\'));
+        const QString base = slash >= 0 ? loc.mid(slash + 1) : loc;
+        if (base.isEmpty()) continue;
+        const QString b = base.toLower();
+        if (byBase.contains(b) && byBase.value(b) != dataUri)
+            dupBase.insert(b); /* 同名多图：不做模糊 base 映射 */
+        else
+            byBase.insert(b, dataUri);
+    }
+    for (const QString &b : dupBase) byBase.remove(b);
+    if (byLoc.isEmpty() && byBase.isEmpty()) return html;
+
+    struct Rep
+    {
+        int s, e;
+        QString v;
+    };
+    QVector<Rep> reps;
+    const QRegularExpression reAttr(
+        QString::fromLatin1("(\\b(?:src|href)\\s*=\\s*)([\"'])([^\"']*)\\2"),
+        QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpression reUrl(
+        QString::fromLatin1("(url\\(\\s*)([\"']?)([^)'\"]*)\\2(\\s*\\))"),
+        QRegularExpression::CaseInsensitiveOption);
+    const QRegularExpression *exprs[2] = {&reAttr, &reUrl};
+    for (int k = 0; k < 2; k++)
+    {
+        QRegularExpressionMatchIterator it = exprs[k]->globalMatch(html);
+        while (it.hasNext())
+        {
+            const QRegularExpressionMatch m = it.next();
+            QString val = m.captured(3).trimmed();
+            if (val.isEmpty() || val.startsWith(QString::fromLatin1("data:"))) continue;
+            const int q = val.indexOf(QLatin1Char('?'));
+            if (q > 0) val = val.left(q);
+            const int h = val.indexOf(QLatin1Char('#'));
+            if (h > 0) val = val.left(h);
+            QString hit = byLoc.value(val.toLower());
+            if (hit.isEmpty())
+            {
+                const int slash = qMax(val.lastIndexOf('/'), val.lastIndexOf('\\'));
+                const QString base = slash >= 0 ? val.mid(slash + 1) : val;
+                if (!base.isEmpty()) hit = byBase.value(base.toLower());
+            }
+            if (hit.isEmpty()) continue;
+            Rep r;
+            r.s = m.capturedStart(3);
+            r.e = m.capturedEnd(3);
+            r.v = hit;
+            reps.append(r);
+        }
+    }
+    if (reps.isEmpty()) return html;
+    std::sort(reps.begin(), reps.end(), [](const Rep &a, const Rep &b) { return a.s < b.s; });
+    QString out;
+    int last = 0;
+    for (const Rep &r : reps)
+    {
+        if (r.s < last) continue;
+        out += html.mid(last, r.s - last);
+        out += r.v;
+        last = r.e;
+    }
+    out += html.mid(last);
+    return out;
+}
+
 static QString mhtConvert(const QString &src, bool force)
 {
     const QString key = cvtKey(src);
+    QSharedPointer<QMutex> lk = convLockFor(QString::fromLatin1("mht:") + key);
+    QMutexLocker lock(lk.data());
+    QReadLocker gate(&g_convGate);
     const QString out = cvtCacheDir() + QString::fromLatin1("/mht-") + key +
                         QString::fromLatin1(".html");
     if (!force && QFileInfo(out).isFile() && QFileInfo(out).size() > 0) return out;
@@ -498,15 +812,27 @@ static QString mhtConvert(const QString &src, bool force)
         const int lineEnd = all.indexOf('\n', pos);
         if (lineEnd < 0) break;
         const int hdrBegin = lineEnd + 1;
-        int bodyBegin = all.indexOf("\r\n\r\n", hdrBegin);
-        if (bodyBegin < 0) bodyBegin = all.indexOf("\n\n", hdrBegin);
+        /* 2026-12-03（B9-05）：同时找 CRLF/LF 分隔并取更早者；正文起点 = 分隔符之后 */
+        const int crlf2 = all.indexOf("\r\n\r\n", hdrBegin);
+        const int lf2 = all.indexOf("\n\n", hdrBegin);
+        int bodyBegin = -1;
+        int sep = 0;
+        if (crlf2 >= 0 && (lf2 < 0 || crlf2 < lf2))
+        {
+            bodyBegin = crlf2;
+            sep = 4;
+        }
+        else if (lf2 >= 0)
+        {
+            bodyBegin = lf2;
+            sep = 2;
+        }
         if (bodyBegin < 0) break;
-        int sep = 2;
-        if (all[bodyBegin] == '\r') sep = 4;
+        const int bodyStart = bodyBegin + sep;
         const QByteArray hdrs = all.mid(hdrBegin, bodyBegin - hdrBegin);
-        const int next = all.indexOf(dash, bodyBegin + sep);
+        const int next = all.indexOf(dash, bodyStart);
         int bodyEnd = next >= 0 ? next : all.size();
-        while (bodyEnd > bodyBegin && (all[bodyEnd - 1] == '\n' || all[bodyEnd - 1] == '\r'))
+        while (bodyEnd > bodyStart && (all[bodyEnd - 1] == '\n' || all[bodyEnd - 1] == '\r'))
             bodyEnd--;
         MhtPart part;
         const QList<QByteArray> lines = hdrs.split('\n');
@@ -520,17 +846,27 @@ static QString mhtConvert(const QString &src, bool force)
             else if (ciStartsWith(ln, "Content-Location:"))
                 part.loc = ln.mid(17).trimmed();
         }
-        part.body = all.mid(bodyBegin, bodyEnd - bodyBegin);
+        part.body = all.mid(bodyStart, bodyEnd - bodyStart);
         parts.append(part);
         if (next < 0) break;
         pos = next;
     }
-    QByteArray htmlRaw;
-    struct MhtImg
-    {
-        QByteArray loc, mime, data;
+
+    /* charset 参数单独解析（B9-06：避免 name=/boundary= 里的 "gb"/"latin" 误触发） */
+    auto charsetOf = [](const QByteArray &ct) -> QByteArray {
+        const int p = ct.toLower().indexOf("charset=");
+        if (p < 0) return QByteArray();
+        int s = p + 8;
+        while (s < ct.size() && (ct[s] == '"' || ct[s] == '\'' || ct[s] == ' ')) s++;
+        int e = s;
+        while (e < ct.size() && ct[e] != '"' && ct[e] != '\'' && ct[e] != ';' &&
+               ct[e] != ' ' && ct[e] != '\r' && ct[e] != '\n')
+            e++;
+        return ct.mid(s, e - s);
     };
-    QList<MhtImg> imgs;
+
+    QByteArray htmlRaw;
+    QList<QByteArray> imgLoc, imgMime, imgData;
     for (const MhtPart &p : parts)
     {
         QByteArray body = p.body;
@@ -539,49 +875,175 @@ static QString mhtConvert(const QString &src, bool force)
         else if (p.enc == "quoted-printable")
             body = qpDecode(body);
         if (ciStartsWith(p.type, "text/html") && htmlRaw.isEmpty())
-            toUtf8Bytes(body, p.type, htmlRaw);
+        {
+            const QByteArray cs = charsetOf(p.type);
+            toUtf8Bytes(body, cs.isEmpty() ? p.type : cs, htmlRaw);
+        }
         else if (ciStartsWith(p.type, "image/") && !p.loc.isEmpty() &&
                  !body.isEmpty() && body.size() < 12 * 1024 * 1024)
         {
-            MhtImg im;
-            im.loc = p.loc;
-            im.mime = p.type.left(p.type.indexOf(';')).trimmed();
-            im.data = body;
-            imgs.append(im);
+            imgLoc.append(p.loc);
+            {
+                const int semi = p.type.indexOf(';');
+                imgMime.append((semi >= 0 ? p.type.left(semi) : p.type).trimmed());
+            }
+            imgData.append(body);
         }
     }
     if (htmlRaw.isEmpty()) return QString();
-    /* 图片内嵌：src 引用与 Content-Location 全串/尾段匹配则替换为 data URI */
     QString html = QString::fromUtf8(htmlRaw);
-    for (const MhtImg &im : imgs)
-    {
-        const QString dataUri = QString::fromLatin1("data:") +
-                                QString::fromLatin1(im.mime) +
-                                QString::fromLatin1(";base64,") +
-                                QString::fromLatin1(im.data.toBase64());
-        const QString loc = QString::fromUtf8(im.loc);
-        html.replace(loc, dataUri, Qt::CaseInsensitive);
-        const int slash = qMax(loc.lastIndexOf('/'), loc.lastIndexOf('\\'));
-        if (slash >= 0 && slash + 1 < loc.size())
-        {
-            const QString base = loc.mid(slash + 1);
-            if (!base.isEmpty()) html.replace(base, dataUri, Qt::CaseInsensitive);
-        }
-    }
-    QFile o(out);
-    if (!o.open(QIODevice::WriteOnly | QIODevice::Truncate)) return QString();
-    o.write(html.toUtf8());
-    o.close();
+    html = mhtInlineImages(html, imgLoc, imgMime, imgData);
+    if (!writeFileAtomic(out, html.toUtf8())) return QString();
     evt(QString::fromLatin1("mht_convert"),
         QString::fromLatin1("parts=%1 imgs=%2 size=%3")
-            .arg(parts.size()).arg(imgs.size()).arg(html.size()));
+            .arg(parts.size()).arg(imgLoc.size()).arg(html.size()));
     return out;
 }
 
-QString openablePath(const QString &path, bool forceCacheMiss)
+/* ZIP 包内首书解出（cache/zip/<key>/；对齐 WIN ZipBooks）。
+ * 2026-12-03（B9-NEW-04）：<key>.done 记录解出文件名实现真缓存命中，
+ * 避免每次打开都重新解包覆写、破坏内层缓存与正在阅读的文件。 */
+static QString zipConvert(const QString &path, bool forceCacheMiss)
+{
+    const QString key = cvtKey(path);
+    QSharedPointer<QMutex> lk = convLockFor(QString::fromLatin1("zip:") + key);
+    QMutexLocker lock(lk.data());
+    QReadLocker gate(&g_convGate);
+    const QString dir = dataDir() + QString::fromLatin1("/cache/zip/") + key;
+    const QString done = dir + QString::fromLatin1(".done");
+    QString out = path;
+    if (!forceCacheMiss && QFileInfo(done).isFile() && QDir(dir).exists())
+    {
+        QFile df(done);
+        if (df.open(QIODevice::ReadOnly))
+        {
+            const QString nm = QString::fromUtf8(df.readAll()).trimmed();
+            if (!nm.isEmpty() && !nm.contains(QLatin1Char('/')) &&
+                !nm.contains(QLatin1Char('\\')) && !nm.contains(QString::fromLatin1("..")))
+            {
+                const QString f = dir + "/" + nm;
+                if (QFileInfo(f).isFile() && QFileInfo(f).size() > 0) out = f;
+            }
+        }
+    }
+    if (out == path)
+    {
+        if (forceCacheMiss)
+        {
+            QDir(dir).removeRecursively();
+            QFile::remove(done);
+        }
+        QDir().mkpath(dir);
+        char name[512] = {0};
+        if (hr_qt_zip_first_book(
+                path.toUtf8().constData(),
+                "pdf,epub,mobi,azw,azw3,prc,fb2,txt,md,cbz,xps,html,htm,docx,doc,rtf,odt,"
+                "djvu,mht,mhtml",
+                dir.toUtf8().constData(), name, sizeof name) == 0 && name[0])
+        {
+            const QString f = dir + "/" + QString::fromUtf8(name);
+            if (QFileInfo(f).isFile() && QFileInfo(f).size() > 0)
+            {
+                out = f;
+                writeFileAtomic(done, QByteArray(name));
+            }
+        }
+    }
+    if (out != path)
+    {
+        /* v1.15.13：包内首书若自身需要转换（GBK 文本/大 mobi/doc 系/mht）同样走转换层 */
+        const QString iext = QFileInfo(out).suffix().toLower();
+        if (QStringList{"txt", "md", "mobi", "azw", "azw3", "prc", "doc", "docx", "rtf",
+                        "odt", "mht", "mhtml"}
+                .contains(iext))
+            out = openablePath(out, forceCacheMiss);
+    }
+    return out;
+}
+
+/* CBR → 解包全部图片到 <key>/，生成 <key>.ldir 容器 XML 交引擎直开。
+ * 2026-12-03：失败/空结果不写 .ldir/.done、force 时三件套一起清（B9-01/NEW-02），
+ * 递归收集子目录图片并按自然序排页（B9-NEW-03）。 */
+static QString cbrConvert(const QString &path, bool forceCacheMiss)
+{
+    const QString key = cvtKey(path);
+    QSharedPointer<QMutex> lk = convLockFor(QString::fromLatin1("cbr:") + key);
+    QMutexLocker lock(lk.data());
+    QReadLocker gate(&g_convGate);
+    const QString dir = dataDir() + QString::fromLatin1("/cache/cbr/") + key;
+    const QString done = dir + QString::fromLatin1(".done");
+    const QString xml = dir + QString::fromLatin1(".ldir");
+    bool extracted = false;
+    if (!forceCacheMiss && QFileInfo(done).isFile() && QDir(dir).exists())
+        extracted = true;
+    else
+    {
+        QFile::remove(done);
+        QFile::remove(xml);
+        QDir(dir).removeRecursively();
+        QDir().mkpath(dir);
+        char nm[64] = {0};
+        const int rrc = hr_qt_rar_extract(path.toUtf8().constData(),
+                                          dir.toUtf8().constData(), nm, sizeof nm);
+        if (rrc == 0)
+            extracted = true;
+        else
+        {
+            evt(QString::fromLatin1("cbr_extract_fail"),
+                QString::fromLatin1("path=%1 rc=%2 dir=%3")
+                    .arg(path.left(80)).arg(rrc).arg(QString::fromLatin1(nm)));
+            QDir(dir).removeRecursively(); /* 半截图片集不得复用 */
+        }
+    }
+    if (!extracted) return path;
+
+    QStringList rels;
+    QDirIterator it(dir, QDir::Files | QDir::NoSymLinks, QDirIterator::Subdirectories);
+    while (it.hasNext())
+    {
+        it.next();
+        const QString e2 = QFileInfo(it.fileName()).suffix().toLower();
+        if (e2 == QString::fromLatin1("png") || e2 == QString::fromLatin1("jpg") ||
+            e2 == QString::fromLatin1("jpeg") || e2 == QString::fromLatin1("gif") ||
+            e2 == QString::fromLatin1("bmp") || e2 == QString::fromLatin1("webp") ||
+            e2 == QString::fromLatin1("tif") || e2 == QString::fromLatin1("tiff"))
+            rels << QDir(dir).relativeFilePath(it.filePath());
+    }
+    QCollator coll;
+    coll.setNumericMode(true);
+    std::sort(rels.begin(), rels.end(),
+              [&coll](const QString &a, const QString &b) { return coll.compare(a, b) < 0; });
+    if (rels.isEmpty())
+    {
+        /* 解包"成功"但一张图片也没有：同样判失败，避免 .done 把书永久锁死 */
+        evt(QString::fromLatin1("cbr_no_images"),
+            QString::fromLatin1("path=%1").arg(path.left(80)));
+        QDir(dir).removeRecursively();
+        QFile::remove(done);
+        QFile::remove(xml);
+        return path;
+    }
+    QByteArray xb;
+    xb += "<container count=\"" + QByteArray::number(rels.size()) + "\">\n";
+    for (const QString &rel : rels)
+    {
+        QString p = dir + QLatin1Char('/') + rel;
+        p.replace(QLatin1Char('&'), QString::fromLatin1("&amp;"));
+        p.replace(QLatin1Char('<'), QString::fromLatin1("&lt;"));
+        p.replace(QLatin1Char('>'), QString::fromLatin1("&gt;"));
+        p.replace(QLatin1Char('"'), QString::fromLatin1("&quot;"));
+        xb += "<item path=\"" + p.toUtf8() + "\" />\n";
+    }
+    xb += "</container>\n";
+    if (!writeFileAtomic(xml, xb)) return path;
+    writeFileAtomic(done, QByteArray("ok", 2)); /* 最后写完成标记；失败则下次重解 */
+    evt(QString::fromLatin1("cbr_ldir"), QString::fromLatin1("n=%1").arg(rels.size()));
+    return xml;
+}
+
+static QString openablePathInner(const QString &path, bool forceCacheMiss)
 {
     const QString ext = QFileInfo(path).suffix().toLower();
-    convCacheTrim(); /* v0.104.0：进转换前先收旧缓存 */
     QString out = path;
     const qint64 tcv0 = QDateTime::currentMSecsSinceEpoch();
     QString route; /* v0.107.1：卡顿定位——转换分路由计时 */
@@ -592,103 +1054,15 @@ QString openablePath(const QString &path, bool forceCacheMiss)
         const QString c = txtConvert(path, forceCacheMiss);
         if (!c.isEmpty()) out = c;
     }
-    /* P2 适配（B2）：zip 包内首书解出（cache/zip/<key>/；对齐 WIN ZipBooks） */
     else if (ext == QString::fromLatin1("zip"))
     {
         route = QString::fromLatin1("zip");
-        const QString dir = dataDir() + QString::fromLatin1("/cache/zip/") + cvtKey(path);
-        if (forceCacheMiss) QDir(dir).removeRecursively();
-        QDir().mkpath(dir);
-        char name[512] = {0};
-        if (hr_qt_zip_first_book(
-                path.toUtf8().constData(),
-                "pdf,epub,mobi,azw,azw3,prc,fb2,txt,cbz,xps,html,htm,docx,doc,rtf,odt,djvu",
-                dir.toUtf8().constData(), name, sizeof name) == 0 && name[0])
-            out = dir + "/" + QString::fromUtf8(name);
-            /* v1.15.13：包内首书若自身需要转换（GBK 文本/大 mobi/doc 系/mht）同样走转换层——
-             * 原直接交引擎：GBK 文本乱码、大 mobi 落到"整书排版才出首屏"的慢路径 */
-            const QString iext = QFileInfo(out).suffix().toLower();
-            if (QStringList{"txt", "md", "mobi", "azw", "azw3", "prc", "doc", "docx", "rtf",
-                            "odt", "mht", "mhtml"}
-                    .contains(iext))
-                out = openablePath(out, forceCacheMiss);
+        out = zipConvert(path, forceCacheMiss);
     }
-    /* v0.105.0（P1-5）：CBR → 解包全部条目到 <key>.ldir 目录（引擎 cbz 处理器认
-     * "<key> 并生成父目录 <key>.ldir 容器 XML（安卓 FolderContext 同协议）交引擎直开；失败回退原路径 */
     else if (ext == QString::fromLatin1("cbr"))
     {
         route = QString::fromLatin1("cbr");
-        const QString dir = dataDir() + QString::fromLatin1("/cache/cbr/") +
-                            cvtKey(path);
-        /* v1.15.13：以 <key>.done 为"解包完成"标记——原"目录非空即命中"，解包中途退出
-         * （关窗/断电/进程被杀）留下的半截图片集会被当成缓存永久复用=漫画缺页 */
-        const QString done = dir + QString::fromLatin1(".done");
-        if (forceCacheMiss || !QFileInfo(done).isFile())
-        {
-            QDir(dir).removeRecursively();
-            QDir().mkpath(dir);
-            char nm[64] = {0};
-            const int rrc = hr_qt_rar_extract(path.toUtf8().constData(),
-                                              dir.toUtf8().constData(), nm, sizeof nm);
-            if (rrc == 0)
-            {
-                QFile df(done); /* 完成标记：此后不再重解（失败则无标记，下次重试） */
-                if (df.open(QIODevice::WriteOnly)) df.write("ok", 2);
-            }
-            else
-                evt(QString::fromLatin1("cbr_extract_fail"),
-                    QString::fromLatin1("path=%1 rc=%2 dir=%3")
-                        .arg(path.left(80)).arg(rrc)
-                        .arg(QString::fromLatin1(nm)));
-        }
-        const QStringList fl = QDir(dir).entryList(QDir::Files, QDir::Name);
-        if (fl.isEmpty())
-        {
-            out = path;
-        }
-        else
-        {
-            /* .ldir 容器 XML（安卓 FolderContext.genarateXML 同协议）：置于图片目录的
-             * 父目录，item path 为图片绝对路径；引擎 mucbz.c 见 ".ldir" 后缀即
-             * 目录归档 + fz_read_file 逐页直读。 */
-            QStringList imgs;
-            for (const QString &n : fl)
-            {
-                const QString e2 = QFileInfo(n).suffix().toLower();
-                if (e2 == QString::fromLatin1("png") ||
-                    e2 == QString::fromLatin1("jpg") ||
-                    e2 == QString::fromLatin1("jpeg") ||
-                    e2 == QString::fromLatin1("gif") ||
-                    e2 == QString::fromLatin1("bmp") ||
-                    e2 == QString::fromLatin1("webp") ||
-                    e2 == QString::fromLatin1("tif") ||
-                    e2 == QString::fromLatin1("tiff"))
-                    imgs << n;
-            }
-            const QString xml = dir + QString::fromLatin1(".ldir");
-            QFile xf(xml);
-            if (!imgs.isEmpty() && xf.open(QIODevice::WriteOnly | QIODevice::Truncate))
-            {
-                QByteArray xb;
-                xb += "<container count=\"" + QByteArray::number(imgs.size()) + "\">\n";
-                for (const QString &n : imgs)
-                {
-                    QString p = dir + QLatin1Char('/') + n;
-                    p.replace(QLatin1Char('&'), QString::fromLatin1("&amp;"));
-                    p.replace(QLatin1Char('<'), QString::fromLatin1("&lt;"));
-                    p.replace(QLatin1Char('"'), QString::fromLatin1("&quot;"));
-                    xb += "<item path=\"" + p.toUtf8() + "\" />\n";
-                }
-                xb += "</container>\n";
-                xf.write(xb);
-                xf.close();
-                evt(QString::fromLatin1("cbr_ldir"),
-                    QString::fromLatin1("n=%1").arg(imgs.size()));
-                out = xml;
-            }
-            else
-                out = path;
-        }
+        out = cbrConvert(path, forceCacheMiss);
     }
     else if (ext == QString::fromLatin1("mht") || ext == QString::fromLatin1("mhtml"))
     {
@@ -722,9 +1096,33 @@ QString openablePath(const QString &path, bool forceCacheMiss)
         QString c = docConvert(path, forceCacheMiss);
         if (c.isEmpty())
         {
-            /* v0.105.0（P1-3）：doc 回退链（对齐安卓 DocContext：antiword 失败→按 RTF 解→TXT） */
-            c = officeConvert(path, QString::fromLatin1("rtf"), forceCacheMiss);
-            if (c.isEmpty()) c = txtConvert(path, forceCacheMiss);
+            /* v0.105.0（P1-3）：doc 回退链（对齐安卓 DocContext：antiword 失败→按 RTF 解→TXT）
+             * 2026-12-03（B9-NEW-06）：按文件头选回退——PK 当 docx、{\rtf 才走 RTF、
+             * 文本才落 TXT；UTF-8 文本也写 .txt 副本（引擎不认 .doc 扩展名）。 */
+            const QByteArray head = readHead(path, 512);
+            if (head.startsWith("PK\x03\x04"))
+                c = officeConvert(path, QString::fromLatin1("docx"), forceCacheMiss);
+            if (c.isEmpty())
+            {
+                int i = head.startsWith("\xEF\xBB\xBF") ? 3 : 0;
+                while (i < head.size() && (head[i] == ' ' || head[i] == '\t' ||
+                                           head[i] == '\r' || head[i] == '\n'))
+                    i++;
+                if (head.mid(i, 5) == QByteArray("{\\rtf"))
+                    c = officeConvert(path, QString::fromLatin1("rtf"), forceCacheMiss);
+            }
+            if (c.isEmpty())
+            {
+                bool textual = !head.isEmpty() && !head.contains('\0');
+                int ctrl = 0;
+                for (int i = 0; textual && i < head.size(); i++)
+                {
+                    const unsigned char u = (unsigned char)head[i];
+                    if (u < 0x09 || (u > 0x0D && u < 0x20)) ctrl++;
+                }
+                if (ctrl * 20 >= head.size()) textual = false;
+                if (textual) c = txtConvert(path, forceCacheMiss);
+            }
             if (!c.isEmpty())
                 evt(QString::fromLatin1("doc_fallback"),
                     QString::fromLatin1("path=%1").arg(path.left(80)));
@@ -745,6 +1143,12 @@ QString openablePath(const QString &path, bool forceCacheMiss)
                 .arg(QDateTime::currentMSecsSinceEpoch() - tcv0)
                 .arg(out == path ? 0 : 1));
     return out; /* v0.106.0：去掉落盘后二次裁剪（每开一本书只跑一轮） */
+}
+
+QString openablePath(const QString &path, bool forceCacheMiss)
+{
+    convCacheTrim(); /* v0.104.0：进转换前先收旧缓存（60s 节流，B9-08） */
+    return openablePathInner(path, forceCacheMiss);
 }
 
 QString openablePath(const QString &path)

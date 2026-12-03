@@ -99,6 +99,26 @@
               },
               {
                 "scheme": "file",
+                "utd": "general.word",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "general.archive",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "general.rtf",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "general.mobi",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
                 "utd": "general.plain-text",
                 "maxFileSupported": 1
               }

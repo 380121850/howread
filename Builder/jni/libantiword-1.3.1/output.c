@@ -163,7 +163,13 @@ pCreateDiagram(const char *szTask, const char *szFilename)
 	/* Get the necessary memory */
 	pDiag = xmalloc(sizeof(diagram_type));
 	/* Initialization */
+#ifdef HR_ANTIWORD
+	/* HowRead: route the document XML to the caller-provided stream so the
+	 * library never depends on process stdout (hr_doc_convert.c). */
+	pDiag->pOutFile = hr_antiword_out != NULL ? hr_antiword_out : stdout;
+#else
 	pDiag->pOutFile = stdout;
+#endif
 	vPrologue1(pDiag, szTask, szFilename);
 	/* Return success */
 	return pDiag;

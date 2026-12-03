@@ -1,6 +1,7 @@
 import http from '@ohos.net.http';
 import preferences from '@ohos.data.preferences';
 import util from '@ohos.util';
+import { secureGet, securePut, secureDelete } from './SecureStore';
 import { loadProxy, proxyOpt } from './HttpUtil';
 import { tlog } from './TestLog';
 import { isProUnlocked, gateMessage } from './ProState';
@@ -72,6 +73,10 @@ export interface AiMessage {
 
 const PREF_NAME = 'librera_ai';
 const KEY_AI = 'ai';
+/* FIX-5 (2026-12-03 recheck): the API key is stored in the system Asset
+ * Store; this preferences blob mirrors it as '' (plaintext only as a
+ * fallback when the store is unavailable). */
+const SEC_AI_KEY = 'howread.ai.legacy.key';
 /* Android 2026-09-25 parity: some models/endpoints reject the thinking
  * switch (e.g. glm-5.x answers 400). Remember such model+endpoint combos
  * and skip the parameter on later requests. */
@@ -166,6 +171,16 @@ export async function loadAiConfig(ctx: Context): Promise<AiConfig> {
       maxTokens: typeof r.maxTokens === 'number' && r.maxTokens > 0 ? r.maxTokens : d.maxTokens,
       thinking: r.thinking === true
     };
+    /* FIX-5: read the key from the Asset Store; migrate a legacy plaintext
+     * copy once (the sanitized rewrite only runs after the store accepted). */
+    const sec: string | undefined = await secureGet(SEC_AI_KEY);
+    if (sec !== undefined) {
+      c.key = sec;
+    } else if (c.key.length > 0) {
+      if (await securePut(SEC_AI_KEY, c.key)) {
+        await saveAiConfig(ctx, c);
+      }
+    }
     return c;
   } catch (e) {
     return d;
@@ -175,7 +190,20 @@ export async function loadAiConfig(ctx: Context): Promise<AiConfig> {
 export async function saveAiConfig(ctx: Context, c: AiConfig): Promise<void> {
   try {
     const prefs = await getPrefs(ctx);
-    await prefs.put(KEY_AI, JSON.stringify(c));
+    /* FIX-5 (2026-12-03 recheck): key -> Asset Store, '' in preferences.
+     * If the store is unavailable the old plaintext field is kept so the
+     * feature keeps working on restricted images. */
+    let key: string = c.key;
+    if (key.length > 0) {
+      if (await securePut(SEC_AI_KEY, key)) {
+        key = '';
+      }
+    } else {
+      await secureDelete(SEC_AI_KEY);
+    }
+    const stored: AiConfig = JSON.parse(JSON.stringify(c)) as AiConfig;
+    stored.key = key;
+    await prefs.put(KEY_AI, JSON.stringify(stored));
     await prefs.flush();
     console.info('[AiClient] config saved: provider=' + c.provider + ' model=' + c.model);
   } catch (e) {

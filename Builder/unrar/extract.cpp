@@ -654,8 +654,9 @@ bool CmdExtract::ExtractCurrentFile(Archive &Arc,size_t HeaderSize,bool &Repeat)
     bool LinkEntry=Arc.FileHead.RedirType!=FSREDIR_NONE;
     if (LinkEntry && (Arc.FileHead.RedirType!=FSREDIR_FILECOPY))
     {
-      if (Cmd->SkipSymLinks && (Arc.FileHead.RedirType==FSREDIR_UNIXSYMLINK ||
-          Arc.FileHead.RedirType==FSREDIR_WINSYMLINK || Arc.FileHead.RedirType==FSREDIR_JUNCTION))
+      /* 2026-12-03 security：无论调用方参数如何，一律不创建符号链接/junction。 */
+      if (Arc.FileHead.RedirType==FSREDIR_UNIXSYMLINK ||
+          Arc.FileHead.RedirType==FSREDIR_WINSYMLINK || Arc.FileHead.RedirType==FSREDIR_JUNCTION)
         ExtrFile=false;
 
       if (ExtrFile && Command!='P' && !Cmd->Test)

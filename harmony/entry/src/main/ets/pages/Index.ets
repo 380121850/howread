@@ -37,6 +37,7 @@ import { addNote, getNotes, removeNote, AiNote } from '../model/Notes';
 import { biometricAvailable, startBiometricAuth } from '../model/Biometric';
 import { PlaylistMeta, getAllPlaylists, createPlaylist, deletePlaylist, getPlaylistItems, updatePlaylist, addToPlaylist } from '../model/Playlists';
 import http from '@ohos.net.http';
+import zlib from '@ohos.zlib';
 import display from '@ohos.display';
 import promptAction from '@ohos.promptAction';
 import { KEY_PENDING_URI } from '../entryability/EntryAbility';
@@ -54,6 +55,8 @@ import { initAds, bannerVisible, maybeShowInterstitial, bannerParams, loadOption
   bannerListener } from '../model/AdsService';
 import { AutoAdComponent } from '@kit.AdsKit';
 import { parseScanFormats, FORMAT_EXTS } from '../model/LibrarySearch';
+import { isNativeConvertExt, convertForOpen, packFolderToCbz, listArchive, extractArchiveEntry, ArchiveEntry } from '../model/FormatConvert';
+import { convertToHtml, isConvertibleExt } from '../model/DocConvert';
 import {
   RemoteSession, RemoteFileSource, WebDavFileSource, SmbFileSource, SftpFileSource, RemoteBookRec, DavListEntry, RemoteCacheSettings, RemoteUriParts,
   loadRemoteCacheSettings, buildRemoteUri, parseRemoteUri, serverIdOf, sha256Hex,
@@ -363,6 +366,11 @@ struct Index {
   /** file/dir long-press ops dialog */
   @State opsFile: string = '';
   @State showFileOps: boolean = false;
+  /* 0.9.73 P2-5/P2-7: folder-as-book + archive browser */
+  @State archivePath: string = '';
+  @State archiveEntries: ArchiveEntry[] = [];
+  @State archiveBusy: boolean = false;
+  @State showArchiveBrowser: boolean = false;
   /** rename dialog */
   @State showRename: boolean = false;
   @State renameInput: string = '';
@@ -555,6 +563,7 @@ struct Index {
     this.ensureDemoBook();
     this.consumePendingUri();
     this.consumeSeedUrl();
+    this.consumeSeedFolder();
     this.initSettings();
     this.loadBookmarkData();
     this.initBrowseDir();
@@ -1121,7 +1130,9 @@ struct Index {
     try {
       const entries: string[] = fs.listFileSync(this.browseCurrentDir);
       /* filter to known book extensions */
-      const exts: string[] = ['.pdf', '.epub', '.txt', '.html', '.cbz', '.mobi', '.xps', '.tif', '.tiff'];
+      const exts: string[] = ['.pdf', '.epub', '.epub2', '.txt', '.html', '.htm', '.xhtml', '.mhtml', '.shtml',
+        '.cbz', '.cbr', '.zip', '.okular', '.mobi', '.azw', '.azw3', '.azw4', '.prc', '.pdb', '.fb2', '.fbd',
+        '.doc', '.docx', '.rtf', '.odt', '.xps', '.oxps', '.tif', '.tiff', '.djvu', '.djv', '.md'];
       const result: string[] = [];
       for (let i = 0; i < entries.length; i++) {
         const lower = entries[i].toLowerCase();
@@ -1818,6 +1829,64 @@ struct Index {
       });
   }
 
+  /** ci seed hook: download hrSeedFolderUrl (a ZIP) and unpack it into
+   *  cacheDir/<name>/ (the default 书库文件夹 row points at cacheDir, so the
+   *  folder shows up in My Files). Test-only, like hrSeedUrl. */
+  private consumeSeedFolder(): void {
+    const url: string | undefined = AppStorage.get<string>('hrSeedFolderUrl');
+    if (url === undefined || url.length === 0) {
+      return;
+    }
+    AppStorage.setOrCreate('hrSeedFolderUrl', '');
+    tlog('seed_folder_start', 'url=' + url);
+    const ctx = getContext(this);
+    let name: string = url.substring(url.lastIndexOf('/') + 1);
+    const q: number = name.indexOf('?');
+    if (q > 0) {
+      name = name.substring(0, q);
+    }
+    if (name.toLowerCase().endsWith('.zip')) {
+      name = name.substring(0, name.length - 4);
+    }
+    if (name.length === 0) {
+      name = 'seedfolder';
+    }
+    const dir: string = ctx.cacheDir + '/' + name;
+    const dl = http.createHttp();
+    dl.request(url, { connectTimeout: 10000, readTimeout: 120000,
+      expectDataType: http.HttpDataType.ARRAY_BUFFER })
+      .then(async (resp: http.HttpResponse) => {
+        dl.destroy();
+        const code: number = resp.responseCode;
+        if (code < 200 || code > 299) {
+          tlog('seed_folder_fail', 'code=' + code);
+          return;
+        }
+        const buf = resp.result as ArrayBuffer;
+        const zipPath: string = ctx.filesDir + '/.seed_' + name + '.zip';
+        const f = fs.openSync(zipPath, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+        fs.writeSync(f.fd, buf);
+        fs.closeSync(f);
+        try {
+          fs.rmdirSync(dir);
+        } catch (e) { /* fresh */ }
+        fs.mkdirSync(dir, true);
+        const zopt: zlib.Options = { level: 1 };
+        await zlib.unzipFile(zipPath, dir, zopt);
+        try {
+          fs.unlinkSync(zipPath);
+        } catch (e) { /* ignore */ }
+        tlog('seed_folder_done', 'dir=' + name);
+        if (this.browseCurrentDir.length > 0) {
+          this.listBrowseDir();
+        }
+      })
+      .catch((err: Error) => {
+        dl.destroy();
+        tlog('seed_folder_fail', 'err=' + String(err));
+      });
+  }
+
   /**
    * Generate a cover thumbnail PNG for a book: open the doc, read metadata,
    * render page 0 at low zoom, encode to PNG in cacheDir/covers/.
@@ -1826,7 +1895,15 @@ struct Index {
   private async generateCover(ctx: Context, book: RecentBook): Promise<void> {
     let handle: ESObject = undefined;
     try {
-      handle = openDocument(book.path);
+      /* 0.9.72: convertible formats get a cached conversion first */
+      let openPath: string = book.path;
+      const bExt: string = fileExtOf(book.path);
+      if (isNativeConvertExt(bExt)) {
+        openPath = await convertForOpen(ctx, book.path, bExt);
+      } else if (isConvertibleExt(bExt)) {
+        openPath = await convertToHtml(ctx, book.path, bExt);
+      }
+      handle = openDocument(openPath);
       const pages: number = pageCount(handle);
       book.totalPages = pages;
 
@@ -1970,8 +2047,9 @@ struct Index {
         return;
       }
       const ext = path.substring(dot + 1).toLowerCase();
-      if (ext === 'doc' || ext === 'docx' || ext === 'rtf') {
-        return; /* converted to cached HTML before open - a pre-open would be a miss */
+      if (ext === 'doc' || ext === 'docx' || ext === 'rtf' || ext === 'mht' || ext === 'mhtml'
+        || ext === 'azw' || ext === 'azw3' || ext === 'cbr' || ext === 'zip' || ext === 'okular') {
+        return; /* converted/container formats: a pre-open of the source would miss */
       }
       OpenPrefetch.start(path);
     } catch (_e) { /* prefetch is best effort */ }
@@ -2453,6 +2531,17 @@ struct Index {
           })
         this.buildRenameOverlay()
       }
+      if (this.showArchiveBrowser) {
+        Column() {}
+          .width('100%').height('100%')
+          .backgroundColor('#66000000')
+          .onClick(() => {
+            this.showArchiveBrowser = false;
+            this.archivePath = '';
+            this.archiveEntries = [];
+          })
+        this.buildArchiveBrowser()
+      }
       if (this.activeOverlay === 7) {
         /* app lock: full-screen, not dismissible by scrim */
         this.buildLockOverlay()
@@ -2476,7 +2565,14 @@ struct Index {
     const maxBooks: number = Math.min(this.recentBooks.length, 20);
     for (let i = 0; i < maxBooks; i++) {
       try {
-        const h: ESObject = openDocument(this.recentBooks[i].path);
+        let sp: string = this.recentBooks[i].path;
+        const bExt: string = fileExtOf(sp);
+        if (isNativeConvertExt(bExt)) {
+          sp = await convertForOpen(getContext(this), sp, bExt);
+        } else if (isConvertibleExt(bExt)) {
+          sp = await convertToHtml(getContext(this), sp, bExt);
+        }
+        const h: ESObject = openDocument(sp);
         const jsonStr: string = searchDocument(h, q);
         closeDocument(h);
         const parsed: object = JSON.parse(jsonStr) as object;
@@ -9238,6 +9334,58 @@ tlog('download_start', 'name=' + fileName);    try {
   }
 
 
+  /** 0.9.73 P2-7: archive entry browser (libarchive list -> extract -> open). */
+  @Builder
+  buildArchiveBrowser() {
+    Column() {
+      Text(this.archivePath.substring(this.archivePath.lastIndexOf('/') + 1))
+        .fontSize(15).fontWeight(FontWeight.Bold).fontColor(this.txtPri())
+        .margin({ top: 16, bottom: 4 }).maxLines(1)
+      Text(`压缩包内 ${this.archiveEntries.length} 项`)
+        .fontSize(10).fontColor(this.txtFaint()).margin({ bottom: 8 })
+      Divider().color(this.divColor())
+      if (this.archiveBusy) {
+        Row({ space: 8 }) {
+          Progress({ value: 30, total: 100 }).width(20).height(20)
+          Text('正在解包…').fontSize(12).fontColor(this.txtHint())
+        }
+        .padding(12)
+      }
+      List() {
+        ForEach(this.archiveEntries, (e: ArchiveEntry) => {
+          ListItem() {
+            Row() {
+              Text(e.isDir ? '\u{1F4C1}' : '\u{1F4C4}').fontSize(14).margin({ right: 8 })
+              Text(e.name).fontSize(12).fontColor(this.txtPri()).layoutWeight(1).maxLines(1)
+              if (!e.isDir) {
+                Text(this.fmtArchiveSize(e.size)).fontSize(10).fontColor(this.txtFaint())
+              }
+            }
+            .width('100%').padding({ left: 12, right: 12, top: 6, bottom: 6 })
+            .onClick(() => {
+              if (!e.isDir) {
+                this.openArchiveEntry(e);
+              }
+            })
+          }
+        }, (e: ArchiveEntry) => e.name)
+      }
+      .width('100%').layoutWeight(1)
+      Button($r('app.string.common_close'))
+        .fontSize(13).height(40).width('90%').margin({ top: 8, bottom: 12 })
+        .backgroundColor(this.chipBg()).fontColor(this.txtPri())
+        .onClick(() => {
+          this.showArchiveBrowser = false;
+          this.archivePath = '';
+          this.archiveEntries = [];
+        })
+    }
+    .width('85%').height('70%')
+    .backgroundColor(this.cardBg())
+    .borderRadius(12)
+    .align(Alignment.Center)
+  }
+
   /** Modal overlay: long-press file/dir operations (open / rename / delete / share). */
   @Builder
   buildFileOpsOverlay() {
@@ -9259,6 +9407,32 @@ tlog('download_start', 'name=' + fileName);    try {
         this.activeOverlay = 0;
         this.openBrowseEntry(this.opsFile);
       })
+      /* 0.9.73 P2-5: a folder of images opens as a CBZ book */
+      if (this.isImageFolder(this.opsFile)) {
+        Row() {
+          Text('作为书籍打开').fontSize(14).fontColor(this.txtPri()).layoutWeight(1).padding({ left: 12 })
+          Text('\u203A').fontSize(16).fontColor(this.txtFaint()).margin({ right: 12 })
+        }
+        .width('100%').height(46)
+        .onClick(() => {
+          this.showFileOps = false;
+          this.activeOverlay = 0;
+          this.openFolderAsBook(this.opsFile);
+        })
+      }
+      /* 0.9.73 P2-7: archive browsing (zip/rar/tar/cbr/cbz) */
+      if (this.isArchiveFile(this.opsFile)) {
+        Row() {
+          Text('浏览压缩包').fontSize(14).fontColor(this.txtPri()).layoutWeight(1).padding({ left: 12 })
+          Text('\u203A').fontSize(16).fontColor(this.txtFaint()).margin({ right: 12 })
+        }
+        .width('100%').height(46)
+        .onClick(() => {
+          this.showFileOps = false;
+          this.activeOverlay = 0;
+          this.openArchiveBrowser(this.opsFile);
+        })
+      }
       Row() {
         Text($r('app.string.browse_rename')).fontSize(14).fontColor(this.txtPri()).layoutWeight(1).padding({ left: 12 })
         Text('\u203A').fontSize(16).fontColor(this.txtFaint()).margin({ right: 12 })
@@ -11534,7 +11708,9 @@ tlog('download_start', 'name=' + fileName);    try {
   /** True if a file name has a readable book extension. */
   private isBookFile(name: string): boolean {
     const lower: string = name.toLowerCase();
-    const exts: string[] = ['.pdf', '.epub', '.txt', '.html', '.cbz', '.mobi', '.xps', '.tif', '.tiff'];
+    const exts: string[] = ['.pdf', '.epub', '.epub2', '.txt', '.html', '.htm', '.xhtml', '.mhtml', '.shtml',
+        '.cbz', '.cbr', '.zip', '.okular', '.mobi', '.azw', '.azw3', '.azw4', '.prc', '.pdb', '.fb2', '.fbd',
+        '.doc', '.docx', '.rtf', '.odt', '.xps', '.oxps', '.tif', '.tiff', '.djvu', '.djv', '.md'];
     for (let i = 0; i < exts.length; i++) {
       if (lower.endsWith(exts[i])) {
         return true;
@@ -11558,6 +11734,109 @@ tlog('download_start', 'name=' + fileName);    try {
     this.renameInput = name;
     this.showFileOps = true;
     this.activeOverlay = 5;
+  }
+
+  /** 0.9.73 P2-5: true when the entry is a directory (folder as a book). */
+  private isImageFolder(name: string): boolean {
+    try {
+      return fs.statSync(this.browseCurrentDir + '/' + name).isDirectory();
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /** 0.9.73 P2-7: archive extensions browsable through libarchive. */
+  private isArchiveFile(name: string): boolean {
+    const lower: string = name.toLowerCase();
+    const exts: string[] = ['.zip', '.cbz', '.cbr', '.rar', '.tar', '.cpio', '.gz'];
+    for (let i = 0; i < exts.length; i++) {
+      if (lower.endsWith(exts[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private fmtArchiveSize(n: number): string {
+    if (n >= 1024 * 1024) {
+      return (n / (1024 * 1024)).toFixed(1) + 'M';
+    }
+    if (n >= 1024) {
+      return Math.round(n / 1024) + 'K';
+    }
+    return n + 'B';
+  }
+
+  /** True for extensions the Reader can open, used by archive browsing. */
+  private isBookExt(ext: string): boolean {
+    const exts: string[] = ['pdf', 'epub', 'epub2', 'txt', 'html', 'htm', 'xhtml', 'mhtml', 'shtml',
+      'mobi', 'azw', 'azw3', 'azw4', 'prc', 'pdb', 'fb2', 'fbd', 'docx', 'doc', 'rtf', 'md',
+      'cbz', 'cbr', 'zip', 'okular', 'odt', 'xps', 'oxps', 'tiff', 'tif', 'djvu', 'djv'];
+    return exts.indexOf(ext) >= 0;
+  }
+
+  /** 0.9.73 P2-5: pack an image folder into a cached CBZ and open it.
+   * The folder stays the logical book path (progress/bookmarks). */
+  private openFolderAsBook(name: string): void {
+    const dir: string = this.browseCurrentDir + '/' + name;
+    promptAction.showToast({ message: '正在打包图片…' });
+    packFolderToCbz(getContext(this), dir, (pct: number): void => {
+      console.info(`[Index] folder pack ${pct}%`);
+    }).then((cbz: string): void => {
+      router.pushUrl({
+        url: 'components/Reader',
+        params: { docPath: cbz, title: name, logicalPath: dir }
+      }).catch((err: Error): void => {
+        console.error('[Index] folder open navigate failed: ' + err.message);
+      });
+    }).catch((err: Error): void => {
+      promptAction.showToast({ message: '打包失败：' + err.message });
+    });
+  }
+
+  /** 0.9.73 P2-7: list entries through libarchive and show the browser. */
+  private openArchiveBrowser(name: string): void {
+    const full: string = this.browseCurrentDir + '/' + name;
+    this.archivePath = full;
+    this.archiveEntries = [];
+    this.archiveBusy = true;
+    this.showArchiveBrowser = true;
+    listArchive(full).then((entries: ArchiveEntry[]): void => {
+      this.archiveBusy = false;
+      this.archiveEntries = entries;
+      if (entries.length === 0) {
+        promptAction.showToast({ message: '压缩包为空或无法读取' });
+      }
+    }).catch((err: Error): void => {
+      this.archiveBusy = false;
+      promptAction.showToast({ message: '读取压缩包失败：' + err.message });
+    });
+  }
+
+  /** 0.9.73 P2-7: extract one entry; books open in the Reader, other
+   * files report the unpacked path. */
+  private openArchiveEntry(e: ArchiveEntry): void {
+    this.archiveBusy = true;
+    extractArchiveEntry(getContext(this), this.archivePath, e.name).then((out: string): void => {
+      this.archiveBusy = false;
+      const leaf: string = e.name.substring(e.name.lastIndexOf('/') + 1);
+      const dot: number = leaf.lastIndexOf('.');
+      const ext: string = dot >= 0 ? leaf.substring(dot + 1).toLowerCase() : '';
+      if (this.isBookExt(ext)) {
+        this.showArchiveBrowser = false;
+        this.archivePath = '';
+        this.archiveEntries = [];
+        router.pushUrl({ url: 'components/Reader', params: { docPath: out, title: leaf } })
+          .catch((err: Error): void => {
+            console.error('[Index] archive entry open failed: ' + err.message);
+          });
+      } else {
+        promptAction.showToast({ message: '已解包到：' + out });
+      }
+    }).catch((err: Error): void => {
+      this.archiveBusy = false;
+      promptAction.showToast({ message: '解包失败：' + err.message });
+    });
   }
 
   /** Delete the selected file/dir. */

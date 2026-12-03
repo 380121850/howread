@@ -24,6 +24,13 @@ werr(int iFatal, const char *szFormat, ...)
 	(void)vfprintf(stderr, szFormat, tArg);
 	va_end(tArg);
 	fprintf(stderr, "\n");
+#ifdef HR_ANTIWORD
+	/* HowRead: a fatal antiword error must not exit() the host app.
+	 * Jump back to hr_convert_doc(), which reports HR_FMT_CORRUPT. */
+	if (iFatal != 0 && hr_antiword_jmp != NULL) {
+		longjmp(*hr_antiword_jmp, 1);
+	}
+#endif
 	switch (iFatal) {
 	case 0:		/* The message is just a warning, so no exit */
 		return;

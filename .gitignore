@@ -49,6 +49,7 @@ harmony/entry/build/
 harmony/entry/.cxx/
 harmony/native/build-arm64-v8a/
 harmony/native/build-x86_64/
+harmony/native/hrfmt/build-*/
 # MuPDF cross-compile output is staged here from prebuilt/harmony or native builds
 harmony/entry/libs/
 # IDE / logs / scratch

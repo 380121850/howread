@@ -21,6 +21,7 @@ class Dicts
 public:
     static QString dictDir(); /* dataDir/dicts（自动建目录） */
     static void refresh();    /* 重扫 .ifo（≤3 层） */
+    static void ensureLoaded(); /* 仅首次装载（2026-12-03：查词不再每次全量重载） */
     static int installedCount();
     /* 全部词典查词（精确优先、忽略大小写次之），只含有命中的。 */
     static QList<DictHit> lookupAll(const QString &word);

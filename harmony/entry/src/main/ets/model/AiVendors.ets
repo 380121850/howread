@@ -1,4 +1,5 @@
 import preferences from '@ohos.data.preferences';
+import { SecretRead, secureRead, securePut, secureDelete } from './SecureStore';
 import { AiConfig, PROTOCOL_OPENAI, defaultUrl, loadAiConfig, saveAiConfig } from './AiClient';
 
 /**
@@ -52,11 +53,98 @@ function parseDeleted(json: string): string[] {
   }
 }
 
+/* ---- FIX-5 (2026-12-03 recheck): per-vendor API keys live in the system
+ * Asset Store. The preferences list mirrors every key as '' (plaintext is
+ * kept only as a fallback when the store is unavailable). ---- */
+const SEC_VENDOR_KEYS = 'howread.ai.vendor.keys';
+
+interface VendorKeyMap {
+  ok: boolean;
+  map: Record<string, string>;
+}
+
+async function readVendorKeys(): Promise<VendorKeyMap> {
+  const r: SecretRead = await secureRead(SEC_VENDOR_KEYS);
+  if (!r.ok || !r.found || r.value.length === 0) {
+    return { ok: r.ok, map: {} };
+  }
+  try {
+    return { ok: true, map: JSON.parse(r.value) as Record<string, string> };
+  } catch (e) {
+    return { ok: true, map: {} };
+  }
+}
+
+async function writeVendorKeys(map: Record<string, string>): Promise<boolean> {
+  if (Object.keys(map).length === 0) {
+    await secureDelete(SEC_VENDOR_KEYS);
+    return true;
+  }
+  return await securePut(SEC_VENDOR_KEYS, JSON.stringify(map));
+}
+
+function vendorKeyOf(map: Record<string, string>, name: string): string {
+  const v = map[name];
+  return typeof v === 'string' ? v as string : '';
+}
+
+function sanitizeVendors(list: AiVendorEntry[]): AiVendorEntry[] {
+  const out: AiVendorEntry[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    out.push({
+      name: e.name,
+      protocol: e.protocol,
+      url: e.url,
+      key: '',
+      model: e.model,
+      maxTokens: e.maxTokens,
+      thinking: e.thinking === true
+    });
+  }
+  return out;
+}
+
+/** Persist the list: keys to the Asset Store, sanitized list to preferences. */
+async function persistVendors(ctx: Context, list: AiVendorEntry[]): Promise<void> {
+  const keys = await readVendorKeys();
+  const map: Record<string, string> = {};
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    if (typeof e.key === 'string' && e.key.length > 0) {
+      map[e.name] = e.key;
+    }
+  }
+  const stored = keys.ok ? await writeVendorKeys(map) : false;
+  await putString(ctx, K_VENDORS, JSON.stringify(stored ? sanitizeVendors(list) : list));
+}
+
 export async function listVendors(ctx: Context): Promise<AiVendorEntry[]> {
   try {
     const prefs = await getPrefs(ctx);
     const json: string = await prefs.get(K_VENDORS, '[]') as string;
-    return parseList(json);
+    const list = parseList(json);
+    /* FIX-5: re-hydrate keys; lift legacy plaintext into the store once */
+    const keys = await readVendorKeys();
+    let migrated = false;
+    for (let i = 0; i < list.length; i++) {
+      const e = list[i];
+      const stored = vendorKeyOf(keys.map, e.name);
+      const plain = typeof e.key === 'string' ? e.key : '';
+      if (stored.length > 0) {
+        e.key = stored;
+      } else if (plain.length > 0) {
+        keys.map[e.name] = plain;
+        migrated = true;
+      } else {
+        e.key = '';
+      }
+    }
+    if (migrated && keys.ok && await writeVendorKeys(keys.map)) {
+      await putString(ctx, K_VENDORS, JSON.stringify(sanitizeVendors(list)));
+      console.info('[AiVendors] api keys migrated to Asset Store');
+    }
+    return list;
   } catch (e) {
     return [];
   }
@@ -116,7 +204,7 @@ export async function saveVendor(ctx: Context, e: AiVendorEntry): Promise<void> 
   if (!replaced) {
     out.push(e);
   }
-  await putString(ctx, K_VENDORS, JSON.stringify(out));
+  await persistVendors(ctx, out);
   await putString(ctx, K_ACTIVE, e.name);
   const del = parseDeleted(await rawDeleted(ctx));
   const kept: string[] = [];
@@ -152,7 +240,7 @@ export async function deleteVendor(ctx: Context, name: string): Promise<void> {
       out.push(list[i]);
     }
   }
-  await putString(ctx, K_VENDORS, JSON.stringify(out));
+  await persistVendors(ctx, out);
   const del = parseDeleted(await rawDeleted(ctx));
   if (del.indexOf(name) < 0) {
     del.push(name);
@@ -399,7 +487,7 @@ export async function importAiPayload(ctx: Context, json: string): Promise<void>
         list.push(e);
       }
     }
-    await putString(ctx, K_VENDORS, JSON.stringify(list));
+    await persistVendors(ctx, list);
     /* legacy top-level apiKey backfills the keyless active entry */
     const fileKey = vendStr(o, 'apiKey', '');
     if (fileKey.length > 0) {
@@ -408,7 +496,7 @@ export async function importAiPayload(ctx: Context, json: string): Promise<void>
       for (let k = 0; k < list2.length; k++) {
         if (list2[k].name === activeName && list2[k].key.length === 0) {
           list2[k].key = fileKey;
-          await putString(ctx, K_VENDORS, JSON.stringify(list2));
+          await persistVendors(ctx, list2);
           break;
         }
       }

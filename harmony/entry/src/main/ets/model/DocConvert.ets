@@ -476,6 +476,8 @@ export async function convertToHtml(ctx: Context, srcPath: string, ext: string):
     convertRtf(readTextFile(srcPath), key, htmlPath);
   } else if (ext === 'odt') {
     await convertOdt(ctx, srcPath, key, htmlPath);
+  } else if (ext === 'mht' || ext === 'mhtml') {
+    convertMht(srcPath, htmlPath);
   } else {
     throw new Error('unsupported ext: ' + ext);
   }
@@ -552,7 +554,173 @@ async function convertOdt(ctx: Context, src: string, key: string, outPath: strin
   return outPath;
 }
 
+/* ---- 0.9.72: MHT/MHTML single-file web archive -> HTML ---- */
+
+function qpToBytes(s: string): Uint8Array {
+  const joined: string = s.replace(/=\r?\n/g, '');
+  const out: number[] = [];
+  let i: number = 0;
+  while (i < joined.length) {
+    const c: string = joined.charAt(i);
+    if (c === '=' && i + 2 < joined.length) {
+      const hex: string = joined.substring(i + 1, i + 3);
+      if (/^[0-9A-Fa-f]{2}$/.test(hex)) {
+        out.push(parseInt(hex, 16));
+        i += 3;
+        continue;
+      }
+    }
+    out.push(joined.charCodeAt(i) & 0xFF);
+    i++;
+  }
+  return new Uint8Array(out);
+}
+
+function base64ToBytes(s: string): Uint8Array {
+  const clean: string = s.replace(/[^A-Za-z0-9+/=]/g, '');
+  const helper = new util.Base64Helper();
+  return helper.decodeSync(clean);
+}
+
+function decodeBytes(bytes: Uint8Array, charset: string): string {
+  try {
+    return util.TextDecoder.create(charset).decodeToString(bytes);
+  } catch (e) {
+    return util.TextDecoder.create('utf-8').decodeToString(bytes);
+  }
+}
+
+/**
+ * MHT/MHTML -> HTML (Android HtmlExtractor.extractMht parity): pick the
+ * text/html part, decode quoted-printable/base64, honour its charset and
+ * write it as the container's index.html. Inline cid: images are not
+ * extracted yet (same limitation as Android).
+ */
+function convertMht(srcPath: string, outPath: string): void {
+  const st = fs.statSync(srcPath);
+  if (st.size > 64 * 1024 * 1024) {
+    throw new Error('mht: file too large');
+  }
+  const file = fs.openSync(srcPath, fs.OpenMode.READ_ONLY);
+  let raw: string = '';
+  try {
+    const buf = new ArrayBuffer(st.size);
+    fs.readSync(file.fd, buf);
+    raw = util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(buf));
+  } finally {
+    fs.closeSync(file);
+  }
+  let boundary: string = '';
+  const bm = /boundary\s*=\s*"?([^"\r\n;]+)"?/i.exec(raw);
+  if (bm !== null) {
+    boundary = '--' + bm[1].trim();
+  }
+  let html: string = '';
+  if (boundary.length > 0 && raw.indexOf(boundary) >= 0) {
+    const parts: string[] = raw.split(boundary);
+    for (let i = 0; i < parts.length; i++) {
+      const p: string = parts[i];
+      let hdrEnd: number = p.indexOf('\r\n\r\n');
+      if (hdrEnd < 0) {
+        hdrEnd = p.indexOf('\n\n');
+      }
+      if (hdrEnd < 0) {
+        continue;
+      }
+      const hdr: string = p.substring(0, hdrEnd).toLowerCase();
+      if (hdr.indexOf('text/html') < 0) {
+        continue;
+      }
+      let body: string = p.substring(hdrEnd).replace(/^\r?\n\r?\n/, '');
+      body = body.replace(/\r?\n$/, '');
+      const csm = /charset\s*=\s*"?([^";\s]+)"?/i.exec(hdr);
+      const charset: string = csm !== null ? csm[1].trim() : 'utf-8';
+      let bytes: Uint8Array;
+      if (hdr.indexOf('quoted-printable') >= 0) {
+        bytes = qpToBytes(body);
+      } else if (hdr.indexOf('base64') >= 0) {
+        bytes = base64ToBytes(body);
+      } else {
+        bytes = qpToBytes(body);
+      }
+      html = decodeBytes(bytes, charset);
+      break;
+    }
+  }
+  if (html.length === 0) {
+    const idx: number = raw.search(/<html[\s>]/i);
+    if (idx >= 0) {
+      html = raw.substring(idx);
+    }
+  }
+  if (html.length === 0) {
+    throw new Error('mht: no html part found');
+  }
+  if (html.search(/<html[\s>]/i) < 0) {
+    html = '<html><head><meta charset="utf-8"></head><body>' + html + '</body></html>';
+  }
+  writeTextFile(outPath, html);
+  console.info('[DocConvert] mht html written: ' + outPath);
+}
+
+/**
+ * 0.9.73 P2: build a reflowable EPUB from one semantic-XHTML fragment per
+ * page (the fragments come from mupdf docOp 18, fz_print_stext_page_as_xhtml).
+ * Each page becomes OEBPS/pN.xhtml and a spine item, so the html engine
+ * paginates it like any other book and the reader can restyle the text.
+ */
+export async function buildEpubFromPages(ctx: Context, key: string, title: string,
+  pages: string[]): Promise<string> {
+  const dir: string = ctx.cacheDir + '/reflow/' + key;
+  const oebps: string = dir + '/OEBPS';
+  const outPath: string = dir + '/book.epub';
+  try {
+    if (fs.statSync(outPath).size > 0) {
+      console.info(`[DocConvert] reflow cache hit: ${outPath}`);
+      return outPath;
+    }
+  } catch (e) {
+    /* not built yet */
+  }
+  try {
+    fs.rmdirSync(dir);
+  } catch (e) { /* fresh build below */ }
+  fs.mkdirSync(oebps, true);
+  const items: string[] = [];
+  const spine: string[] = [];
+  const safeTitle: string = htmlEscape(title);
+  for (let i = 0; i < pages.length; i++) {
+    const name: string = 'p' + (i + 1) + '.xhtml';
+    const body: string = pages[i].length > 0 ? pages[i] : '<p>(empty page)</p>';
+    writeTextFile(oebps + '/' + name,
+      '<?xml version="1.0" encoding="utf-8"?>\n' +
+      '<html xmlns="http://www.w3.org/1999/xhtml"><head><title>' + safeTitle + '</title>' +
+      '<style>body{line-height:1.5;margin:0 4%}p{margin:0 0 .6em 0}img{max-width:100%}</style>' +
+      '</head><body>' + body + '</body></html>');
+    items.push('<item id="p' + (i + 1) + '" href="' + name + '" media-type="application/xhtml+xml"/>');
+    spine.push('<itemref idref="p' + (i + 1) + '"/>');
+  }
+  /* container scaffolding (zipDir writes mimetype first) */
+  writeTextFile(dir + '/mimetype', 'application/epub+zip');
+  fs.mkdirSync(dir + '/META-INF', true);
+  writeTextFile(dir + '/META-INF/container.xml',
+    '<?xml version="1.0"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">' +
+    '<rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>' +
+    '</rootfiles></container>');
+  writeTextFile(oebps + '/content.opf',
+    '<?xml version="1.0"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">' +
+    '<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">' +
+    '<dc:identifier id="uid">urn:howread:reflow-' + key + '</dc:identifier>' +
+    '<dc:title>' + safeTitle + '</dc:title>' +
+    '<meta property="dcterms:modified">2021-01-01T00:00:00Z</meta></metadata>' +
+    '<manifest>' + items.join('') + '</manifest>' +
+    '<spine>' + spine.join('') + '</spine></package>');
+  zipDir(dir, outPath);
+  console.info(`[DocConvert] reflow epub written: ${outPath} pages=${pages.length}`);
+  return outPath;
+}
+
 /** True when the reader needs the conversion path for this extension. */
 export function isConvertibleExt(ext: string): boolean {
-  return ext === 'docx' || ext === 'rtf' || ext === 'odt';
+  return ext === 'docx' || ext === 'rtf' || ext === 'odt' || ext === 'mht' || ext === 'mhtml';
 }

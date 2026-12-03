@@ -192,11 +192,10 @@ fz_font *hr_load_user_font(fz_context *ctx, const char *name, int bold, int ital
 		if (strcmp(g_cache[i].norm, norm) == 0) {
 			font = g_cache[i].font;
 			hr_unlock();
-			/* 文档关闭会 drop 返回引用：命中也要移交一个新引用 */
-			fz_try(ctx)
-				return fz_keep_font(ctx, font);
-			fz_catch(ctx)
-				return NULL;
+			/* 文档关闭会 drop 返回引用：命中也要移交一个新引用。
+			 * 2026-12-03（B11-N04）：fz_keep_font 不抛异常，禁止在 fz_try
+			 * 内 return（会永久破坏 ctx->error.stack）。 */
+			return fz_keep_font(ctx, font);
 		}
 	if (!hr_find(dir, norm, path, sizeof path)) {
 		hr_unlock();

@@ -14,28 +14,29 @@ import { RecentBook } from './ReadingProgress';
  */
 
 /** File extensions treated as books during the device scan. */
-const BOOK_EXTS: string[] = ['pdf', 'epub', 'txt', 'html', 'htm', 'xhtml', 'mhtml', 'shtml', 'mobi', 'azw', 'azw3', 'prc', 'pdb', 'fb2', 'docx', 'doc', 'rtf', 'md', 'cbz', 'cbr', 'odt', 'xps', 'oxps', 'djvu', 'djv'];
+const BOOK_EXTS: string[] = ['pdf', 'epub', 'epub2', 'txt', 'html', 'htm', 'xhtml', 'mhtml', 'shtml', 'mobi', 'azw', 'azw3', 'azw4', 'prc', 'pdb', 'fb2', 'fbd', 'docx', 'doc', 'rtf', 'md', 'cbz', 'cbr', 'zip', 'okular', 'odt', 'xps', 'oxps', 'tiff', 'tif', 'djvu', 'djv'];
 
 /** Round 7: scan-format families (Android AppState.support* -> ExtUtils.seachExts).
  *  The whitelist only filters scanning/import, never decoding ability. */
 /* 0.9.55: HTML/TXT merged into one family (Android HTML/TXT row: txt/html/
  * xhtml/mhtml/shtml/md); legacy 'html' key folds into 'txtmd' on parse. */
 export const FORMAT_KEYS: string[] =
-  ['pdf', 'epub', 'fb2', 'txtmd', 'mobi', 'djvu', 'xps', 'doc', 'rtf', 'odt', 'cbz', 'zip'];
+  ['pdf', 'epub', 'fb2', 'txtmd', 'mobi', 'djvu', 'xps', 'doc', 'rtf', 'odt', 'cbz', 'zip', 'tiff'];
 
 export const FORMAT_EXTS: Record<string, string[]> = {
   'pdf': ['pdf'],
-  'epub': ['epub'],
-  'fb2': ['fb2'],
+  'epub': ['epub', 'epub2'],
+  'fb2': ['fb2', 'fbd'],
   'txtmd': ['txt', 'md', 'html', 'htm', 'xhtml', 'mhtml', 'shtml'],
-  'mobi': ['mobi', 'azw', 'azw3', 'prc', 'pdb'],
+  'mobi': ['mobi', 'azw', 'azw3', 'azw4', 'prc', 'pdb'],
   'djvu': ['djvu', 'djv'],
   'xps': ['xps', 'oxps'],
   'doc': ['doc', 'docx'],
   'rtf': ['rtf'],
   'odt': ['odt'],
   'cbz': ['cbz', 'cbr'],
-  'zip': ['zip']
+  'zip': ['zip', 'okular'],
+  'tiff': ['tiff', 'tif']
 };
 
 /** Parse the persisted whitelist JSON; an empty string = no filter (all allowed). */

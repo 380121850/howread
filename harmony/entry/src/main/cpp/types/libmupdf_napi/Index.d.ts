@@ -243,3 +243,27 @@ export function finishLazyPageTree(handle: number): boolean;
 export function setLazyPageTree(handle: number, on: boolean): void;
 /** Duration in ms of the last full page-tree walk. */
 export function getWalkMs(handle: number): number;
+
+/* ---- HowRead: format converters (libhrfmt) ---- */
+export interface ConvertResult {
+  /** 0=OK 1=UNSUPPORTED 2=DRM 3=CORRUPT 4=IO 5=EMPTY 6=OOM 7=CANCELLED */
+  code: number;
+  /** UTF-8 error text (empty on success) */
+  message: string;
+}
+/**
+ * Convert a document to a cacheable format on a worker thread.
+ * kind: 0 = AZW/AZW3/MOBI -> EPUB, 1 = DOC -> HTML, 2 = CBR -> CBZ,
+ *       3 = AZW4 -> PDF, 4 = image folder -> CBZ.
+ * The output path is written exactly as given (caller owns .tmp -> final).
+ * onProgress receives 0..100 from the worker thread (best effort).
+ */
+export function convertFormatAsync(input: string, output: string, kind: number,
+  onProgress?: (percent: number) => void): Promise<ConvertResult>;
+/**
+ * List archive entries as a JSON array string: [{name,size,isDir,enc}].
+ * Supports zip/tar/cpio/rar/rar5 (libarchive, gzip filter included).
+ */
+export function archiveListAsync(path: string): Promise<string>;
+/** Extract one entry (exact name match) into `out`; resolves {code,message}. */
+export function archiveExtractAsync(path: string, entry: string, out: string): Promise<ConvertResult>;

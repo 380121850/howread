@@ -3,6 +3,7 @@
 #define HRREADERWINDOW_H
 
 #include <atomic>
+#include <memory>
 #include <QHash>
 #include <QList>
 #include <QMap>
@@ -92,6 +93,8 @@ public:
     void *hrDoc() const { return m_doc; }
     void releaseEngineDoc(); /* v0.106.0（P0-4）：归还引擎文档（retire/close/析构共用） */
     bool phase2Busy() const { return m_phase2Busy.load(); } /* v0.107.2：retireReader 延迟放行轮询 */
+    /* 2026-12-03（P1）：retire/close 排水口径——渲染/开书/重排/搜索/辅助任务任一在飞 */
+    bool hasInFlightWork() const;
     bool relayoutBusy() const { return m_relayoutBusy.load(); } /* v1.15.13：后台重排在飞（门禁探针） */
     void relayoutForProbe()
     { /* v1.15.13：无头探针改视口——先把冒烟视口写进 m_viewW/H（否则仍是开书时的排版参数，
@@ -362,6 +365,8 @@ private:
     bool m_stackSwap = false; /* v1.15.13：换栈同步窗口（buildStack 内量程塌缩期 fillVisible 禁入） */
     /* v0.107.0（P1-5）：窗口计数 phase2 后台补页（busy 互锁同上） */
     std::atomic<bool> m_phase2Busy{false};
+    /* 异步任务存活令牌：worker 在触碰 this 前检查；析构先置 false，防回调 UAF */
+    std::shared_ptr<std::atomic<bool>> m_alive = std::make_shared<std::atomic<bool>>(true);
     std::atomic<qint64> m_lastRenderReq{0}; /* v0.107.1：最近渲染请求时刻（phase2 让路用） */
     /* v0.110.0：m_vSlider/m_mid 已移除——滚动模式用原生连续滚动条 */
     QVector<int> m_chapPages; /* v0.107.1：窗口截断时的已数章页数表（phase2 续算/落盘） */

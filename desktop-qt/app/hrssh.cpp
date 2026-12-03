@@ -5,7 +5,11 @@
 #include <libssh2_sftp.h>
 #endif
 
+#include "hrpaths.h"
+
 #include <QByteArray>
+#include <QCryptographicHash>
+#include <QDir>
 
 #ifdef _WIN32
 #include <winsock2.h>
@@ -122,7 +126,82 @@ SshClient::SshClient(const QString &host, int port, const QString &user, const Q
         m_err = "handshake: " + sftpErr((LIBSSH2_SESSION *)m_sess);
         return;
     }
-    /* 主机指纹全信任（PromiscuousVerifier 同口径）：不做校验 */
+    m_handshaked = true;
+    /* 2026-12-03（B8-01）：主机密钥校验（TOFU）——首连记录指纹，变更即硬拒绝；
+     * 必须在 userauth 之前，避免把明文密码交给伪装的中间人。 */
+    {
+        size_t keyLen = 0;
+        int keyType = 0;
+        const char *key =
+            libssh2_session_hostkey((LIBSSH2_SESSION *)m_sess, &keyLen, &keyType);
+        if (!key || keyLen == 0)
+        {
+            m_err = "hostkey unavailable";
+            return;
+        }
+        int keyBit = LIBSSH2_KNOWNHOST_KEY_UNKNOWN;
+        switch (keyType)
+        {
+        case LIBSSH2_HOSTKEY_TYPE_RSA: keyBit = LIBSSH2_KNOWNHOST_KEY_SSHRSA; break;
+        case LIBSSH2_HOSTKEY_TYPE_DSS: keyBit = LIBSSH2_KNOWNHOST_KEY_SSHDSS; break;
+#ifdef LIBSSH2_HOSTKEY_TYPE_ECDSA_256
+        case LIBSSH2_HOSTKEY_TYPE_ECDSA_256:
+            keyBit = LIBSSH2_KNOWNHOST_KEY_ECDSA_256;
+            break;
+        case LIBSSH2_HOSTKEY_TYPE_ECDSA_384:
+            keyBit = LIBSSH2_KNOWNHOST_KEY_ECDSA_384;
+            break;
+        case LIBSSH2_HOSTKEY_TYPE_ECDSA_521:
+            keyBit = LIBSSH2_KNOWNHOST_KEY_ECDSA_521;
+            break;
+#endif
+#ifdef LIBSSH2_HOSTKEY_TYPE_ED25519
+        case LIBSSH2_HOSTKEY_TYPE_ED25519:
+            keyBit = LIBSSH2_KNOWNHOST_KEY_ED25519;
+            break;
+#endif
+        default: keyBit = LIBSSH2_KNOWNHOST_KEY_UNKNOWN; break;
+        }
+        LIBSSH2_KNOWNHOSTS *nh = libssh2_knownhost_init((LIBSSH2_SESSION *)m_sess);
+        if (!nh)
+        {
+            m_err = "knownhosts init failed";
+            return;
+        }
+        QDir().mkpath(hr::dataDir());
+        const QString khPath = hr::dataDir() + QString::fromLatin1("/ssh_known_hosts");
+        const QByteArray khFile = khPath.toUtf8();
+        libssh2_knownhost_readfile(nh, khFile.constData(), LIBSSH2_KNOWNHOST_FILE_OPENSSH);
+        struct libssh2_knownhost *kh = nullptr;
+        const int hrc = libssh2_knownhost_checkp(
+            nh, hb.constData(), port > 0 ? port : 22, key, keyLen,
+            LIBSSH2_KNOWNHOST_TYPE_PLAIN | LIBSSH2_KNOWNHOST_KEYENC_RAW | keyBit, &kh);
+        if (hrc == LIBSSH2_KNOWNHOST_CHECK_MISMATCH)
+        {
+            const QString fp = QString::fromLatin1(
+                QCryptographicHash::hash(QByteArray(key, (int)keyLen),
+                                         QCryptographicHash::Sha256).toHex());
+            m_err = QString::fromLatin1(
+                        "host key mismatch for %1 (SHA256 %2); connection refused")
+                        .arg(host, fp);
+            libssh2_knownhost_free(nh);
+            return;
+        }
+        if (hrc == LIBSSH2_KNOWNHOST_CHECK_NOTFOUND)
+        {
+            /* 首连信任并落盘；非 22 端口用 [host]:port 形式 */
+            const QByteArray fileHost =
+                (port > 0 && port != 22) ? ("[" + hb + "]:" + pb) : hb;
+            if (libssh2_knownhost_addc(
+                    nh, fileHost.constData(), nullptr, key, keyLen,
+                    "howread-tofu", 12,
+                    LIBSSH2_KNOWNHOST_TYPE_PLAIN | LIBSSH2_KNOWNHOST_KEYENC_RAW | keyBit,
+                    &kh) == 0)
+                libssh2_knownhost_writefile(nh, khFile.constData(),
+                                            LIBSSH2_KNOWNHOST_FILE_OPENSSH);
+        }
+        libssh2_knownhost_free(nh);
+    }
     const QByteArray ub = user.toUtf8(), pw = pass.toUtf8();
     if (libssh2_userauth_password((LIBSSH2_SESSION *)m_sess, ub.constData(), pw.constData()) != 0)
     {
@@ -148,7 +227,8 @@ SshClient::~SshClient()
     if (m_sftp) libssh2_sftp_shutdown((LIBSSH2_SFTP *)m_sftp);
     if (m_sess)
     {
-        libssh2_session_disconnect((LIBSSH2_SESSION *)m_sess, "HowRead bye");
+        if (m_handshaked)
+            libssh2_session_disconnect((LIBSSH2_SESSION *)m_sess, "HowRead bye");
         libssh2_session_free((LIBSSH2_SESSION *)m_sess);
     }
 #endif
@@ -240,7 +320,13 @@ QByteArray SshClient::readRange(const QString &absPath, long long offset, int ma
     {
         int want = qMin((int)sizeof buf, maxLen - out.size());
         int n = libssh2_sftp_read(h, buf, (size_t)want);
-        if (n <= 0) break;
+        if (n < 0)
+        {
+            if (err) *err = sftpErr((LIBSSH2_SESSION *)m_sess);
+            out.clear();
+            break;
+        }
+        if (n == 0) break; /* EOF */
         out.append(buf, n);
     }
     libssh2_sftp_close(h);

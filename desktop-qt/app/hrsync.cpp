@@ -653,6 +653,21 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
         localB.insert(key, o);
     }
 
+    /* 2026-12-03（B7-N1）：远端 GET 三态——404=确实没有；超时/5xx/401 一律 Error，
+     * 跳过该通道，绝不用"空内容"当作远端已删除再去覆盖服务器。 */
+    enum class DavGet { Ok, NotFound, Error };
+    auto davGet = [&dav](const QString &u, QByteArray *body) -> DavGet
+    {
+        int code = 0;
+        const QByteArray b = dav.get(u, &code);
+        if (body) *body = b;
+        if (code == 200) return DavGet::Ok;
+        if (code == 404) return DavGet::NotFound;
+        return DavGet::Error;
+    };
+    bool netFails = false;
+    bool booksIncomplete = false;
+
     /* 远端逐书 info */
     QVector<DavEntry> entries;
     QString lerr;
@@ -668,9 +683,18 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
     {
         if (e.isDir || !e.name.endsWith(".json")) continue;
         const QString hash = e.name.left(e.name.size() - 5);
-        const QByteArray txt = dav.get(booksUrl + "/" + e.name);
-        const QJsonDocument doc = QJsonDocument::fromJson(txt);
-        if (doc.isObject()) remoteBooks.insert(hash, doc.object());
+        int gcode = 0;
+        const QByteArray txt = dav.get(booksUrl + "/" + e.name, &gcode);
+        if (gcode == 200)
+        {
+            const QJsonDocument doc = QJsonDocument::fromJson(txt);
+            if (doc.isObject()) remoteBooks.insert(hash, doc.object());
+        }
+        else if (gcode != 404)
+        {
+            booksIncomplete = true;
+            netFails = true;
+        }
     }
     evt("android_sync_remote", QString("books=%1").arg(remoteBooks.size()));
 
@@ -811,7 +835,10 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
         }
     }
 
-    /* 上传本机有而远端没有的书 */
+    /* 上传本机有而远端没有的书（远端状态未知时禁止——否则会用本地副本覆盖服务器新数据） */
+    if (booksIncomplete)
+        evt(QString::fromLatin1("books_upload_skip"), QString::fromLatin1("incomplete=1"));
+    else
     for (auto it = pathByName.constBegin(); it != pathByName.constEnd(); ++it)
     {
         const QString &name = it.key();
@@ -882,8 +909,16 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                                      : 0;
             long long at = 0;
             QString rdata;
-            const QByteArray env = dav.get(rem);
-            if (!env.isEmpty())
+            QByteArray env;
+            const DavGet rg = davGet(rem, &env);
+            const bool rdOk = (rg != DavGet::Error);
+            if (!rdOk)
+            {
+                netFails = true;
+                evt(QString::fromLatin1("global_get_fail"),
+                    QString::fromLatin1("reader.json"));
+            }
+            else if (!env.isEmpty())
             {
                 const QJsonObject o =
                     QJsonDocument::fromJson(env).object();
@@ -891,7 +926,11 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                 rdata = o.value(QString::fromLatin1("data")).toString();
             }
             const bool haveRemote = !rdata.isEmpty();
-            if (base == 0)
+            if (!rdOk)
+            {
+                /* GET 失败：本轮不采信远端、不回种、不动基线 */
+            }
+            else if (base == 0)
             {
                 if (haveRemote)
                 {
@@ -913,9 +952,11 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                 if (rf.open(QIODevice::ReadOnly))
                     local = QString::fromUtf8(rf.readAll());
                 envO.insert(QString::fromLatin1("data"), local);
-                dav.put(rem, QJsonDocument(envO).toJson(QJsonDocument::Compact),
+                const bool pok = dav.put(rem,
+                        QJsonDocument(envO).toJson(QJsonDocument::Compact),
                         QString::fromLatin1("application/json"));
-                setBase(QString::fromLatin1("reader.json"), lm);
+                if (pok) setBase(QString::fromLatin1("reader.json"), lm);
+                else netFails = true; /* PUT 失败不推进基线，避免下轮把本地改动回滚 */
                 evt(QString::fromLatin1("global_push"),
                     QString::fromLatin1("reader.json at=%1").arg(lm));
             }
@@ -981,24 +1022,31 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                               st.value(QLatin1String("ui/dark"), false).toBool() ? 1 : 0);
             }
             const QJsonObject baseO = readJsonFile(stBaseP);
-            const QByteArray stRem = dav.get(stUrl);
+            QByteArray stRem;
+            const DavGet stg = davGet(stUrl, &stRem);
             QJsonObject stRemote;
-            if (!stRem.isEmpty())
+            if (stg != DavGet::Error && !stRem.isEmpty())
             {
                 const QJsonDocument sd = QJsonDocument::fromJson(stRem);
                 if (sd.isObject()) stRemote = sd.object();
             }
-            if (stRemote.isEmpty() && !QFileInfo::exists(stF))
+            if (stg == DavGet::Error)
+            {
+                netFails = true;
+                evt(QString::fromLatin1("state_sync"), QString::fromLatin1("skip=getfail"));
+            }
+            else if (stRemote.isEmpty() && !QFileInfo::exists(stF))
             {
                 evt(QString::fromLatin1("state_sync"), QString::fromLatin1("idle=1"));
             }
             else if (stRemote.isEmpty())
             {
                 /* 服务器文件消失（404/空）：以本地回种（安卓同款，绝不视为全删） */
-                dav.put(stUrl,
+                const bool pok = dav.put(stUrl,
                         QJsonDocument(stripDev(localO)).toJson(QJsonDocument::Compact),
                         QString::fromLatin1("application/json"));
-                writeJsonFile(stBaseP, localO);
+                if (pok) writeJsonFile(stBaseP, localO);
+                else netFails = true;
                 evt(QString::fromLatin1("state_sync"), QString::fromLatin1("seed=1"));
             }
             else
@@ -1061,11 +1109,13 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                 const QJsonObject up = stripDev(merged);
                 /* 上行比较同为剥离口径（安卓 mergedCmp vs remoteCmp 同款），
                  * 否则服务器带 device 字段时每轮都会多 PUT */
+                bool putOk = true;
                 if (!up.isEmpty() && up != stripDev(stRemote))
-                    dav.put(stUrl, QJsonDocument(up).toJson(QJsonDocument::Compact),
-                            QString::fromLatin1("application/json"));
-                if (merged != baseO)
+                    putOk = dav.put(stUrl, QJsonDocument(up).toJson(QJsonDocument::Compact),
+                                    QString::fromLatin1("application/json"));
+                if (putOk && merged != baseO)
                     writeJsonFile(stBaseP, merged);
+                if (!putOk) netFails = true;
             }
         }
         /* v1.2.0（G）：app-BookStates.json 三态收口——安卓仅存 READING 覆盖
@@ -1077,45 +1127,64 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
             const QString bsBasePath = dataDir() + QString::fromLatin1("/sync-base/book-states.json");
             const QJsonObject bsLocal = readJsonFile(bsF);
             const QJsonObject bsBase = readJsonFile(bsBasePath);
-            const QByteArray bsRem = dav.get(gUrl + QString::fromLatin1("/app-BookStates.json"));
-            QJsonObject bsRemote;
-            if (!bsRem.isEmpty())
+            QByteArray bsRem;
+            const DavGet bsg = davGet(gUrl + QString::fromLatin1("/app-BookStates.json"), &bsRem);
+            if (bsg == DavGet::Error)
             {
-                const QJsonDocument bd = QJsonDocument::fromJson(bsRem);
-                if (bd.isObject()) bsRemote = bd.object();
+                netFails = true;
+                evt(QString::fromLatin1("bookstates_down"), QString::fromLatin1("skip=getfail"));
             }
-            const QJsonObject bsMerged = statesMaxWins(bsLocal, bsRemote, bsBase);
-            if (bsMerged != bsLocal)
+            else
             {
-                writeJsonFile(bsF, bsMerged);
-                evt(QString::fromLatin1("bookstates_down"),
-                    QString::fromLatin1("keys=%1").arg(bsMerged.size()));
+                QJsonObject bsRemote;
+                if (!bsRem.isEmpty())
+                {
+                    const QJsonDocument bd = QJsonDocument::fromJson(bsRem);
+                    if (bd.isObject()) bsRemote = bd.object();
+                }
+                const QJsonObject bsMerged = statesMaxWins(bsLocal, bsRemote, bsBase);
+                if (bsMerged != bsLocal)
+                {
+                    writeJsonFile(bsF, bsMerged);
+                    evt(QString::fromLatin1("bookstates_down"),
+                        QString::fromLatin1("keys=%1").arg(bsMerged.size()));
+                }
+                bool putOk = true;
+                if (!bsMerged.isEmpty() && bsMerged != bsRemote)
+                    putOk = dav.put(gUrl + QString::fromLatin1("/app-BookStates.json"),
+                                    QJsonDocument(bsMerged).toJson(QJsonDocument::Compact),
+                                    QString::fromLatin1("application/json"));
+                if (putOk && bsMerged != bsBase)
+                    writeJsonFile(bsBasePath, bsMerged);
+                if (!putOk) netFails = true;
             }
-            if (!bsMerged.isEmpty() && bsMerged != bsRemote)
-                dav.put(gUrl + QString::fromLatin1("/app-BookStates.json"),
-                        QJsonDocument(bsMerged).toJson(QJsonDocument::Compact),
-                        QString::fromLatin1("application/json"));
-            if (bsMerged != bsBase)
-                writeJsonFile(bsBasePath, bsMerged);
         }
         /* v1.2.0（C）：app-Stats.json 上云——安卓 mergeStats 同语义（标量 max +
          * 桶逐键 max + dayKey 同日才并；桶单位毫秒，monthly 留 13/daily 留 40），
          * 合并结果回灌本机按日行（统计页跨端收敛）。 */
         {
-            const QByteArray stRem = dav.get(gUrl + QString::fromLatin1("/app-Stats.json"));
+            QByteArray stRem;
+            const DavGet ssg = davGet(gUrl + QString::fromLatin1("/app-Stats.json"), &stRem);
             QJsonObject stRemote;
-            if (!stRem.isEmpty())
+            if (ssg != DavGet::Error && !stRem.isEmpty())
             {
                 const QJsonDocument sd = QJsonDocument::fromJson(stRem);
                 if (sd.isObject()) stRemote = sd.object();
             }
-            const QJsonObject stMerged = Stats::mergeSix(Stats::exportSix(), stRemote);
-            Stats::importSix(stMerged);
-            const bool stUp = !stMerged.isEmpty() && stMerged != stRemote;
-            if (stUp)
-                dav.put(gUrl + QString::fromLatin1("/app-Stats.json"),
+            if (ssg == DavGet::Error)
+            {
+                netFails = true;
+                evt(QString::fromLatin1("stats_sync"), QString::fromLatin1("skip=getfail"));
+            }
+            const QJsonObject stMerged =
+                (ssg == DavGet::Error) ? QJsonObject()
+                                       : Stats::mergeSix(Stats::exportSix(), stRemote);
+            if (ssg != DavGet::Error) Stats::importSix(stMerged);
+            const bool stUp = ssg != DavGet::Error && !stMerged.isEmpty() && stMerged != stRemote;
+            if (stUp && !dav.put(gUrl + QString::fromLatin1("/app-Stats.json"),
                         QJsonDocument(stMerged).toJson(QJsonDocument::Compact),
-                        QString::fromLatin1("application/json"));
+                        QString::fromLatin1("application/json")))
+                netFails = true;
             evt(QString::fromLatin1("stats_sync"),
                 QString::fromLatin1("up=%1 timeMs=%2 pages=%3")
                     .arg(stUp ? 1 : 0)
@@ -1130,8 +1199,14 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
             const QString cssF = dataDir() + QString::fromLatin1("/app-CSS.json");
             const QString cssBaseP = dataDir() + QString::fromLatin1("/sync-base/app-CSS.json");
             const QString cssUrl = gUrl + QString::fromLatin1("/app-CSS.json");
-            const QByteArray cssRem = dav.get(cssUrl);
-            if (cssRem.trimmed().isEmpty() && !QFileInfo::exists(cssF))
+            QByteArray cssRem;
+            const DavGet cssg = davGet(cssUrl, &cssRem);
+            if (cssg == DavGet::Error)
+            {
+                netFails = true;
+                evt(QString::fromLatin1("css_sync"), QString::fromLatin1("skip=getfail"));
+            }
+            else if (cssRem.trimmed().isEmpty() && !QFileInfo::exists(cssF))
             {
                 /* 服务器无文件且本机无副本：不种子（安卓设备先种；Qt 首装采纳兜底） */
                 evt(QString::fromLatin1("css_sync"), QString::fromLatin1("skip=absent"));
@@ -1140,18 +1215,28 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
             {
                 /* 首装采纳：远端就绪 → 落盘（句柄先出作用域再回读，Windows 同句柄
                  * 未关时二次打开会读空）+ 立即映射进 reader.json；基线=采纳件 */
+                const QJsonDocument cd = QJsonDocument::fromJson(cssRem);
+                if (!cd.isObject())
                 {
-                    QFile rf(cssF);
-                    if (rf.open(QIODevice::WriteOnly | QIODevice::Truncate))
-                        rf.write(cssRem);
+                    /* 非 JSON（例如网关/代理错误页）绝不落盘（B7-N1） */
+                    netFails = true;
+                    evt(QString::fromLatin1("css_sync"), QString::fromLatin1("skip=notjson"));
                 }
-                const QJsonObject o = readJsonFile(cssF);
-                if (!o.isEmpty())
+                else
                 {
-                    applyAndroidCssKeys(o);
-                    evt(QString::fromLatin1("css_sync"), QString::fromLatin1("adopt"));
+                    {
+                        QFile rf(cssF);
+                        if (rf.open(QIODevice::WriteOnly | QIODevice::Truncate))
+                            rf.write(cssRem);
+                    }
+                    const QJsonObject o = cd.object();
+                    if (!o.isEmpty())
+                    {
+                        applyAndroidCssKeys(o);
+                        evt(QString::fromLatin1("css_sync"), QString::fromLatin1("adopt"));
+                    }
+                    writeJsonFile(cssBaseP, o);
                 }
-                writeJsonFile(cssBaseP, o);
             }
             else
             {
@@ -1184,11 +1269,13 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                     writeJsonFile(cssF, merged);
                     applyAndroidCssKeys(merged); /* 远端改动的映射键即时生效 */
                 }
+                bool putOk = true;
                 if (!merged.isEmpty() && merged != remoteO)
-                    dav.put(cssUrl, QJsonDocument(merged).toJson(QJsonDocument::Compact),
-                            QString::fromLatin1("application/json"));
-                if (merged != baseO)
+                    putOk = dav.put(cssUrl, QJsonDocument(merged).toJson(QJsonDocument::Compact),
+                                    QString::fromLatin1("application/json"));
+                if (putOk && merged != baseO)
                     writeJsonFile(cssBaseP, merged);
+                if (!putOk) netFails = true;
                 evt(QString::fromLatin1("css_sync"), QString::fromLatin1("ok"));
             }
         }
@@ -1199,14 +1286,16 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
             const QString aiF = dataDir() + QString::fromLatin1("/app-AI.json");
             const QString aiBaseP = dataDir() + QString::fromLatin1("/sync-base/app-AI.json");
             const QString aiUrl = gUrl + QString::fromLatin1("/app-AI.json");
-            const QByteArray aiRem = dav.get(aiUrl);
+            QByteArray aiRem;
+            const DavGet aig = davGet(aiUrl, &aiRem);
+            if (aig == DavGet::Error) netFails = true;
             QJsonObject aiRemote;
-            if (!aiRem.trimmed().isEmpty())
+            if (aig != DavGet::Error && !aiRem.trimmed().isEmpty())
             {
                 const QJsonDocument d = QJsonDocument::fromJson(aiRem);
                 if (d.isObject()) aiRemote = d.object();
             }
-            if (!aiRemote.isEmpty() || QFileInfo::exists(aiF))
+            if (aig != DavGet::Error && (!aiRemote.isEmpty() || QFileInfo::exists(aiF)))
             {
                 QJsonObject aiLocal = readJsonFile(aiF);
                 {
@@ -1235,11 +1324,13 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                     writeJsonFile(aiF, merged);
                     aiImportIntoPrefs(merged); /* 下行回填（含首轮基线缺席时的采纳） */
                 }
+                bool putOk = true;
                 if (!merged.isEmpty() && merged != aiRemote)
-                    dav.put(aiUrl, QJsonDocument(merged).toJson(QJsonDocument::Compact),
-                            QString::fromLatin1("application/json"));
-                if (merged != aiBaseO)
+                    putOk = dav.put(aiUrl, QJsonDocument(merged).toJson(QJsonDocument::Compact),
+                                    QString::fromLatin1("application/json"));
+                if (putOk && merged != aiBaseO)
                     writeJsonFile(aiBaseP, merged);
+                if (!putOk) netFails = true;
                 evt(QString::fromLatin1("ai_sync"),
                     QString::fromLatin1("vendors=%1")
                         .arg(merged.value(QString::fromLatin1("vendors")).toObject().size()));
@@ -1253,14 +1344,16 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
             const QString nsF = dataDir() + QString::fromLatin1("/app-NetworkSources.json");
             const QString nsBaseP = dataDir() + QString::fromLatin1("/sync-base/app-NetworkSources.json");
             const QString nsUrl = gUrl + QString::fromLatin1("/app-NetworkSources.json");
-            const QByteArray nsRem = dav.get(nsUrl);
+            QByteArray nsRem;
+            const DavGet nsg = davGet(nsUrl, &nsRem);
+            if (nsg == DavGet::Error) netFails = true;
             QJsonObject nsRemote;
-            if (!nsRem.trimmed().isEmpty())
+            if (nsg != DavGet::Error && !nsRem.trimmed().isEmpty())
             {
                 const QJsonDocument d = QJsonDocument::fromJson(nsRem);
                 if (d.isObject()) nsRemote = d.object();
             }
-            if (!nsRemote.isEmpty() || QFileInfo::exists(nsF))
+            if (nsg != DavGet::Error && (!nsRemote.isEmpty() || QFileInfo::exists(nsF)))
             {
                 QJsonObject nsLocal = readJsonFile(nsF);
                 nsBuildLocalSections(nsLocal);
@@ -1289,11 +1382,13 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                     writeJsonFile(nsF, merged);
                     nsImportIntoDb(merged, nsBaseO);
                 }
+                bool putOk = true;
                 if (!merged.isEmpty() && merged != nsRemote)
-                    dav.put(nsUrl, QJsonDocument(merged).toJson(QJsonDocument::Compact),
-                            QString::fromLatin1("application/json"));
-                if (merged != nsBaseO)
+                    putOk = dav.put(nsUrl, QJsonDocument(merged).toJson(QJsonDocument::Compact),
+                                    QString::fromLatin1("application/json"));
+                if (putOk && merged != nsBaseO)
                     writeJsonFile(nsBaseP, merged);
+                if (!putOk) netFails = true;
                 evt(QString::fromLatin1("net_sync"),
                     QString::fromLatin1("webdav=%1 smb=%2 sftp=%3")
                         .arg(merged.value(QString::fromLatin1("webdav")).toArray().size())
@@ -1349,7 +1444,15 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                     merged.insert(m.key, e);
                 }
             }
-            const QByteArray rem = dav.get(mUrl);
+            QByteArray rem;
+            const DavGet mg = davGet(mUrl, &rem);
+            if (mg == DavGet::Error)
+            {
+                netFails = true;
+                evt(QString::fromLatin1(isFav ? "fav_sync" : "recent_sync"),
+                    QString::fromLatin1("skip=getfail"));
+                continue; /* 远端状态未知：本轮不合并、不发布 */
+            }
             QJsonArray remArr;
             if (!rem.isEmpty())
             {
@@ -1421,9 +1524,9 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                     }
                 }
             }
-            if (!same)
-                dav.put(mUrl, QJsonDocument(out).toJson(QJsonDocument::Compact),
-                        QString::fromLatin1("application/json"));
+            if (!same && !dav.put(mUrl, QJsonDocument(out).toJson(QJsonDocument::Compact),
+                        QString::fromLatin1("application/json")))
+                netFails = true;
             evt(QString::fromLatin1(isFav ? "fav_sync" : "recent_sync"),
                 QString::fromLatin1("down=%1 upd=%2 tomb=%3 n=%4")
                     .arg(down)
@@ -1461,15 +1564,21 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                 localO.insert(QLatin1String("AppSP"), sp);
             }
             const QJsonObject baseO = readJsonFile(msBaseP);
-            const QByteArray msRem = dav.get(msUrl);
+            QByteArray msRem;
+            const DavGet msg = davGet(msUrl, &msRem);
             QJsonObject msRemote;
-            if (!msRem.isEmpty())
+            if (msg != DavGet::Error && !msRem.isEmpty())
             {
                 const QJsonDocument md = QJsonDocument::fromJson(msRem);
                 if (md.isObject()) msRemote = md.object();
             }
             QJsonObject merged;
-            if (msRemote.isEmpty() && !QFileInfo::exists(msF))
+            if (msg == DavGet::Error)
+            {
+                netFails = true;
+                evt(QString::fromLatin1("misc_sync"), QString::fromLatin1("skip=getfail"));
+            }
+            else if (msRemote.isEmpty() && !QFileInfo::exists(msF))
             {
                 evt(QString::fromLatin1("misc_sync"), QString::fromLatin1("idle=1"));
             }
@@ -1477,10 +1586,11 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
             {
                 /* 服务器文件消失（404/空）：以本地回种（安卓 mergedFull=localObj 同款） */
                 merged = localO;
-                if (merged != baseO)
-                    writeJsonFile(msBaseP, merged);
-                dav.put(msUrl, QJsonDocument(merged).toJson(QJsonDocument::Compact),
+                const bool pok = dav.put(msUrl,
+                        QJsonDocument(merged).toJson(QJsonDocument::Compact),
                         QString::fromLatin1("application/json"));
+                if (pok && merged != baseO) writeJsonFile(msBaseP, merged);
+                else if (!pok) netFails = true;
                 evt(QString::fromLatin1("misc_sync"), QString::fromLatin1("seed=1"));
             }
             else
@@ -1521,11 +1631,13 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                 }
                 if (merged != localO)
                     writeJsonFile(msF, merged);
+                bool putOk = true;
                 if (!merged.isEmpty() && merged != msRemote)
-                    dav.put(msUrl, QJsonDocument(merged).toJson(QJsonDocument::Compact),
-                            QString::fromLatin1("application/json"));
-                if (merged != baseO)
+                    putOk = dav.put(msUrl, QJsonDocument(merged).toJson(QJsonDocument::Compact),
+                                    QString::fromLatin1("application/json"));
+                if (putOk && merged != baseO)
                     writeJsonFile(msBaseP, merged);
+                if (!putOk) netFails = true;
             }
         }
         /* v1.3.0（F'）：注解 Qt 命名空间侧车——global/HowRead-desktop-annotations/<内容MD5>.json
@@ -1572,8 +1684,14 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                 QJsonObject tkO;
                 for (auto t = tk.constBegin(); t != tk.constEnd(); ++t)
                     tkO.insert(t.key(), (double)t.value());
-                const QByteArray remRaw = dav.get(annRoot + QString::fromLatin1("/") + h +
-                                                  QString::fromLatin1(".json"));
+                QByteArray remRaw;
+                const DavGet ag = davGet(annRoot + QString::fromLatin1("/") + h +
+                                         QString::fromLatin1(".json"), &remRaw);
+                if (ag == DavGet::Error)
+                {
+                    netFails = true;
+                    continue; /* 状态未知：不合并也不上传，避免覆盖远端新注解 */
+                }
                 QJsonObject remote;
                 if (!remRaw.trimmed().isEmpty())
                 {
@@ -1621,10 +1739,13 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
                 payload.insert(QString::fromLatin1("tk"), tkM);
                 if (payload != remote)
                 {
-                    dav.put(annRoot + QString::fromLatin1("/") + h + QString::fromLatin1(".json"),
-                            QJsonDocument(payload).toJson(QJsonDocument::Compact),
-                            QString::fromLatin1("application/json"));
-                    annUp++;
+                    if (dav.put(annRoot + QString::fromLatin1("/") + h +
+                                    QString::fromLatin1(".json"),
+                                QJsonDocument(payload).toJson(QJsonDocument::Compact),
+                                QString::fromLatin1("application/json")))
+                        annUp++;
+                    else
+                        netFails = true;
                 }
             }
             if (newCache != cache) writeJsonFile(cacheF, newCache);
@@ -1635,7 +1756,9 @@ SyncResult androidSync(const QString &baseUrlIn, const QString &user, const QStr
         evt(QString::fromLatin1("global_sync"), QString::fromLatin1("done"));
     }
 
-    r.ok = true;
+    r.ok = !netFails;
+    if (netFails && r.error.isEmpty())
+        r.error = QString::fromLatin1("network: partial sync failure (state kept)");
     r.durationMs = timer.elapsed();
     evt("android_sync_done", QString("pDown=%1 bDown=%2 synced=%3 ms=%4")
                                  .arg(r.progressDown).arg(r.bookmarksDown)

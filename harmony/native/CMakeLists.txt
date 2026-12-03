@@ -8,6 +8,9 @@ set(CMAKE_CXX_STANDARD 11)
 # 0.9.24: HarmonyOS has no user-font feature - compile out the
 # desktop hook (html-font.c) so font lookups keep the pre-hook path.
 add_compile_definitions(HR_NO_USER_FONTS)
+# 0.9.72: extra book extensions (shtml/xhtm on html, fbd on fb2, epub2,
+# json/log/ini/playlist on txt) - HarmonyOS build only, Android unaffected.
+add_compile_definitions(HR_EXTRA_EXTS)
 # 0.9.34 P2-13: htdoc re-parses on user-css change (night mode re-tint for
 # html/xhtml). Harmony-only; Android compiles the same html-doc.c without this
 # define and keeps upstream behavior.

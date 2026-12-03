@@ -9,6 +9,7 @@
 #include <QSet>
 #include <QString>
 #include <functional>
+#include <memory>
 
 class QThread;
 
@@ -28,12 +29,12 @@ public:
     /* P1 前台读：缺块当场取（锁外网络），返回实读字节数；-1=错误 */
     int readAt(long long pos, unsigned char *buf, int len);
 
-    long long totalSize() const { return m_size; }
-    bool fullyCached() const { return m_fullyCached; }
-    void setFillWhole(bool on) { m_fillWhole = on; }
+    long long totalSize() const;
+    bool fullyCached() const;
+    void setFillWhole(bool on);
     /* P0 适配 2026-11-04：上限接线需要目录保护 + 晋升/窗口读取 */
-    QString dirPath() const { return m_dir; }
-    int blockSizeFor() const { return m_blockSize; }
+    QString dirPath() const;
+    int blockSizeFor() const;
     void setDepths(int fwdBlocks, int backBlocks); /* 前后窗口深度（块数） */
     void warmTail(); /* v0.105.0: 页式格式尾块预热(PDF xref/trailer 在尾部) */
 
@@ -51,46 +52,26 @@ public:
     long long cachedBytes() const;
 
 private:
-    QByteArray fetchBlock(int idx);          /* 锁外调用 */
-    bool fetchSpan(int start, int count);    /* v0.105.0: 顺序缺块合并请求(<=16 块一次 Range) */
-    bool fetchSpanClaimed(int start, int n); /* v0.111.0: 取已认领段（取网→落盘→注销在途） */
-    long long diskBytes();                   /* v0.105.0: 本书磁盘占用(惰性统计) */
-    QByteArray blockFromDisk(int idx) const;
-    void blockToDisk(int idx, const QByteArray &data);
-    int blockAt(long long pos) const { return (int)(pos / m_blockSize); }
-
-    QString m_dir;
-    long long m_size;
-    int m_blockSize;
-    Fetcher m_fetch;
-    long long m_memLimit;
-    int m_blockCount = 1;
-    int m_depthFwd = 8, m_depthBack = 4;
-    QVector<quint8> m_flags; /* 1=有块（内存或盘） */
-    QHash<int, QByteArray> m_mem; /* 简易 LRU：超限时清最旧（插入序） */
-    QList<int> m_memOrder;
-    bool m_fullyCached = false;
-    bool m_fillWhole = true;
-    bool m_bgDead = false;
-    /* v0.105.0: 块 CRC(crc.bin)、单书帽后 RAM-only、尾块预热 */
-    QSet<int> m_ramOnly;
-    long long m_diskBytes = -1;
-    volatile bool m_warmTailReq = false;
-    static const long long PER_BOOK_CAP = 512LL * 1024 * 1024;
-
+    /* v1.2026.12（B8-03/B8-10）：全部可变状态集中到 Shared，由 shared_ptr 托管。
+     * Worker 线程只持有 Shared，不再持 BlockCacheStore*——宿主析构后线程可安全跑完，
+     * 既避免 UAF，也避免 Qt6 "Destroyed while thread is still running" qFatal。 */
+    struct Shared;
     class Worker;
     friend class Worker;
-    QVector<QThread *> m_workers; /* v0.111.0：多补齐线程 */
-    int m_fillThreads = 1;
-    QSet<int> m_inflight; /* 在途块登记（m_memMutex 保护，防并发重复取同一块） */
-    volatile bool m_hold = false; /* v0.111.0：预取期暂停后台补齐（10s 自解） */
-    volatile long long m_holdAt = 0;
-    volatile long long m_windowAt = -1;
-    volatile bool m_stop = false;
-    void workerLoop();
-    bool ensureBlock(int idx); /* 前台：缺则取并落盘 */
-    QByteArray blockData(int idx); /* 持锁取块数据：内存→磁盘 */
-    QMutex &m_memMutex();
+
+    static void workerMain(const std::shared_ptr<Shared> &st);
+    static bool ensureBlock(Shared &st, int idx);
+    static bool fetchSpan(Shared &st, int start, int count);
+    static bool fetchSpanClaimed(Shared &st, int start, int n);
+    static QByteArray blockData(Shared &st, int idx);
+    static QByteArray blockFromDisk(const Shared &st, int idx);
+    static bool blockToDisk(Shared &st, int idx, const QByteArray &data);
+    static long long diskBytes(Shared &st);
+    static int blockAt(const Shared &st, long long pos);
+    static void wakeAll(Shared &st);
+
+    std::shared_ptr<Shared> m_st;
+    QVector<QThread *> m_workers;
 };
 
 /* v1.9.0（P1-6/P1-7）：块缓存会话 UI 侧抽象——ReaderWindow 经 dynamic_cast 探测，

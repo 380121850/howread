@@ -1,6 +1,7 @@
 import http from '@ohos.net.http';
 import preferences from '@ohos.data.preferences';
 import util from '@ohos.util';
+import { secureGet, securePut, secureDelete } from './SecureStore';
 import { RecentBook, exportRecentBooks, saveRecentBook, setStatusByFileName } from './ReadingProgress';
 import { parseScanFormats } from './LibrarySearch';
 import { debugLogDefault, debugLogIsOn, debugLogSetEnabled } from './DebugLog';
@@ -112,6 +113,9 @@ export function defaultSyncConfig(): SyncConfig {
 }
 
 const PREF_SYNC = 'librera_sync';
+/* FIX-5 (2026-12-03 recheck): the sync server password lives in the system
+ * Asset Store; the preferences blob mirrors it as ''. */
+const SEC_SYNC_PW = 'howread.sync.webdav.password';
 const KEY_CONFIG = 'config';
 const KEY_LAST_HASHES = 'lastHashes';
 const KEY_LEGACY_MIGRATED = 'legacyMigrated';
@@ -213,8 +217,18 @@ export async function loadSyncConfig(ctx: Context): Promise<SyncConfig> {
       lastSyncTime: typeof r['lastSyncTime'] === 'string' ? r['lastSyncTime'] as string : '',
       lastUp: typeof r['lastUp'] === 'number' ? r['lastUp'] as number : 0,
       lastLinked: typeof r['lastLinked'] === 'number' ? r['lastLinked'] as number : 0,
-      lastMs: typeof r['lastMs'] === 'number' ? r['lastMs'] as number : 0
+      lastMs: r['lastMs'] === 'number' ? r['lastMs'] as number : 0
     };
+    /* FIX-5: read the password from the Asset Store; lift a legacy
+     * plaintext copy into it once, then persist the sanitized copy. */
+    const secPw: string | undefined = await secureGet(SEC_SYNC_PW);
+    if (secPw !== undefined) {
+      c.password = secPw;
+    } else if (c.password.length > 0) {
+      if (await securePut(SEC_SYNC_PW, c.password)) {
+        await saveSyncConfig(ctx, c);
+      }
+    }
     return c;
   } catch (e) {
     return d;
@@ -224,7 +238,19 @@ export async function loadSyncConfig(ctx: Context): Promise<SyncConfig> {
 export async function saveSyncConfig(ctx: Context, c: SyncConfig): Promise<void> {
   try {
     const prefs = await getConfigPrefs(ctx);
-    await putStringPref(prefs, KEY_CONFIG, JSON.stringify(c));
+    /* FIX-5 (2026-12-03 recheck): password -> Asset Store, '' in
+     * preferences (plaintext kept only when the store is unavailable). */
+    let pw: string = c.password;
+    if (pw.length > 0) {
+      if (await securePut(SEC_SYNC_PW, pw)) {
+        pw = '';
+      }
+    } else {
+      await secureDelete(SEC_SYNC_PW);
+    }
+    const stored: SyncConfig = JSON.parse(JSON.stringify(c)) as SyncConfig;
+    stored.password = pw;
+    await putStringPref(prefs, KEY_CONFIG, JSON.stringify(stored));
     console.info('[Sync] config saved: url=' + c.url);
   } catch (e) {
     console.error('[Sync] config save failed');

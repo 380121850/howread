@@ -5,11 +5,10 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QMutex>
 #include <QPair>
 #include <QString>
 #include <QVector>
-
-class QNetworkAccessManager;
 
 namespace hr
 {
@@ -47,14 +46,21 @@ public:
 private:
     int request(const char *verb, const QString &url, const QByteArray &body,
                 const QString &contentType, QByteArray *outBody, const char *depth);
-    /* v1.1.0：统一发送（Basic 预置 → 401+Digest 挑战重试一次） */
+    /* v1.1.0：统一发送（Basic 预置 → 401+Digest 挑战重试一次）
+     * 2026-12-03：+30s 超时/同源重定向/错误判定；HTTP 上不再盲发 Basic（B8-02）；
+     * URL 统一经 resolveUrl 基于 m_base 解析（B8-N03）。 */
     int perform(const char *verb, const QString &url, const QByteArray &body,
                 const QString &contentType,
                 const QVector<QPair<QByteArray, QByteArray>> &extra,
                 QByteArray *outBody,
                 QHash<QByteArray, QByteArray> *outHeaders = nullptr);
+    QString resolveUrl(const QString &urlOrRel) const;
+
     QString m_base, m_user, m_pass;
-    QNetworkAccessManager *m_nam = nullptr;
+    int m_authMode = 0; /* 0=未知 1=Basic 2=Digest（同实例会话内缓存，避免每请求多一轮） */
+    QString m_digestChal;
+    int m_nc = 0;
+    mutable QMutex m_authMu;
 };
 
 } // namespace hr

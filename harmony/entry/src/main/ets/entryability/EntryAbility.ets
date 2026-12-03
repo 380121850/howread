@@ -45,6 +45,15 @@ export function stashWantUri(want: Want): void {
     AppStorage.setOrCreate('hrSeedUrl', seedUrl);
     hilog.info(0x0000, TAG, 'CI seed url: %{public}s', seedUrl);
   }
+  /* 0.9.73 CI seed hook: aa start --ps hrSeedFolderUrl <zip-url>; the app
+   * unpacks the zip into filesDir so folder-as-book can be exercised
+   * (the app sandbox is not writable from the test harness). */
+  const seedFolderUrl: string | undefined = params !== undefined && params !== null
+    ? params['hrSeedFolderUrl'] as string : undefined;
+  if (seedFolderUrl !== undefined && seedFolderUrl.length > 0) {
+    AppStorage.setOrCreate('hrSeedFolderUrl', seedFolderUrl);
+    hilog.info(0x0000, TAG, 'CI seed folder url: %{public}s', seedFolderUrl);
+  }
   /* 0.9.42 CI seed hook (hrSeedUrl parity): aa start --ps hrSyncCfg '<JSON>'
    * seeds the WebDAV sync config — the app sandbox is not writable from the
    * test harness, so the config travels through the Want parameters. */

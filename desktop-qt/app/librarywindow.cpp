@@ -70,6 +70,7 @@
 #include <QCache>  /* v0.107.2：封面位图内存缓存 */
 #include <QMutex>  /* v0.107.2 */
 #include <QPointer> /* P0：晋升任务持弱引用防 UAF */
+#include <QSaveFile> /* 2026-12-03（B8-N07）：整本下载原子写 */
 #include <QThread> /* P0：晋升等待 sleep */
 #include <QTimer>
 #include <QTreeWidget>
@@ -2893,7 +2894,7 @@ void LibraryWindow::retireReader(bool refresh)
     pt->setInterval(40);
     connect(pt, &QTimer::timeout, rw, [pt, rw]
     {
-        if (rw->phase2Busy()) return;
+        if (rw->hasInFlightWork()) return;
         pt->stop();
         rw->releaseEngineDoc();
         rw->deleteLater();
@@ -3055,7 +3056,14 @@ void LibraryWindow::closeEvent(QCloseEvent *e)
         e->ignore();
         return;
     }
-    if (m_reader) m_reader->flushProgress();
+    if (m_reader)
+    {
+        m_reader->flushProgress();
+        /* 2026-12-03（P1）：退出前同步排水（挡新任务并等待 phase2/搜索/辅助 worker），
+         * 再归还引擎文档，避免进程退出时线程仍踩 m_doc。 */
+        m_reader->beginTeardown(true);
+        m_reader->releaseEngineDoc();
+    }
     QMainWindow::closeEvent(e);
 }
 
@@ -3326,12 +3334,12 @@ static DavCreds loadCreds(const QString &proto = QString("webdav"))
     QSettings st(hr::dataDir() + "/qt-prefs.ini", QSettings::IniFormat);
     const QString pfx = credPrefix(proto);
     const bool isDav = (pfx == "web/webdav");
-    const QString legacyUser = st.value("web/user", "howread").toString();
-    const QString legacyPass = st.value("web/pass", "howread123").toString();
+    /* 2026-12-03（B8-N08）：生产默认值不得携带开发者内网地址/口令，留空由用户填写 */
+    const QString legacyUser = st.value("web/user").toString();
+    const QString legacyPass = st.value("web/pass").toString();
     DavCreds c;
     c.url = st.value(pfx + "/url",
-                     isDav ? st.value("web/url", "http://192.168.50.23:8765/").toString()
-                           : QString()).toString();
+                     isDav ? st.value("web/url").toString() : QString()).toString();
     c.user = st.value(pfx + "/user", legacyUser).toString();
     QString savedPass = st.value(pfx + "/pass").toString();
     if (savedPass.isEmpty()) savedPass = legacyPass; /* 迁移：旧单份密码先共享给三协议 */
@@ -3495,12 +3503,14 @@ static int cacheReadCb(void *ud, long long pos, unsigned char *buf, int len)
 class BcsHolder : public QObject, public hr::CacheProgressSource /* v1.9.0（P1-6） */
 {
 public:
-    hr::BlockCacheStore *s = nullptr;
+    /* 2026-12-03（B8-03）：改 shared_ptr——在飞 worker/晋升线程自持引用，
+     * BcsHolder 先析构也不会 UAF；BlockCacheStore 析构时安全脱管线程。 */
+    std::shared_ptr<hr::BlockCacheStore> s;
     std::shared_ptr<hr::SshClient> ssh;
     std::shared_ptr<hr::WebDavClient> dav;
     std::shared_ptr<hr::SmbClient> smb;
     std::shared_ptr<hr::FetchPolicy> fp;
-    ~BcsHolder() override { delete s; }
+    ~BcsHolder() override = default;
     /* v1.9.0（P1-6/P1-7）：进度/位置窗口转发（ReaderWindow dynamic_cast 探测） */
     long long cacheCachedBytes() const override { return s ? s->cachedBytes() : 0; }
     long long cacheTotalBytes() const override { return s ? s->totalSize() : 0; }
@@ -3592,27 +3602,32 @@ void LibraryWindow::onRemote()
                 return;
             }
             const QString rel = oi.url;
-            auto fetch = [holder, rel](long long pos, int len) -> QByteArray
+            /* B8-03：捕获 shared_ptr 副本，禁止裸 holder* 进入工作线程 */
+            std::shared_ptr<hr::FetchPolicy> fp = holder->fp;
+            std::shared_ptr<hr::SshClient> ssh = holder->ssh;
+            auto fetch = [fp, ssh, rel](long long pos, int len) -> QByteArray
             {
-                return holder->fp->fetch(
-                    [holder, rel](long long p, int l)
-                    { return holder->ssh->readRange(rel, p, l); },
+                return fp->fetch(
+                    [ssh, rel](long long p, int l)
+                    { return ssh->readRange(rel, p, l); },
                     pos, len, "sftp");
             };
-            holder->s = new hr::BlockCacheStore(key, oi.size, blockSize, fetch, 32LL * 1024 * 1024, fillThreads);
+            holder->s = std::make_shared<hr::BlockCacheStore>(key, oi.size, blockSize, fetch, 32LL * 1024 * 1024, fillThreads);
         }
         else /* webdav / opds：HTTP Range 取块 */
         {
             holder->dav = std::make_shared<hr::WebDavClient>(url->text().trimmed(), cc.user, cc.pass);
             const QString url1 = oi.url;
-            auto fetch = [holder, url1](long long pos, int len) -> QByteArray
+            std::shared_ptr<hr::FetchPolicy> fp = holder->fp;
+            std::shared_ptr<hr::WebDavClient> dav = holder->dav;
+            auto fetch = [fp, dav, url1](long long pos, int len) -> QByteArray
             {
-                return holder->fp->fetch(
-                    [holder, url1](long long p, int l)
-                    { return holder->dav->getRange(url1, p, l); },
+                return fp->fetch(
+                    [dav, url1](long long p, int l)
+                    { return dav->getRange(url1, p, l); },
                     pos, len, "webdav");
             };
-            holder->s = new hr::BlockCacheStore(key, oi.size, blockSize, fetch, 32LL * 1024 * 1024, fillThreads);
+            holder->s = std::make_shared<hr::BlockCacheStore>(key, oi.size, blockSize, fetch, 32LL * 1024 * 1024, fillThreads);
         }
         {
             const bool tailFmt = (ext == "pdf" || ext == "cbz" || ext == "xps" ||
@@ -3621,7 +3636,7 @@ void LibraryWindow::onRemote()
             holder->s->prefillEnds(2, tailBlk, 8000); /* v0.111.0：引擎 open 前预取头尾 */
         }
         const QString magic = ext.isEmpty() ? QString("epub") : ext;
-        void *doc = hr_qt_open_stream(magic.toUtf8().constData(), oi.size, cacheReadCb, holder->s);
+        void *doc = hr_qt_open_stream(magic.toUtf8().constData(), oi.size, cacheReadCb, holder->s.get());
         if (!doc)
         {
             delete holder;
@@ -4388,7 +4403,7 @@ void LibraryWindow::buildPrefsPage()
                 QMessageBox::Yes)
             {
                 evt("app_quit", "menu");
-                qApp->quit();
+                close(); /* 2026-12-03：走 closeEvent 的阅读器排水，勿直接 quit() 绕过 */
             }
         });
         h->addWidget(tt, 1);
@@ -6058,14 +6073,16 @@ void LibraryWindow::openRemoteItem(const Db::RemoteSrc &s, const QString &name, 
             return;
         }
         const QString rel = target;
-        auto fetch = [holder, rel](long long pos, int len) -> QByteArray
+        std::shared_ptr<hr::FetchPolicy> fp = holder->fp;
+        std::shared_ptr<hr::SshClient> ssh = holder->ssh;
+        auto fetch = [fp, ssh, rel](long long pos, int len) -> QByteArray
         {
-            return holder->fp->fetch(
-                [holder, rel](long long p, int l)
-                { return holder->ssh->readRange(rel, p, l); },
+            return fp->fetch(
+                [ssh, rel](long long p, int l)
+                { return ssh->readRange(rel, p, l); },
                 pos, len, "sftp");
         };
-        holder->s = new hr::BlockCacheStore(key, size, blockSize, fetch, memLimit, fillThreads);
+        holder->s = std::make_shared<hr::BlockCacheStore>(key, size, blockSize, fetch, memLimit, fillThreads);
     }
 
     else if (proto == "smb")
@@ -6083,14 +6100,16 @@ void LibraryWindow::openRemoteItem(const Db::RemoteSrc &s, const QString &name, 
             return;
         }
         const QString rel = target; /* 共享内路径 */
-        auto fetch = [holder, rel](long long pos, int len) -> QByteArray
+        std::shared_ptr<hr::FetchPolicy> fp = holder->fp;
+        std::shared_ptr<hr::SmbClient> smb = holder->smb;
+        auto fetch = [fp, smb, rel](long long pos, int len) -> QByteArray
         {
-            return holder->fp->fetch(
-                [holder, rel](long long p, int l)
-                { return holder->smb->readRange(rel, p, l); },
+            return fp->fetch(
+                [smb, rel](long long p, int l)
+                { return smb->readRange(rel, p, l); },
                 pos, len, "smb");
         };
-        holder->s = new hr::BlockCacheStore(key, size, blockSize, fetch, memLimit, fillThreads);
+        holder->s = std::make_shared<hr::BlockCacheStore>(key, size, blockSize, fetch, memLimit, fillThreads);
     }
     else /* webdav / opds：HTTP Range 取块 */
     {
@@ -6106,13 +6125,15 @@ void LibraryWindow::openRemoteItem(const Db::RemoteSrc &s, const QString &name, 
         }
         holder->dav = std::make_shared<hr::WebDavClient>(remoteRootOf(s), s.user, s.password);
         const QString u = url1;
-        auto fetch = [holder, u](long long pos, int len) -> QByteArray
+        std::shared_ptr<hr::FetchPolicy> fp = holder->fp;
+        std::shared_ptr<hr::WebDavClient> dav = holder->dav;
+        auto fetch = [fp, dav, u](long long pos, int len) -> QByteArray
         {
-            return holder->fp->fetch(
-                [holder, u](long long p, int l) { return holder->dav->getRange(u, p, l); },
+            return fp->fetch(
+                [dav, u](long long p, int l) { return dav->getRange(u, p, l); },
                 pos, len, "webdav");
         };
-        holder->s = new hr::BlockCacheStore(key, size, blockSize, fetch, memLimit, fillThreads);
+        holder->s = std::make_shared<hr::BlockCacheStore>(key, size, blockSize, fetch, memLimit, fillThreads);
     }
     /* P0 适配（D4）：前后窗口深度按偏好 %（窗口字节/块长）；P0 适配（D5）：上限接线（在读书保护） */
     /* v1.9.0（P1-7①）：窗口深度默认改为前 40%/后 10%（原 20/30 与阅读方向倒挂） */
@@ -6133,7 +6154,7 @@ void LibraryWindow::openRemoteItem(const Db::RemoteSrc &s, const QString &name, 
         holder->s->prefillEnds(2, tailBlk, 8000);
     }
     const QString magic = ext.isEmpty() ? QString("epub") : ext;
-    void *doc = hr_qt_open_stream(magic.toUtf8().constData(), size, cacheReadCb, holder->s);
+    void *doc = hr_qt_open_stream(magic.toUtf8().constData(), size, cacheReadCb, holder->s.get());
     if (!doc)
     {
         delete holder;
@@ -6157,20 +6178,20 @@ void LibraryWindow::openRemoteItem(const Db::RemoteSrc &s, const QString &name, 
     /* P0 适配（E1）：整书后台补齐后晋升整本缓存（对齐 WIN remote_cache_promoted）；
      * 持 QPointer 弱引用——阅读窗提前关闭（holder 析构）即中止 */
     {
-        QPointer<BcsHolder> hp(holder);
+        std::shared_ptr<hr::BlockCacheStore> store = holder->s; /* 按值共享，阅读窗先关也不悬垂 */
         const int sid = s.id;
         const long long sz = size;
         const QString nm = name, rk = rkey;
-        QThreadPool::globalInstance()->start(QRunnable::create([this, hp, sid, sz, nm, rk]
+        QThreadPool::globalInstance()->start(QRunnable::create([this, store, sid, sz, nm, rk]
         {
+            if (!store) return;
             for (int i = 0; i < 300; i++)
             {
-                if (!hp || !hp->s) return; /* 阅读窗已关 */
-                if (hp->s->fullyCached()) break;
+                if (store->fullyCached()) break;
                 QThread::sleep(2);
             }
-            if (!hp || !hp->s || !hp->s->fullyCached() || sz <= 0) return;
-            const int bs = hp->s->blockSizeFor();
+            if (!store->fullyCached() || sz <= 0) return;
+            const int bs = store->blockSizeFor();
             const QString dir = hr::dataDir() + QString::fromLatin1("/cache/remote/") +
                                 QString::number(sid);
             QDir().mkpath(dir);
@@ -6184,7 +6205,7 @@ void LibraryWindow::openRemoteItem(const Db::RemoteSrc &s, const QString &name, 
             while (off < sz)
             {
                 const int want = (int)qMin<long long>(buf.size(), sz - off);
-                const int got = hp->s->readAt(off, (unsigned char *)buf.data(), want);
+                const int got = store->readAt(off, (unsigned char *)buf.data(), want);
                 if (got != want)
                 {
                     ok = false;
@@ -6280,10 +6301,15 @@ void LibraryWindow::remoteDownloadOpen(const Db::RemoteSrc &s, const QString &na
             while (off < sz && err.isEmpty())
             {
                 const QByteArray chunk = ssh.readRange(target, off, 1024 * 1024, &err);
-                if (chunk.isEmpty() && !err.isEmpty()) break;
+                if (chunk.isEmpty())
+                {
+                    if (err.isEmpty()) err = QString::fromLatin1("unexpected EOF");
+                    break; /* 不再 off += 0 死循环 */
+                }
                 data += chunk;
                 off += chunk.size();
             }
+            if (err.isEmpty() && off != sz) err = QString::fromLatin1("unexpected EOF");
         }
 
         else if (proto == "smb")
@@ -6298,10 +6324,15 @@ void LibraryWindow::remoteDownloadOpen(const Db::RemoteSrc &s, const QString &na
             while (off < sz && err.isEmpty())
             {
                 const QByteArray chunk = smb.readRange(target, off, 1024 * 1024, &err);
-                if (chunk.isEmpty() && !err.isEmpty()) break;
+                if (chunk.isEmpty())
+                {
+                    if (err.isEmpty()) err = QString::fromLatin1("unexpected EOF");
+                    break;
+                }
                 data += chunk;
                 off += chunk.size();
             }
+            if (err.isEmpty() && off != sz) err = QString::fromLatin1("unexpected EOF");
         }
         else
         {
@@ -6313,15 +6344,23 @@ void LibraryWindow::remoteDownloadOpen(const Db::RemoteSrc &s, const QString &na
             hr::WebDavClient dav(remoteRootOf(s), s.user, s.password);
             int code = 0;
             data = dav.get(url1, &code);
-            if (data.isEmpty() || (code && code >= 400)) err = "HTTP " + QString::number(code);
+            /* B8-N07：2xx 之外一律不落盘（404/401/500 的 HTML 错误页曾被当作 epub 入库） */
+            if (code < 200 || code >= 300)
+            {
+                err = "HTTP " + QString::number(code);
+                data.clear();
+            }
+            else if (data.isEmpty())
+                err = QString::fromLatin1("empty body");
         }
-        if (data.isEmpty())
+        if (!err.isEmpty() || data.isEmpty())
         {
             QMetaObject::invokeMethod(this, [this, err]
             {
+                const QString why = err.isEmpty() ? QString::fromLatin1("empty body") : err;
                 statusBar()->showMessage(hr::l10n::s("下载失败：%1", "Download failed: %1")
-                                             .arg(err.left(80)), 8000);
-                evt("remote_download_fail", err.left(80));
+                                             .arg(why.left(80)), 8000);
+                evt("remote_download_fail", why.left(80));
             }, Qt::QueuedConnection);
             return;
         }
@@ -6334,16 +6373,17 @@ void LibraryWindow::remoteDownloadOpen(const Db::RemoteSrc &s, const QString &na
         while (QFileInfo::exists(dest))
             dest = dir + "/" + QFileInfo(name).completeBaseName() +
                    QString("(%1).").arg(k++) + QFileInfo(name).suffix();
-        QFile f(dest);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate) || f.write(data) != data.size())
         {
-            QMetaObject::invokeMethod(this, [this]
+            QSaveFile f(dest); /* 原子写：中途失败不留半本书 */
+            if (!f.open(QIODevice::WriteOnly) || f.write(data) != data.size() || !f.commit())
             {
-                statusBar()->showMessage(hr::l10n::s("写入失败", "Write failed"), 8000);
-            }, Qt::QueuedConnection);
-            return;
+                QMetaObject::invokeMethod(this, [this]
+                {
+                    statusBar()->showMessage(hr::l10n::s("写入失败", "Write failed"), 8000);
+                }, Qt::QueuedConnection);
+                return;
+            }
         }
-        f.close();
         /* 引擎直开补页数/标题后入库 */
         void *d = hr_qt_open(hr::openablePath(dest).toUtf8().constData());
         int pages = 0;

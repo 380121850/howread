@@ -1,5 +1,6 @@
 /* v0.60 批次二：SFTP 客户端（libssh2/WinCNG，免 OpenSSL；Java SftpClient/sshj 同语义面）。
- * 主机指纹全信任（PromiscuousVerifier 对齐：与安卓首连信任一致，后续可存指纹）。
+ * 主机密钥 TOFU 校验（2026-12-03，B8-01）：首连记录到 dataDir/ssh_known_hosts，
+ * 后续指纹变更硬拒绝（认证前断开，绝不发送密码）。
  * 会话非线程安全——内部互斥串行（块缓存前台读与后台预取并发调用同一会话）。 */
 #ifndef HRSSH_H
 #define HRSSH_H
@@ -42,6 +43,7 @@ private:
     void *m_sftp = nullptr; /* LIBSSH2_SFTP* */
     qintptr m_sock = -1;
     bool m_ok = false;
+    bool m_handshaked = false; /* 只有握手成功才可安全 disconnect */
     QString m_err;
 };
 

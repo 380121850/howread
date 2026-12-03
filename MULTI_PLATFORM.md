@@ -1,10 +1,8 @@
-# MULTI_PLATFORM.md — HowRead 多平台代码结构方案（2026-09-02 已按平台目录化落地）
+# MULTI_PLATFORM.md — HowRead 多平台代码结构方案（2026-12 现状刷新）
 
-发布矩阵：**手机三端（安卓 / 鸿蒙 / iOS）+ 桌面（Windows/Linux）**，安卓按商店细分
-（F-Droid / Google / 小米 / 华为…）。**2026-09-02 已完成平台目录化迁移**：仓库一级
-目录 = `android/` `harmony/` `ios/` `desktop/`。**2026-09-09 安卓 flavor 缩减为 2 个**：
-`pro`（旗舰/主渠道，广告+IAP 预留）/ `fdroid`（纯净），原主渠道 howread flavor（更早名
-librera→google）已删除。
+发布矩阵：**手机端（Android / HarmonyOS / iOS 预留）+ 桌面端（Desktop-Qt 主力 / Desktop Compose）**，Android 按商店分为 `pro`（Google Play/官网）、`fdroid`（纯净开源）、`huawei`（华为 AppGallery）三个现行渠道（`xiaomi` 预留；旧 `howread` flavor 已于 2026-09-09 删除）。
+
+> 最近刷新：2026-12-03（与 `BRAND.md`、`D:\zcode\HowRead\AGENTS.md` 及仓库各平台真源对齐）。
 
 ---
 
@@ -12,20 +10,21 @@ librera→google）已删除。
 
 ```
                      L0 共享原生引擎（仓库根共享层）
-              C/C++：MuPDF 1.23.7 单一源码树 + djvu/hqx/lame/mobi…
+              C/C++：MuPDF 1.23.7 单一源码树 + djvu/hqx/lame/mobi/libsmb2…
               Builder/mupdf-1.23.7  →  prebuilt/ 各端预编译产物
                      ▲ 薄胶水层（每平台各写各的，只做绑定不写业务）
-        ┌────────────┼──────────────┬──────────────┐
-   android(JNI)  harmony(NAPI)     ios(预留)     desktop(预留)
-    Builder/jni   mupdf_napi.cpp    Swift/C       JVM/C++
-        └────────────┴──────────────┴──────────────┘
-     业务逻辑 + UI 各端原生（鸿蒙 ArkTS 跑不了 Java/KMP，边界不强推统一）
-        ┌────────────┴──────┐
-   android 按商店细分        harmony=华为 / ios=苹果（唯一渠道）
-   app/src/pro|fdroid|xiaomi|huawei + ads 源集
+        ┌────────────┼──────────────┬──────────────┬──────────────┐
+   android(JNI)  harmony(NAPI)  desktop-qt(C++) desktop(JNI)    ios(预留)
+    Builder/jni   mupdf_napi    engine-bridge   mupdf_java64    Swift/C
+        └────────────┴──────────────┴──────────────┴──────────────┘
+     业务逻辑 + UI 各端原生（鸿蒙 ArkTS / 桌面 C++ Qt & Compose / 安卓 Java）
+        ┌────────────┴──────────────┐
+   android 三现行渠道               harmony=华为 Pro / desktop-qt=Win(MXE)&Qt6
+   pro | fdroid | huawei (+xiaomi)  (ios 预留)
+   + admobAds / hmsAds / noAds
 ```
 
-## 2. 代码目录（迁移后现状，2026-09-02）
+## 2. 代码目录（现状）
 
 ```
 LibreraReader/                          ← 单仓库（git 根）
@@ -34,103 +33,91 @@ LibreraReader/                          ← 单仓库（git 根）
 │   ├─ settings.gradle.kts              含 :Builder → projectDir=../Builder
 │   ├─ gradlew gradle/ app/ libDepFree/ libDepPro/ libReflow/
 │   ├─ fastlane/                        Play 商店元数据（纯安卓）
-│   ├─ howread.keystore keystore.pkcs12 local.properties
+│   ├─ signing/                         howread.keystore / debug.keystore / signing.properties（不入库，NFS 共用）
 │   └─ app/src/
 │       ├─ main/                        [广告/GMS 无关] 平台共享代码
-│       ├─ pro/                         flavor=pro（旗舰/主渠道 Google Play/官网，广告+IAP）
-│       ├─ fdroid/                      F-Droid（GMS-free、零广告、无 IAP）
-│       ├─ xiaomi/  huawei/             预留渠道
-│       └─ admobAds/ noAds/             AdMob 实现（仅 pro，休眠）/ 零广告实现（fdroid）
-├─ harmony/                             [平台] 鸿蒙 NEXT 工程（AppScope+entry+NAPI）
-├─ ios/                                 [平台·预留] 未来 iOS（SwiftUI + .xcframework）
-├─ desktop/                             [平台·预留] 未来 Win/Linux（暂缓）
+│       ├─ pro/                         flavor=pro（Play/官网旗舰，广告休眠 + IAP 桩）
+│       ├─ fdroid/                      flavor=fdroid（GMS-free、零广告、无 IAP）
+│       ├─ huawei/                      flavor=huawei（AppGallery，含 agconnect-services.json）
+│       ├─ xiaomi/                      预留渠道占位
+│       └─ admobAds/ hmsAds/ noAds/     三组互斥广告+计费源集
+├─ harmony/                             [平台] 鸿蒙 NEXT 工程（API 24；AppScope + entry + NAPI）
+├─ desktop-qt/                          [平台·主力] C++17 + Qt5/Qt6 桌面端（engine-bridge + app + qtprobe + build-mxe）
+├─ desktop/                             [平台] Kotlin + Compose Desktop（engine + core + app + launcher + scripts）
+├─ ios/                                 [平台·预留] 未来 iOS（README + VERSION_PLACEHOLDER）
 │
-├─ Builder/                             [共享 L0] 引擎源码 + JNI 胶水（harmony 也引用）
-├─ prebuilt/                            [共享 L0 产物] native/(安卓4ABI) harmony/(2ABI) gradle 离线种子
-├─ scripts/                             [共享工具] 离线构建种子脚本
-├─ store/                               [发布] 按平台/商店的上架清单（见 §4 矩阵）
-├─ ci/                                  [发布] 构建/合规闸门（预留）
+├─ Builder/                             [共享 L0] 引擎源码 + JNI 胶水 + libsmb2（harmony/desktop 共享引用）
+├─ prebuilt/                            [共享 L0 产物] native/(安卓4ABI) harmony/(2ABI+net) windows/ linux/ gradle 离线种子
+├─ scripts/                             [共享工具] 离线构建种子等脚本
+├─ store/                               [发布] 按平台/商店的上架清单
+├─ ci/                                  [测试/CI] autotest/(安卓) + autotest-hmos/(鸿蒙)
 ├─ docs/                                [官网] Jekyll 营销站（与代码文档隔离）
-├─ README.md CHANGES.md LICENSE.txt logo.jpg
+├─ README.md CHANGES.md LICENSE.txt logo.jpg VERSION
 └─ MULTI_PLATFORM.md                    本文档
 ```
 
-已删除（2026-09-02）：KMP 试验种子 `composeApp/ shared/ iosApp/`（settings 曾注释、
-不进任何构建，方案弃用）、原 `platform/` 占位目录（ios/desktop 已提升为一级）。
+历史清理记录（2026-09-02）：已删除 KMP 试验种子（`composeApp/ shared/ iosApp/`）、原 `platform/` 占位目录、死代码 Google Drive 同步（`GFile` / 14 个 `com/google/**` 假类 / `src/gmsStubs` / `SynctornizatoinWorker` / `GoogleDriveFragment2`）与 5 个上游遗留 UI flavor（`pdf_classic/ebooka/pdf_v2/tts_reader/epub_reader`），`main` 保持零 GMS / 零 Google 类型。
 
-已删除（2026-09-02，GMS/Drive 彻底解耦）：Google Drive 同步功能在**所有版本里都是
-死的**（`GFile.java` 依赖的 `com.google.api.client.*`/`com.google.api.services.drive.*`/
-`GoogleSignIn` 真类全部来自 main 里手写的 14 个 `com/google/**` 假类，`:appLibDrive`
-模块被注释且不存在，`getLastSignedInAccount` 恒返回 null，UI 入口早已隐藏）。因此整体删除：
-`GFile.java` + 14 个 `com/google/**` 假类 + `src/gmsStubs/`（5 个假类）+
-`SynctornizatoinWorker` + `GDriveSycnEvent` + `GoogleDriveFragment2` + 12 个 main 调用点。
-main 从此零 GMS、零 Google 类型。同时删除 5 个上游遗留 UI 版本 flavor
-（pdf_classic/ebooka/pdf_v2/tts_reader/epub_reader）及其源集与专属图标。
+### Android 广告与计费分层
+- 广告接口（`main`，零依赖）：`com.foobnix.ads.AdsProvider` + `RewardListener`；`ADS` 为纯门面。
+- 计费接口（`main`，零依赖）：`mobi.librera.libgoogle.BillingManager` → 按渠道分派 `BillingDelegate`。
+- 三组互斥源集（同 FQCN `AdsProviderFactory` / `BillingDelegateFactory`，每包只编一组）：
+  - `src/admobAds`（`pro`）：`AdMobAdsProvider`（默认广告位留空=休眠，经 `android/signing/signing.properties` 配 `pro_admob*` 启用）+ `StubBillingDelegate`（`IapStub.UNLOCKED || AppSP.iapProUnlocked`）；
+  - `src/hmsAds`（`huawei`）：`HuaweiAdsProvider`（`hw_*` 测试位，上架前必换真实位或删除）+ `HuaweiBillingDelegate`（真实 HMS IAP，商品 ID `howread_pro_unlock`，透明 `IapPurchaseActivity` 承接回环；Manifest 移除 `AGConnectInitializeProvider`）；
+  - `src/noAds`（`fdroid`）：`NoAdsProvider` + `StubBillingDelegate`（恒未解锁），APK 零广告/零 GMS 类。
 
-### 广告代码分层（2026-09-02 落地）
-- 接口（main，零依赖）：`com.foobnix.ads.AdsProvider` + `RewardListener`；
-  `com.foobnix.pdf.info.ADS` 纯门面（策略计时在门面，SDK 调用全委托）。
-- 实现按变体编译（同 FQCN `AdsProviderFactory`，组间互斥）：
-  - `src/admobAds`（`AdMobAdsProvider` + manifest overlay）：仅挂 **pro**（唯一带广告
-    flavor；2026-09-09 起广告单元 ID 默认留空 = 休眠，启用只需在
-    `~/.gradle/gradle.properties` 配 `pro_admob*` 属性，代码零改动）；
-  - `src/noAds`（`NoAdsProvider`）：挂 fdroid → **APK 无任何广告 SDK 代码**。
-- 新增广告网络 = 新源集实现 AdsProvider + 按渠道挂载；每包只编一个 provider；
-  广告位 ID 经 manifest placeholder 按 flavor 注入。
-- 原 `libPro/`（GMS/UMP no-op 假类）已删除；GMS/Drive 假类（`com/google/**` + gmsStubs）
-  已删除；main grep 断言无 `gms.ads`/`ump`/`com.google.api`/`com.google.android.gms` 引用。
-
-## 3. 构建命令（Ubuntu server；禁止 Windows 侧构建）
+## 3. 构建命令（Ubuntu 构建服务器，禁止 Windows 侧构建安卓/鸿蒙/MXE）
 
 ```bash
-# 安卓（gradle 根 = android/）。版本号统一来自 app/gradle.properties
-# （2026-09-02 起各 flavor 同版本，fdroid 不再固定 9.4.21/7174）：
-ssh ... "source ~/.bashrc && cd /docker/opt/librera/LibreraReader/android \
-  && ./gradlew :app:assembleProDebug :app:assembleFdroidDebug"
+# Android 全量 6 任务（3 flavor × debug/release = 30 APKs；版本真源 android/app/gradle.properties）：
+ssh -i C:\Users\lee\.ssh\id_ed25519 lee@<BUILD_HOST> "source ~/.bashrc && cd /docker/opt/librera/LibreraReader/android && ./gradlew assembleProDebug assembleFdroidDebug assembleHuaweiDebug assembleProRelease assembleFdroidRelease assembleHuaweiRelease --console=plain"
 
-# 鸿蒙：cd .../harmony && bash build_hap.sh（未变）
+# HarmonyOS（仅出 Pro，同时产出 debug + release × arm64 + x86_64；版本真源 harmony/AppScope/app.json5）：
+ssh -i C:\Users\lee\.ssh\id_ed25519 lee@<BUILD_HOST> "source ~/.bashrc && bash /docker/opt/librera/LibreraReader/harmony/build_hap_all.sh pro"
+
+# Desktop-Qt（C++17 + Qt5.15 MXE 静态交叉编译；版本真源 desktop-qt/VERSION）：
+#   输出 desktop-qt/build-mxe/HowReadQt.exe + mupdfqt64.dll（本机亦支持 Qt6 MinGW）
+
+# Desktop Compose（Kotlin + Compose Desktop；版本真源 desktop/VERSION）：
+#   bash desktop/scripts/build_engine_cmake.sh all && cd desktop && ./gradlew :app:dist
 ```
-各渠道可同批构建；fdroid 若单独调用只是输出目录习惯，不影响版本号。
 
-## 4. 商店 × 广告 SDK 矩阵
+## 4. 商店 × 变现 / 广告矩阵
 
-| 平台 | 商店 | 代码形态 | 广告方案 | 关键要求 |
+| 平台 | 商店 / 形态 | 代码位置 / flavor | 广告与计费方案 | 关键要求 |
 |---|---|---|---|---|
-| Android | F-Droid | flavor fdroid | 无（NoAdsProvider，APK 零广告类） | 全开源依赖；**零广告 + 零 GMS**（无 `com.google.android.gms`/`com.google.api`）；版本与主渠道统一；去 USE_BIOMETRIC；CI 闸门 |
-| Android | Google Play/官网 | flavor pro（旗舰/主渠道） | AdMob（src/admobAds；pro_* 属性→manifest；单元 ID 留空=休眠） | DATA SAFETY/隐私页；UMP 内置；IAP 预留（BillingManager 接口） |
-| Android | 小米 | [预留] src/xiaomi | 按需 AdMob 或穿山甲/优量汇（新源集） | 备案/隐私；加固后重签 |
-| Android | 华为(安卓包) | [预留] src/huawei | 华为 Ads(HMS) 或先无广告 | 无 GMS；AGC 签名 |
-| HarmonyOS | 华为(鸿蒙包) | harmony/ | 暂缓（AppGallery 变现远期） | AGC Profile；PORTING_PLAN 补功能 |
-| iOS | 苹果 | [预留] ios/ | 远期评估 AdMob iOS | TestFlight/隐私标签 |
-| Desktop | Win/Linux | [预留] desktop/ | 无 | 暂缓（JVM/Compose 或 C++/Qt） |
+| Android | F-Droid | `android/` flavor `fdroid` | 零广告（`NoAdsProvider`）、无 IAP、无 Pro | 全开源依赖、零 GMS/广告类、`scan_apk_ads.py` 闸门 |
+| Android | Google Play / 官网 | `android/` flavor `pro` | AdMob（`src/admobAds`，默认休眠）+ `StubBillingDelegate` | DATA SAFETY/隐私页；Play Billing 接入前保持门控 |
+| Android | 华为 AppGallery | `android/` flavor `huawei` | 华为 Ads（`src/hmsAds`）+ 真实 HMS IAP（`howread_pro_unlock`） | 无 GMS；同 `pro` 包名；上架前将测试广告位换正式位或删除 |
+| Android | 小米 | [预留] `src/xiaomi` | 待定（独立源集） | 备案/隐私/加固重签 |
+| HarmonyOS | 华为应用市场 | `harmony/`（Pro-only） | 华为 IAP（`howread_pro_unlock`）+ 华为广告（默认空=静默） | AGC Profile；v0.9.69 已完成上架接入，待 AGC 正式位配置 |
+| Desktop | Windows / 跨平台（主力） | `desktop-qt/` | 无广告；Pro 不锁 | MXE 静态 Qt5.15 / Qt6 双兼容，单目录便携分发 |
+| Desktop | Windows（JVM 线） | `desktop/` | 无广告；Pro 不锁 | Compose Desktop + 自带 JRE 便携包 |
+| iOS | App Store | [预留] `ios/` | 待定 | 占位状态，尚未立项编码 |
 
-## 5. 各端现状与差距
-- **Android**（android/）：app 模块 Java 文件；flavor 现为 2 个（pro 旗舰/主渠道，广告
-  SDK 挂载但休眠 + IAP 接口预留 `mobi.librera.libgoogle.BillingManager`；fdroid 纯净
-  GMS-free 零广告）+ 预留 xiaomi/huawei；原主渠道 howread flavor（更早名 librera→google）
-  已于 2026-09-09 删除；5 个上游遗留 UI 版本
-  （pdf_classic/ebooka/pdf_v2/tts_reader/epub_reader）与 Google Drive 同步（GMS）已于
-  2026-09-02 删除；版本号：app/gradle.properties
-  （appVersionNumberBase/Index、appCodeNumber）；各 flavor 同版本。
-- **鸿蒙**（harmony/）：NEXT API 24；ArkTS 10 文件；NAPI 22 函数；缺口表见 PORTING_PLAN.md。
-- **可移植逻辑盘点**：`com/foobnix/ext`（格式解析近零 Android 依赖）、model/dao2、
-  opds、webdav 传输核心、AiClient —— JVM 桌面/服务端可整块复用；UI 系深度绑定安卓。
+## 5. 各端现状速览（2026-12-03）
 
-## 6. 构建与 CI 规划
-- Ubuntu server（192.168.50.111, lee）手工 SSH；ci/ 沉淀：build_android.sh 模板、
-  F-Droid 闸门 `scan_apk_ads.py`（Z:\opt\librera\bench\，对 fdroid 产物字节扫描，
-  检出广告 SDK 即失败；主渠道包反向断言含 AdMob）。
-- 密钥只在构建机：~/.gradle/gradle.properties（RELEASE_* → android/howread.keystore）、
-  harmony/signing/；不入库。
+- **Android（`android/`）**：版本 **`1.3.22 / versionCode 7357`**；三现行渠道（`pro`/`fdroid`/`huawei`）+ `xiaomi` 预留；`prebuilt/native/mupdf-1.23.7/*/libMuPDF.so` 已含 `fb2-chunk` / `txt-chunk` / `mobi-chunk` 原生分块支持。
+- **HarmonyOS（`harmony/`）**：版本 **`0.9.71 / versionCode 223`**；NEXT API 24；**40 个 ArkTS 文件** + **50 个 NAPI 导出函数**（`mupdf_napi.cpp` 40 + `remote_net_napi.cpp` 10）；Pro-only 出包；已具备独立最近/珍藏/书签笔记页、章节锚同步、远程三协议、AI 与双语、华为 IAP+静默广告。
+- **Desktop-Qt（`desktop-qt/`）**：版本 **`1.15.13`**；C++17 + Qt5/Qt6；主力桌面端，书库/阅读/块缓存/三协议远程+OPDS/AI/TTS/StarDict/章节锚跨端同步已落地。
+- **Desktop Compose（`desktop/`）**：版本 **`0.58.0`**；Kotlin + Compose Desktop；已完结 M0~M6 与三批次安卓对齐适配。
+- **iOS（`ios/`）**：预留占位，无业务代码。
+
+## 6. 构建环境与 CI
+
+- 构建服务器：主 `192.168.50.111`（Ubuntu 26.04.1 LTS，当前离线时无缝切换备用机 `192.168.50.104`，同 Ubuntu 26.04.1 LTS、同 `/docker` NFS）；Gradle 用户目录按机独立于 `/docker/opt/gradle/<50111|50104>`。
+- 签名配置：Android 统一在 `android/signing/`（不入库、NFS 共用）；HarmonyOS 在 `harmony/signing/`（不入库）。
+- 自动测试与合规门禁：
+  - `ci/autotest/`：Android 真机/AVD 黑盒回归（`devices.json` 维护 `pro`/`fdroid`/`huawei` 包名真源）；
+  - `ci/autotest-hmos/`：HarmonyOS Pro 模拟器/真机门禁（L0/L1/L2，依赖 `TestLog.ets`）；
+  - `Z:\opt\librera\bench\scan_apk_ads.py`：F-Droid 零广告/零 GMS 字节扫描闸门。
 
 ## 7. 迁移历史（2026-09-02 已完成，勿再执行）
-原"仓库根=安卓工程"已整体迁入 android/（gradle 根 = android/）。迁移要点备忘：
-- app/build.gradle jniLibs 用 `${rootDir}/../prebuilt/native/...`（rootDir=android/）；
-- settings 里 `:Builder` 模块 projectDir=../Builder（引擎在共享根）；
-- Builder/prebuilt/scripts 必须留在根（harmony CMake/restore 脚本硬依赖）；
-- 外部工具已同步：Z:\opt\librera\build_remote.sh、build-librera.ps1、BUILD-README.md、
-  bench 图标/重品牌脚本、Z:\opt\zcode\AGENTS.md；
-- keystore 移至 android/，服务器 ~/.gradle RELEASE_STORE_FILE 已指向新路径。
+原"仓库根=安卓工程"已整体迁入 `android/`（gradle 根 = `android/`）。要点备忘：
+- `app/build.gradle` jniLibs 用 `${rootDir}/../prebuilt/native/...`；
+- `settings.gradle.kts` 中 `:Builder` 的 `projectDir=../Builder`；
+- `Builder/` `prebuilt/` `scripts/` 留在仓库根供多平台共享；
+- 签名目录已于 2026-09-28 从用户级 `~/.gradle` 统一迁至 `android/signing/`；工作区规格文件现位于本机 `D:\zcode\HowRead\AGENTS.md`（历史路径曾为 `Z:\opt\zcode\AGENTS.md`）。
 
 ## 8. 明确不做
-Flutter/KMP 大重写、CloudRail 复活、三端业务层强行统一。
+Flutter/KMP 大重写、CloudRail 复活、多端 UI 强行统一框架。

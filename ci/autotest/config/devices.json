@@ -68,9 +68,14 @@
       "applicationId": "com.leestudio.howread.fd.reader",
       "ads": false,
       "apk_glob": "app/build/outputs/apk/fdroid/debug/HowRead-Fdroid-*-<abi>.apk"
+    },
+    "huawei": {
+      "applicationId": "com.leestudio.howread.pro.reader",
+      "ads": true,
+      "apk_glob": "app/build/outputs/apk/huawei/debug/HowRead-Huawei-*-<abi>.apk"
     }
   },
-  "conflicts": "flavor 已缩减为 pro/fdroid 两个（2026-09-09）；pro 与 fdroid 包名不同，可同机共存；pro 为广告+IAP 旗舰（广告预留未启用，ads 标记表示能力）",
+  "conflicts": "现行 Android flavor 为 pro / fdroid / huawei 三个（xiaomi 预留，旧 howread 已于 2026-09-09 删除）；pro 与 huawei 同包名（com.leestudio.howread.pro.reader），同机互斥、覆盖安装即切换渠道；fdroid 为独立包名（com.leestudio.howread.fd.reader），可与 pro/huawei 同机共存",
   "fixtures": {
     "pdf": "Z:/opt/librera/LibreraReader/ci/autotest/teskbook/big25.pdf",
     "epub": "Z:/opt/librera/LibreraReader/ci/autotest/teskbook/alicesadventures.epub",

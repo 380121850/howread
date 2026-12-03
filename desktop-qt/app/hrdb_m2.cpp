@@ -78,9 +78,27 @@ void Db::setFavorite(const QString &path, bool on)
     QSqlQuery q(conn());
     if (on)
     {
-        q.prepare("INSERT OR REPLACE INTO favorite(path,added_at) VALUES(?,?)");
+        /* 2026-12-03（B6-02/B7-N5）：保留 sync_key，并清 favorite 墓碑/待定条目 */
+        QString key;
+        {
+            QSqlQuery kq(conn());
+            kq.prepare("SELECT sync_key FROM favorite WHERE path=?");
+            kq.addBindValue(path);
+            if (kq.exec() && kq.next()) key = kq.value(0).toString();
+        }
+        const QString booksKey =
+            QString::fromLatin1("internal-storage:Books/") + QFileInfo(path).fileName();
+        if (key.isEmpty()) key = booksKey;
+        q.prepare("INSERT INTO favorite(path,added_at) VALUES(?,?)"
+                  " ON CONFLICT(path) DO UPDATE SET added_at=excluded.added_at");
         q.addBindValue(path);
         q.addBindValue(QDateTime::currentMSecsSinceEpoch());
+        q.exec();
+        tombstoneClear("favorite", QString::fromLatin1(""), key);
+        if (key != booksKey) tombstoneClear("favorite", QString::fromLatin1(""), booksKey);
+        metaSyncDelete("favorite", key);
+        if (key != booksKey) metaSyncDelete("favorite", booksKey);
+        return;
     }
     else
     {

@@ -1162,8 +1162,18 @@ static void convArtifactRemove(const QString &openable, const QString &origPath)
 {
     if (openable == origPath) return;
     const QString dir = QFileInfo(openable).absolutePath();
-    if (dir.contains(QString::fromLatin1("/cache/convert/azw3-")) ||
-        dir.contains(QString::fromLatin1("/cache/zip/")))
+    if (dir.contains(QString::fromLatin1("/cache/cbr/")) &&
+        openable.endsWith(QString::fromLatin1(".ldir")))
+    {
+        /* 2026-12-03（B9-NEW-02）：CBR 三件套原子清理——<key>/.done/.ldir 同删，
+         * 否则缓存裁剪后的孤儿 .done 会让该书永久打不开。 */
+        const QString base = openable.left(openable.size() - 5);
+        QDir(base).removeRecursively();
+        QFile::remove(base + QString::fromLatin1(".done"));
+        QFile::remove(openable);
+    }
+    else if (dir.contains(QString::fromLatin1("/cache/convert/azw3-")) ||
+             dir.contains(QString::fromLatin1("/cache/zip/")))
         QDir(dir).removeRecursively();
     else
         QFile::remove(openable);
@@ -2660,6 +2670,7 @@ void ReaderWindow::anchorScrollOnResize(int page, QLabel *lb, int oldH, int newH
  * v1.9.0（P1-2）：桥返回缓冲 QImage 外部直构（cleanup 释放），免整页 .copy()。 */
 void ReaderWindow::dispatchPage(int page)
 {
+    if (!m_scrollMode) return; /* 翻页模式没有滚动栈标签 */
     if (m_openBusy.load() || !m_doc || page < 0 || page >= m_pages) return;
     if (page >= m_labels.size())
     {
@@ -2684,18 +2695,29 @@ void ReaderWindow::dispatchPage(int page)
     applyThemeToJob(&mode, &tint); /* GUI 线程先取定参数，避免与主题切换竞态 */
     void *doc = m_doc;
     QPointer<QLabel> lb(m_labels[page]);
+    const std::shared_ptr<std::atomic<bool>> alive = m_alive;
+    /* 2026-12-03（B1-04/P1-A）：worker 自持句柄引用——看门狗作废/关窗提前 close 时
+     * 最后一个 release 才真正析构，避免引擎内 UAF。 */
+    hr_qt_retain(doc);
     renderPool()->start(QRunnable::create(
-        [this, doc, page, rendW, mode, tint, lb, seq, t0, quick, targetW]
+        [this, doc, page, rendW, mode, tint, lb, seq, t0, quick, targetW, alive]
     {
+        if (!alive->load())
+        {
+            hr_qt_release(doc);
+            return;
+        }
         int w = 0, h = 0;
         unsigned char *rgb = nullptr;
         QImage img;
         if (hr_qt_render(doc, page, rendW, mode, tint, &w, &h, &rgb) == 0 && rgb)
             img = QImage(rgb, w, h, w * 3, QImage::Format_RGB888, hr_imgFree, rgb);
+        hr_qt_release(doc);
         QMetaObject::invokeMethod(
-            this,
-            [this, page, img, targetW, lb, seq, t0, quick, rendW]
+            qApp,
+            [this, page, img, targetW, lb, seq, t0, quick, rendW, alive]
             {
+                if (!alive->load()) return; /* 窗口已析构：绝不触碰 this/成员 */
                 /* v1.8.0：seq 防串——看门狗作废/重派后的旧回调整体丢弃 */
                 if (m_flightSeq.value(page, -1) != seq) return;
                 m_flight.remove(page);
@@ -2821,6 +2843,7 @@ void ReaderWindow::dispatchPage(int page)
  * 互相覆盖（只记住最后一页），多飞行+队列让窗口填充并行化、停手即收敛 */
 void ReaderWindow::pumpPending()
 {
+    if (!m_scrollMode) return;
     if (m_pendQueue.isEmpty() || m_flight.size() >= kMaxFlight) return;
     if (m_relayoutBusy.load()) return; /* v1.15.13：重排等待期不派待渲队列——引擎已按新排版分页，按旧页号渲出来的是别页 */
     const int top = m_scroll->verticalScrollBar()->value();
@@ -2886,7 +2909,15 @@ void ReaderWindow::showPageView()
     }
     l->addStretch(1);
     QWidget *old = m_scroll->takeWidget();
-    delete old;
+    delete old; /* 旧容器内的 QLabel 一并销毁——悬空指针必须同步清空 */
+    m_labels.clear();
+    m_labelW.clear();
+    m_labelBytes.clear();
+    m_lru.clear();
+    m_flight.clear();
+    m_flightT0.clear();
+    m_flightSeq.clear();
+    m_pendQueue.clear();
     m_stack = content;
     m_stackY.clear(); /* v1.15.13：页模式无滚动栈前缀表 */
     m_scroll->setWidget(content);
@@ -4614,11 +4645,12 @@ void ReaderWindow::translateSelection(const QString &text, int tgtMode)
 {
     const QString t = text.trimmed();
     if (t.isEmpty()) return;
-    const hr::AiConfig c = hr::AiConfig::load();
+    hr::AiConfig c = hr::AiConfig::load();
     if (!c.usable())
     {
         hr::m4AiConfigDialog(this);
-        return;
+        c = hr::AiConfig::load(); /* 配置对话框返回后重读（B4-NEW-04） */
+        if (!c.usable()) return;
     }
     const bool srcCjk = t.contains(QRegularExpression("[\\x{4e00}-\\x{9fff}]"));
     /* U3b：目标语三选 0=自动（原文中日韩→英文，否则→中文） 1=固定中文 2=固定英文 */
@@ -4629,19 +4661,23 @@ void ReaderWindow::translateSelection(const QString &text, int tgtMode)
                       : hr::l10n::s("简体中文", "Simplified Chinese");
     const QString prompt = QString("将下面的内容翻译成%1，只输出译文，不要解释：\n\n%2").arg(tgt, t);
 
-    QDialog dlg(this);
-    dlg.setWindowTitle(hr::l10n::s("翻译", "Translate") + " — " + tgt);
-    dlg.resize(560, 420);
-    QVBoxLayout *lay = new QVBoxLayout(&dlg);
-    QTextBrowser *tb = new QTextBrowser(&dlg);
+    /* 2026-12-03（B3-NEW-01）：对话框改堆对象+WA_DeleteOnClose，worker/QPointer 持弱引用；
+     * 原栈对象 + 引用捕获在异步返回后必然悬垂。 */
+    QDialog *dlg = new QDialog(this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->setWindowTitle(hr::l10n::s("翻译", "Translate") + " — " + tgt);
+    dlg->resize(560, 420);
+    QVBoxLayout *lay = new QVBoxLayout(dlg);
+    QTextBrowser *tb = new QTextBrowser(dlg);
     tb->setPlainText(hr::l10n::s("翻译中…", "Translating…"));
     lay->addWidget(tb, 1);
-    QPushButton *close = new QPushButton(hr::l10n::s("关闭", "Close"), &dlg);
+    QPushButton *close = new QPushButton(hr::l10n::s("关闭", "Close"), dlg);
     lay->addWidget(close);
-    connect(close, &QPushButton::clicked, &dlg, &QDialog::accept);
-    dlg.show();
+    connect(close, &QPushButton::clicked, dlg, &QDialog::accept);
+    dlg->show();
+    QPointer<QTextBrowser> tbP(tb);
 
-    QThreadPool::globalInstance()->start(QRunnable::create([this, &dlg, tb, prompt, tgt, t]
+    QThreadPool::globalInstance()->start(QRunnable::create([tbP, prompt, tgt, t]
     {
         QString err;
         /* P1 适配（D11）：划词翻译会话级缓存（同词同目标语不重复计费） */
@@ -4651,9 +4687,10 @@ void ReaderWindow::translateSelection(const QString &text, int tgtMode)
                 tgt, QString::fromLatin1(QCryptographicHash::hash(t.toUtf8(),
                                           QCryptographicHash::Md5).toHex())),
             prompt, &err, 2048);
-        QMetaObject::invokeMethod(this, [this, &dlg, tb, ans, err]
+        QMetaObject::invokeMethod(qApp, [tbP, ans, err]
         {
-            tb->setPlainText(ans.isEmpty() ? (hr::l10n::s("翻译失败：", "Translate failed: ") + err) : ans);
+            if (!tbP) return; /* 对话框已关 */
+            tbP->setPlainText(ans.isEmpty() ? (hr::l10n::s("翻译失败：", "Translate failed: ") + err) : ans);
             evt("sel_translate", QString("len=%1 ok=%2 err=%3")
                                       .arg(ans.size() ? 1 : 0).arg(ans.size()).arg(err.left(60)));
         }, Qt::QueuedConnection);
@@ -4664,27 +4701,30 @@ void ReaderWindow::dictLookup(const QString &text)
 {
     const QString w = text.trimmed();
     if (w.isEmpty()) return;
-    QDialog dlg(this);
-    dlg.setWindowTitle(hr::l10n::s("词典", "Dictionary") + " — " + w.left(40));
-    dlg.resize(560, 460);
-    QVBoxLayout *lay = new QVBoxLayout(&dlg);
-    QTextBrowser *tb = new QTextBrowser(&dlg);
+    QDialog *dlg = new QDialog(this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->setWindowTitle(hr::l10n::s("词典", "Dictionary") + " — " + w.left(40));
+    dlg->resize(560, 460);
+    QVBoxLayout *lay = new QVBoxLayout(dlg);
+    QTextBrowser *tb = new QTextBrowser(dlg);
     tb->setPlainText(hr::l10n::s("查词中…", "Looking up…"));
     lay->addWidget(tb, 1);
-    QPushButton *close = new QPushButton(hr::l10n::s("关闭", "Close"), &dlg);
+    QPushButton *close = new QPushButton(hr::l10n::s("关闭", "Close"), dlg);
     lay->addWidget(close);
-    connect(close, &QPushButton::clicked, &dlg, &QDialog::accept);
-    dlg.show();
+    connect(close, &QPushButton::clicked, dlg, &QDialog::accept);
+    dlg->show();
+    QPointer<QTextBrowser> tbP(tb);
 
-    QThreadPool::globalInstance()->start(QRunnable::create([this, &dlg, tb, w]
+    QThreadPool::globalInstance()->start(QRunnable::create([tbP, w]
     {
-        hr::Dicts::refresh(); /* 首查装载词典索引 */
+        hr::Dicts::ensureLoaded(); /* 仅首次装载（B4-NEW-02） */
         const QList<hr::DictHit> hits = hr::Dicts::lookupAll(w);
-        QMetaObject::invokeMethod(this, [this, &dlg, tb, hits]
+        QMetaObject::invokeMethod(qApp, [tbP, hits]
         {
+            if (!tbP) return;
             if (hits.isEmpty())
             {
-                tb->setPlainText(hr::l10n::s(
+                tbP->setPlainText(hr::l10n::s(
                     "未命中——把 StarDict 词典文件夹放入数据目录 dicts/ 后重启即可（.ifo/.idx/.dict）",
                     "No hits — put StarDict folders into <data>/dicts and restart"));
             }
@@ -4694,7 +4734,7 @@ void ReaderWindow::dictLookup(const QString &text)
                 for (const hr::DictHit &h : hits)
                     html += QString("<h3>%1</h3><p>%2</p>").arg(h.book.toHtmlEscaped(),
                                                                 h.text.toHtmlEscaped());
-                tb->setHtml(html);
+                tbP->setHtml(html);
             }
             evt("dict_lookup", QString("hits=%1 dicts=%2")
                                    .arg(hits.size()).arg(hr::Dicts::installedCount()));
@@ -5084,6 +5124,13 @@ bool ReaderWindow::confirmExit()
     return true;
 }
 
+bool ReaderWindow::hasInFlightWork() const
+{
+    return m_openBusy.load() || m_relayoutBusy.load() || m_accelSaving.load() ||
+           m_phase2Busy.load() || m_searchRunning.load() || !m_flight.isEmpty() ||
+           m_auxJobs.load() > 0;
+}
+
 void ReaderWindow::closeEvent(QCloseEvent *e)
 {
     if (!confirmExit())
@@ -5102,10 +5149,7 @@ void ReaderWindow::closeEvent(QCloseEvent *e)
 void ReaderWindow::releaseEngineDoc()
 {
     hr::m4StopSpeak(this);
-    if (m_openBusy.load() || m_relayoutBusy.load() || m_accelSaving.load() ||
-        m_phase2Busy.load() ||
-        !m_flight.isEmpty() || m_auxJobs.load() > 0) /* v1.8.0：多飞行/辅助任务 */
-        return;
+    if (hasInFlightWork()) return; /* v1.8.0：多飞行/辅助任务；含搜索 worker */
     void *d = m_doc;
     m_doc = nullptr;
     if (d) hr_qt_close(d);
@@ -5113,7 +5157,8 @@ void ReaderWindow::releaseEngineDoc()
 
 ReaderWindow::~ReaderWindow()
 {
-    releaseEngineDoc(); /* 析构兜底（deleteLater 路径） */
+    m_alive->store(false); /* 先断异步回调，再收 doc */
+    releaseEngineDoc();    /* 析构兜底（deleteLater 路径） */
 }
 
 /* v0.107.0（P1-5 补齐）：窗口销毁前收尾——作废 gen 令在飞 phase2 尽快自断并等它
@@ -5121,12 +5166,18 @@ ReaderWindow::~ReaderWindow()
 void ReaderWindow::beginTeardown(bool wait)
 {
     m_openGen.fetch_add(1);
+    m_searchCancel.store(true);
+    m_searchGen.fetch_add(1);
     if (!wait)
-        return; /* v0.107.2：非阻塞收尾——retireReader 轮询 m_phase2Busy 后再归还 doc/销毁窗 */
+        return; /* v0.107.2：非阻塞收尾——retireReader 轮询后在飞工作再归还 doc/销毁窗 */
     const qint64 tw = QDateTime::currentMSecsSinceEpoch();
-    while (m_phase2Busy.load() && QDateTime::currentMSecsSinceEpoch() - tw < 15000)
-        QApplication::processEvents();
-    m_phase2Busy.store(false);
+    /* 2026-12-03（B3-04）：等全部在飞任务自然退出，不清 busy 位（强制清位后
+     * worker 仍会回写成员，属于自欺欺人的假排水）。 */
+    while (hasInFlightWork() && QDateTime::currentMSecsSinceEpoch() - tw < 15000)
+    {
+        QApplication::processEvents(QEventLoop::AllEvents, 30);
+        QThread::msleep(5);
+    }
 }
 
 /* v0.75.0：内嵌模式"关闭"=请求返回书库（壳收尾进度/刷新）；独立窗仍走 close() */

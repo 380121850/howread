@@ -33,9 +33,10 @@ import mmiKeyEvent from '@ohos.multimodalInput.keyEvent';
 import { systemShare } from '@kit.ShareKit';
 import { fileUri } from '@kit.CoreFileKit';
 import { importUriToSandbox } from '../model/FileImport';
+import { isNativeConvertExt, isMobiFamilyExt, convertForOpen, zipEntryNames, extractZipEntry } from '../model/FormatConvert';
 import {
   version, openDocument, pageCount, renderPageAsync, closeDocument, getToc, getPageSize, saveAccelerator,
-  searchText, searchDocument, getText, getAnnotations, addHighlight, addInkStroke, deleteAnnotation, saveDocument,
+  searchText, getText, getAnnotations, addHighlight, addInkStroke, deleteAnnotation,
   addMarkupAnnotation, addTextNote,
   layoutDocument, isReflowable, getDocumentInfo, getTextRects, loadFont,
   needsPassword, authenticateDocument,
@@ -54,7 +55,7 @@ import { PdfPara, PdfTransSession, BiOverlay, buildPdfParagraphs,
   PDF_TRANS_PANEL, PDF_TRANS_FLOAT, PDF_TRANS_REFLOW, PDF_TRANS_REPLACE } from '../model/PdfTranslate';
 import { exportNotesFile, ExportData } from '../model/Export';
 import { isBilingualDoc, buildBilingual } from '../model/Bilingual';
-import { convertToHtml, isConvertibleExt } from '../model/DocConvert';
+import { convertToHtml, isConvertibleExt, buildEpubFromPages } from '../model/DocConvert';
 import { TextUtils } from '../model/TextUtils';
 import { loadSettings, saveSettings, THEME_NAMES, ReaderSettings } from '../model/Settings';
 import { startTtsBackgroundTask, stopTtsBackgroundTask, showTtsNotification, cancelTtsNotification, syncTtsCardState } from '../service/TtsService';
@@ -838,6 +839,11 @@ struct MusicianPageRenderer {
  * Main Reader component.
  */
 /* Languages for the AI translation dialog (hr18). */
+/* 0.9.72: zip container routing (comic zip vs single-book archive) */
+const ZIP_IMAGE_EXTS: string[] = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 'tif', 'tiff'];
+const ZIP_BOOK_EXTS: string[] = ['epub', 'pdf', 'fb2', 'txt', 'azw3', 'azw', 'mobi', 'prc',
+  'doc', 'docx', 'rtf', 'cbz', 'cbr', 'xps', 'oxps', 'djvu', 'djv', 'html', 'htm', 'md'];
+
 const TRANS_SRC: string[] = ['\u81EA\u52A8\u68C0\u6D4B', '\u4E2D\u6587', '\u82F1\u6587', '\u65E5\u6587', '\u6CD5\u6587', '\u5FB7\u6587', '\u4FC4\u6587', '\u897F\u73ED\u7259\u6587'];
 const TRANS_DST: string[] = ['\u4E2D\u6587', '\u82F1\u6587', '\u65E5\u6587', '\u6CD5\u6587', '\u5FB7\u6587', '\u4FC4\u6587', '\u897F\u73ED\u7259\u6587'];
 
@@ -1155,6 +1161,8 @@ struct Reader {
   // ---- Round 8: remote (online cache reading) ----
   @State isRemote: boolean = false;           /* docPath is a remote:// streamed book */
   @State remoteOpening: boolean = false;      /* streaming open in progress */
+  @State nativeConvertMsg: string = '';      /* 0.9.73: libhrfmt conversion overlay */
+  @State reflowMsg: string = '';             /* 0.9.73: PDF -> EPUB reflow overlay */
   @State firstPaintArmed: boolean = false;      /* 0.9.34 P2-14: first-paint gate overlay */
   private firstPaintTimer: number = -1;
   /* 0.9.25 P0-3: P3 filler progress for the bottom banner (-1 = idle) */
@@ -1449,6 +1457,11 @@ struct Reader {
         if (params !== null && params !== undefined && params['docPath'] !== undefined) {
           this.documentPath = params['docPath'];
           this.docTitle = params['title'] !== undefined ? params['title'] : 'Document';
+          /* 0.9.73 P2-5: folder-as-book passes the folder path so progress
+           * and bookmarks stay keyed to the folder, not its packed CBZ. */
+          if (params['logicalPath'] !== undefined) {
+            this.logicalPath = String(params['logicalPath']);
+          }
           console.info(`[Reader] Opening picked file: ${this.documentPath}`);
         } else {
           this.documentPath = ctx.cacheDir + '/test.pdf';
@@ -2020,10 +2033,14 @@ struct Reader {
       this.openConverted();
       return;
     }
-    if (ext === 'doc') {
-      console.error('[Reader] Legacy .doc is not supported');
-      promptAction.showToast({ message: '暂不支持旧版 .doc 文件，请先另存为 .docx' });
-      router.back();
+    if (isNativeConvertExt(ext)) {
+      /* 0.9.72: AZW/AZW3, DOC and CBR are converted by libhrfmt first */
+      this.openNativeConverted();
+      return;
+    }
+    if (ext === 'zip' || ext === 'okular') {
+      /* 0.9.72: comic zips open directly; single-book containers unzip */
+      this.openZipArchive();
       return;
     }
     this.initReader();
@@ -2037,7 +2054,9 @@ struct Reader {
     try {
       const html: string = await convertToHtml(getContext(this), src, ext);
       tlog('convert_ok', 'ext=' + ext + ' out=' + html.substring(html.lastIndexOf('/') + 1));
-      this.logicalPath = src;
+      if (this.logicalPath.length === 0) {
+        this.logicalPath = src;
+      }
       this.documentPath = html;
       this.initReader();
     } catch (e) {
@@ -2049,8 +2068,132 @@ struct Reader {
     }
   }
 
+  /** 0.9.72: AZW/AZW3, DOC and CBR are converted by libhrfmt (native) into
+   * a cached EPUB/HTML/CBZ, then opened through the normal engine path.
+   * logicalPath keeps the ORIGINAL book path (progress/bookmarks/sync). */
+  private async openNativeConverted(): Promise<void> {
+    const src: string = this.documentPath;
+    const ext: string = fileExtOf(src);
+    try {
+      const out: string = await convertForOpen(getContext(this), src, ext, (pct: number): void => {
+        this.nativeConvertMsg = `正在转换 ${ext.toUpperCase()} … ${pct}%`;
+      });
+      this.nativeConvertMsg = '';
+      tlog('convert_ok', 'ext=' + ext + ' out=' + out.substring(out.lastIndexOf('/') + 1));
+      if (this.logicalPath.length === 0) {
+        this.logicalPath = src;
+      }
+      this.documentPath = out;
+      this.initReader();
+    } catch (e) {
+      this.nativeConvertMsg = '';
+      const msg: string = e instanceof Error ? e.message : String(e);
+      tlog('convert_fail', 'ext=' + ext + ' err=' + msg.substring(0, 180));
+      console.error(`[Reader] ${ext} native convert failed: ${msg}`);
+      /* Android DocContext parity: a .doc antiword rejects is often RTF or
+       * plain text with the wrong extension - try the text chain. */
+      if (ext === 'doc') {
+        try {
+          const html: string = await convertToHtml(getContext(this), src, 'rtf');
+          if (this.logicalPath.length === 0) {
+            this.logicalPath = src;
+          }
+          this.documentPath = html;
+          this.initReader();
+          return;
+        } catch (e2) { /* fall through to the toast */ }
+      }
+      promptAction.showToast({ message: `${ext.toUpperCase()} 转换失败：${msg}` });
+      router.back();
+    }
+  }
+
+  /** 0.9.72: a .zip/.okular book: comic archives open directly through the
+   * engine CBZ handler; single-book containers are unzipped and routed by
+   * the inner extension (fb2.zip included). */
+  private async openZipArchive(): Promise<void> {
+    const src: string = this.documentPath;
+    try {
+      const names: string[] = zipEntryNames(src);
+      let hasImage: boolean = false;
+      let inner: string = '';
+      for (let i = 0; i < names.length; i++) {
+        const e: string = fileExtOf(names[i]);
+        if (ZIP_IMAGE_EXTS.indexOf(e) >= 0) {
+          hasImage = true;
+          break;
+        }
+        if (inner.length === 0 && ZIP_BOOK_EXTS.indexOf(e) >= 0) {
+          inner = names[i];
+        }
+      }
+      if (hasImage || inner.length === 0) {
+        this.initReader(); /* comic zip (or unknown layout): engine CBZ path */
+        return;
+      }
+      const out: string = await extractZipEntry(getContext(this), src, inner);
+      console.info(`[Reader] zip container: ${inner} -> ${out}`);
+      if (this.logicalPath.length === 0) {
+        this.logicalPath = src;
+      }
+      this.documentPath = out;
+      this.initOrRemote();
+    } catch (e) {
+      const msg: string = e instanceof Error ? e.message : String(e);
+      console.error(`[Reader] zip open failed: ${msg}`);
+      promptAction.showToast({ message: `压缩包打开失败：${msg}` });
+      router.back();
+    }
+  }
+
+  /* 0.9.73 P2-6: PDF -> reflowable EPUB. Each page is extracted as semantic
+   * XHTML (docOp 18) and packaged as a spine item; the reader then opens the
+   * EPUB through the normal reflow path so its text can be restyled. */
+  private async reflowPdfToEpub(): Promise<void> {
+    const src: string = this.logicalPath.length > 0 ? this.logicalPath : this.documentPath;
+    let key: string = src.substring(src.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
+      .replace(/[^A-Za-z0-9_-]/g, '_').substring(0, 40);
+    try {
+      const st = fs.statSync(src);
+      key = key + '_' + st.size + '_' + Math.floor(st.mtime);
+    } catch (e) {
+      key = key + '_' + Date.now();
+    }
+    const cap: number = Math.min(this.totalPages > 0 ? this.totalPages : 800, 800);
+    try {
+      const pages: string[] = [];
+      for (let i = 0; i < cap; i++) {
+        this.reflowMsg = `正在重排页面 ${i + 1}/${cap} …`;
+        const xhtml: string | undefined = await this.docOp(18, i);
+        pages.push(xhtml === undefined ? '' : xhtml);
+        if (i % 20 === 19) {
+          await new Promise<void>((resolve: () => void): void => {
+            setTimeout(resolve, 0);
+          });
+        }
+      }
+      this.reflowMsg = '正在打包 EPUB …';
+      const epub: string = await buildEpubFromPages(getContext(this), key, this.docTitle, pages);
+      tlog('reflow_pdf_ok', 'pages=' + cap);
+      this.reflowMsg = '';
+      if (this.logicalPath.length === 0) {
+        this.logicalPath = src;
+      }
+      this.documentPath = epub;
+      this.currentPage = 0;
+      this.initReader();
+    } catch (e) {
+      this.reflowMsg = '';
+      const msg: string = e instanceof Error ? e.message : String(e);
+      tlog('reflow_pdf_fail', 'err=' + msg.substring(0, 160));
+      promptAction.showToast({ message: `重排失败：${msg}` });
+    }
+  }
+
   /* 0.9.17: staged (chunked fb2) opens build the TOC off the main thread */
   private stagedOpen: boolean = false;
+  /* 0.9.73 P2-2: one-shot guard for the mobi-family conversion fallback */
+  private mobiFallbackTried: boolean = false;
 
   private async initReader(): Promise<void> {
     /* 0.9.15: open-pipeline stage timing (Android BENCH 09-30 parity) */
@@ -2174,6 +2317,31 @@ struct Reader {
     } catch (e) {
       console.error('[Reader] Failed to open document: ' + JSON.stringify(e));
       tlog('book_open_fail', 'err=1');
+      /* 0.9.73 P2-2 mobi fallback: .mobi/.prc/.pdb normally open natively;
+       * when a KF8 book renamed to those extensions fails, convert it
+       * through libmobi into EPUB and retry once. */
+      const ext: string = fileExtOf(this.documentPath);
+      if (!this.mobiFallbackTried && isMobiFamilyExt(ext)) {
+        this.mobiFallbackTried = true;
+        const src: string = this.documentPath;
+        this.nativeConvertMsg = `正在转换 ${ext.toUpperCase()} …`;
+        convertForOpen(getContext(this), src, ext, (pct: number): void => {
+          this.nativeConvertMsg = `正在转换 ${ext.toUpperCase()} … ${pct}%`;
+        }).then((out: string): void => {
+          this.nativeConvertMsg = '';
+          tlog('convert_ok', 'ext=' + ext + ' fallback=1');
+          if (this.logicalPath.length === 0) {
+            this.logicalPath = src;
+          }
+          this.documentPath = out;
+          this.initReader();
+        }).catch((err: Error): void => {
+          this.nativeConvertMsg = '';
+          tlog('convert_fail', 'ext=' + ext + ' fallback=1');
+          promptAction.showToast({ message: `${ext.toUpperCase()} 转换失败：${err.message}` });
+          router.back();
+        });
+      }
     }
   }
 
@@ -2732,15 +2900,16 @@ struct Reader {
     console.info(`[Reader] Search '${q}'...`);
     try {
       let jsonStr: string;
-      if (this.isRemote) {
-        const r = await this.docOp(6, q);
-        if (r === undefined) {
-          return;
-        }
-        jsonStr = r;
-      } else {
-        jsonStr = searchDocument(handle, q);
+      /* FIX-8 (2026-12-03 recheck): run whole-book search on the docOpAsync
+       * worker for local documents too. The synchronous searchDocument()
+       * call held the UI thread through a full stext extraction (seconds on
+       * large PDFs) and was the last member of the THREAD_BLOCK_6S family
+       * still on the UI path (annots/getText were ported on 2026-09-21). */
+      const r = await this.docOp(6, q);
+      if (r === undefined) {
+        return;
       }
+      jsonStr = r;
       const parsed: object = JSON.parse(jsonStr) as object;
       const pagesArr: object[] = (parsed['pages'] !== undefined ? parsed['pages'] : []) as object[];
       this.searchTotalHits = parsed['totalHits'] !== undefined ? parsed['totalHits'] as number : 0;
@@ -3320,11 +3489,23 @@ struct Reader {
     if (handle === undefined || this.documentPath.length === 0) {
       return;
     }
+    /* FIX-4 (2026-12-03 recheck): never overwrite the book in place. The
+     * engine saves to a sibling temp file and only a successful save is
+     * renamed over the original, so a partial write / full disk / process
+     * kill cannot destroy the PDF (annotations and body share the file).
+     * The save runs as docOp 17 on the worker: large PDFs no longer freeze
+     * the UI thread while pdf_save_document writes. */
+    const tmp: string = this.documentPath + '.annot-tmp';
     try {
-      saveDocument(handle, this.documentPath);
+      const r: string | undefined = await this.docOp(17, 0, 0, 0, tmp);
+      if (r === undefined) {
+        throw new Error('engine save failed');
+      }
+      fs.renameSync(tmp, this.documentPath);
       console.info('[Reader] Document saved with annotations');
     } catch (e) {
       console.error('[Reader] saveDocument failed');
+      promptAction.showToast({ message: '保存失败，原文件未改动' });
     }
   }
 
@@ -8630,6 +8811,18 @@ struct Reader {
               })
           }
 
+          /* 0.9.73: PDF -> reflowable EPUB (local files only) */
+          if (fileExtOf(this.logicalPath.length > 0 ? this.logicalPath : this.documentPath) === 'pdf'
+            && !this.documentPath.startsWith('remote://')) {
+            Button('重排为 EPUB').id('reader_btn_reflow')
+              .fontSize(13).height(36)
+              .backgroundColor('#26a69a').fontColor(Color.White)
+              .onClick(() => {
+                this.showMenu = false;
+                this.reflowPdfToEpub();
+              })
+          }
+
           // File info (sprint G6)
           Button($r('app.string.reader_file_info'))
             .fontSize(13).height(36)
@@ -9355,6 +9548,19 @@ struct Reader {
             .width(46).height(46).color(Color.White)
           Text(`正在打开远程文档…\n${this.remoteOpenMsg}`)
             .fontSize(13).fontColor(Color.White).textAlign(TextAlign.Center)
+        }
+        .justifyContent(FlexAlign.Center)
+        .width('100%').height('100%')
+        .backgroundColor('#96000000')
+      }
+      /* 0.9.73: native conversion / PDF reflow progress overlay */
+      if (this.nativeConvertMsg.length > 0 || this.reflowMsg.length > 0) {
+        Column({ space: 12 }) {
+          Progress({ value: 40, total: 100 })
+            .width(46).height(46).color(Color.White)
+          Text(this.reflowMsg.length > 0 ? this.reflowMsg : this.nativeConvertMsg)
+            .fontSize(13).fontColor(Color.White).textAlign(TextAlign.Center)
+            .maxLines(3)
         }
         .justifyContent(FlexAlign.Center)
         .width('100%').height('100%')

@@ -37,14 +37,26 @@ set_target_properties(libssh2 PROPERTIES IMPORTED_LOCATION ${NETLIBS_STAGED_DIR}
 add_library(libsmb2 SHARED IMPORTED)
 set_target_properties(libsmb2 PROPERTIES IMPORTED_LOCATION ${NETLIBS_STAGED_DIR}/libsmb2.so.1)
 
-add_library(mupdf_napi SHARED mupdf_napi.cpp remote_net.cpp)
+# libhrfmt.so.1 (AZW3/DOC/CBR converters: libmobi + antiword + libarchive)
+# is cross-compiled by harmony/native/build_hrfmt_harmony.sh and staged
+# into entry/libs/<abi>/ alongside the other prebuilt libraries.
+set(HRFMT_STAGED_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../libs/${OHOS_ARCH})
+if(NOT EXISTS ${HRFMT_STAGED_DIR}/libhrfmt.so.1)
+    message(FATAL_ERROR "libhrfmt.so.1 not found at ${HRFMT_STAGED_DIR}; run harmony/native/build_hrfmt_harmony.sh first")
+endif()
+add_library(hrfmt SHARED IMPORTED)
+set_target_properties(hrfmt PROPERTIES IMPORTED_LOCATION ${HRFMT_STAGED_DIR}/libhrfmt.so.1)
+
+add_library(mupdf_napi SHARED mupdf_napi.cpp remote_net.cpp format_napi.cpp)
 
 target_include_directories(mupdf_napi PRIVATE
     ${MUPDF_INCLUDE_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}/../../../../../harmony/native/hrfmt/include
     ${NETLIBS_INCLUDE_DIR}/libsmb2/include
     ${NETLIBS_INCLUDE_DIR}/libssh2/include)
 target_link_libraries(mupdf_napi PUBLIC mupdf)
 target_link_libraries(mupdf_napi PUBLIC libssh2)
 target_link_libraries(mupdf_napi PUBLIC libsmb2)
+target_link_libraries(mupdf_napi PUBLIC hrfmt)
 target_link_libraries(mupdf_napi PUBLIC libace_napi.z.so)
 target_link_libraries(mupdf_napi PUBLIC libhilog_ndk.z.so)

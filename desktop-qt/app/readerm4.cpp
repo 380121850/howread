@@ -161,7 +161,6 @@ void m4SpeakPage(ReaderWindow *w)
                                              "No speakable text on this page"));
         return;
     }
-    if (text.size() > 8000) text = text.left(8000);
     if (!Tts::available())
     {
         QMessageBox::warning(w, hr::l10n::s("朗读", "Speak"),
@@ -256,18 +255,22 @@ void m4AiConfigDialog(QWidget *w)
             t.key = key->text().trimmed();
             fm->setEnabled(false);
             fm->setText(hr::l10n::s("获取中…", "Fetching…"));
-            QThreadPool::globalInstance()->start(QRunnable::create([t, model, fm]
+            QPointer<QComboBox> modelP(model);
+            QPointer<QPushButton> fmP(fm);
+            QThreadPool::globalInstance()->start(QRunnable::create([t, modelP, fmP]
             {
                 QString err;
                 const QStringList ids = aiModels(t, &err);
-                QMetaObject::invokeMethod(fm, [ids, err, model, fm]
+                QMetaObject::invokeMethod(qApp, [ids, err, modelP, fmP]
                 {
-                    fm->setEnabled(true);
-                    fm->setText(hr::l10n::s("获取模型列表", "Fetch models"));
+                    if (!fmP) return; /* 配置框已关 */
+                    fmP->setEnabled(true);
+                    fmP->setText(hr::l10n::s("获取模型列表", "Fetch models"));
+                    QComboBox *model = modelP.data();
                     if (ids.isEmpty())
-                        fm->setToolTip(hr::l10n::s("获取失败：", "Fetch failed: ") +
-                                       err);
-                    else
+                        fmP->setToolTip(hr::l10n::s("获取失败：", "Fetch failed: ") +
+                                        err);
+                    else if (model)
                     {
                         model->clear();
                         model->addItems(ids);
@@ -314,15 +317,18 @@ void m4AiConfigDialog(QWidget *w)
             ts->setEnabled(false);
             lb->setText(hr::l10n::s("请求中…", "Requesting…"));
             const qint64 t0 = QDateTime::currentMSecsSinceEpoch();
-            QThreadPool::globalInstance()->start(QRunnable::create([t, q, ts, lb, t0]
+            QPointer<QPushButton> tsP(ts);
+            QPointer<QLabel> lbP(lb);
+            QThreadPool::globalInstance()->start(QRunnable::create([t, q, tsP, lbP, t0]
             {
                 QString err;
                 const QString ans = aiAsk(t, q, &err, t.maxTokens);
-                QMetaObject::invokeMethod(ts, [ans, err, lb, ts, t0]
+                QMetaObject::invokeMethod(qApp, [ans, err, lbP, tsP, t0]
                 {
-                    ts->setEnabled(true);
+                    if (!tsP || !lbP) return; /* 配置框已关 */
+                    tsP->setEnabled(true);
                     const qint64 ms = QDateTime::currentMSecsSinceEpoch() - t0;
-                    lb->setText(ans.isEmpty()
+                    lbP->setText(ans.isEmpty()
                                     ? QString(hr::l10n::s("失败（%1ms）：",
                                                           "Failed (%1ms): ")).arg(ms) + err
                                     : QString(hr::l10n::s("通过（%1ms）：",
@@ -394,9 +400,9 @@ void m4AiDialog(ReaderWindow *w, int modeHint)
 
     QObject::connect(btnCfg, &QPushButton::clicked, &dlg, [w] { m4AiConfigDialog(w); });
     QObject::connect(btnAsk, &QPushButton::clicked, &dlg,
-                     [cfg, model, mode, pageBox, outBox, btnAsk, w, aiRes]
+                     [model, mode, pageBox, outBox, btnAsk, w, aiRes]
     {
-        AiConfig c = cfg;
+        AiConfig c = AiConfig::load(); /* 配置对话框可能刚被修改（B4-NEW-04） */
         c.model = model->text().trimmed();
         if (!c.usable())
         {
@@ -449,7 +455,7 @@ void m4AiDialog(ReaderWindow *w, int modeHint)
         {
             QString err;
             const QString ans = aiAsk(c, prompt, &err, c.maxTokens);
-            QMetaObject::invokeMethod(ob ? static_cast<QObject *>(ob.data()) : qApp,
+            QMetaObject::invokeMethod(qApp, /* B4-NEW-03：禁止跨线程解引用 QPointer 作 receiver */
             [ob, ba, mm, ans, err, pageText, aiRes]
             {
                 if (ba) ba->setEnabled(true);
@@ -607,47 +613,58 @@ void m4QaDialog(ReaderWindow *w)
         m4AiConfigDialog(w);
         return;
     }
-    QDialog dlg(w);
-    dlg.setWindowTitle(hr::l10n::s("AI 问答（当前页）", "AI Q&A (this page)"));
-    dlg.resize(600, 560);
-    QVBoxLayout *lay = new QVBoxLayout(&dlg);
-    QTextBrowser *hist = new QTextBrowser(&dlg);
+    /* 2026-12-03（B3-NEW-03）：原实现在栈 QDialog 上再捕获栈局部引用（hist/turns/
+     * lastQ/lastA）到线程池，对话框一关必 UAF。改堆对象 + QSharedPointer 状态，
+     * QPointer 弱引用全部控件，异步回调统一投 qApp 并先判存活。 */
+    struct QaState
+    {
+        QPointer<QTextBrowser> hist;
+        QPointer<QPushButton> send;
+        QVector<QPair<QString, QString>> turns;
+        QString lastQ, lastA;
+        bool busy = false;
+    };
+    QSharedPointer<QaState> st = QSharedPointer<QaState>::create();
+    QDialog *dlg = new QDialog(w);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    dlg->setWindowTitle(hr::l10n::s("AI 问答（当前页）", "AI Q&A (this page)"));
+    dlg->resize(600, 560);
+    QVBoxLayout *lay = new QVBoxLayout(dlg);
+    QTextBrowser *hist = new QTextBrowser(dlg);
     hist->setOpenExternalLinks(false);
     lay->addWidget(hist, 1);
     QHBoxLayout *row = new QHBoxLayout;
-    QLineEdit *ask = new QLineEdit(&dlg);
+    QLineEdit *ask = new QLineEdit(dlg);
     ask->setPlaceholderText(hr::l10n::s("就本页内容提问…", "Ask about this page…"));
-    QPushButton *send = new QPushButton(hr::l10n::s("发送", "Send"), &dlg);
+    QPushButton *send = new QPushButton(hr::l10n::s("发送", "Send"), dlg);
     row->addWidget(ask, 1);
     row->addWidget(send);
     lay->addLayout(row);
-    /* v1.6.0（B3）：开框即记来源（安卓 AiAskDialog anchorPg 透传同款）+最近一次成功问答 */
     const int anchorPg = w->currentPage();
     const QString sel0 = w->selText().trimmed();
-    QString lastQ, lastA;
+    st->hist = hist;
+    st->send = send;
 
     QHBoxLayout *botRow = new QHBoxLayout;
-    QPushButton *btnNoteQa = new QPushButton(hr::l10n::s("保存笔记", "Save note"), &dlg);
-    QPushButton *close = new QPushButton(hr::l10n::s("关闭", "Close"), &dlg);
+    QPushButton *btnNoteQa = new QPushButton(hr::l10n::s("保存笔记", "Save note"), dlg);
+    QPushButton *close = new QPushButton(hr::l10n::s("关闭", "Close"), dlg);
     botRow->addStretch(1);
     botRow->addWidget(btnNoteQa);
     botRow->addWidget(close);
     lay->addLayout(botRow);
-    QObject::connect(close, &QPushButton::clicked, &dlg, &QDialog::accept);
-    /* v1.6.0（B3）：AI 检索结果→笔记存储（安卓 AiAskDialog:109-137 同款：正文=选文+Q 行、
-     * aiAnswer=答复全文、锚=问答发起页） */
-    QObject::connect(btnNoteQa, &QPushButton::clicked, &dlg, [&]
+    QObject::connect(close, &QPushButton::clicked, dlg, &QDialog::accept);
+    QObject::connect(btnNoteQa, &QPushButton::clicked, dlg, [w, st, sel0, anchorPg, dlg]
     {
-        if (lastA.isEmpty())
+        if (st->lastA.isEmpty())
         {
-            QMessageBox::information(&dlg, hr::l10n::s("保存笔记", "Save note"),
+            QMessageBox::information(dlg, hr::l10n::s("保存笔记", "Save note"),
                                      hr::l10n::s("先提问获得回答，再保存笔记。",
                                                  "Ask a question first, then save."));
             return;
         }
-        QString text = QString::fromLatin1("Q: ") + lastQ;
+        QString text = QString::fromLatin1("Q: ") + st->lastQ;
         if (!sel0.isEmpty()) text = sel0 + QString::fromUtf8("\n\n") + text;
-        w->addNoteBookmark(text, lastA, anchorPg);
+        w->addNoteBookmark(text, st->lastA, anchorPg);
     });
 
     const QStringList paras = m4PageParas(w, w->currentPage());
@@ -657,59 +674,58 @@ void m4QaDialog(ReaderWindow *w)
         if (ctx.size() > 4000) break;
         ctx += pp + "\n";
     }
-    QVector<QPair<QString, QString>> turns;
     hist->setHtml(hr::l10n::s("<i>基于当前页内容提问（%1 字上下文）。</i>",
                               "<i>Ask about this page (%1 chars context).</i>")
                       .arg(ctx.size()));
 
-    auto doAsk = [&](const QString &q)
+    auto doAsk = [st, ctx](const QString &q)
     {
+        if (!st || !st->hist || !st->send) return;
+        if (st->busy) return; /* 单飞行：防连点并发写同一历史 */
+        st->busy = true;
         QString prompt = QString::fromUtf8("你是电子书阅读助手。以下是一本书当前页的内容：\n\n") +
                          ctx + QString::fromUtf8("\n\n请根据内容回答用户问题：\n\n") + q;
-        const int from = qMax(0, turns.size() - 4);
-        for (int i = from; i < turns.size(); i++)
+        const int from = qMax(0, st->turns.size() - 4);
+        for (int i = from; i < st->turns.size(); i++)
             prompt += QString::fromUtf8("\n（历史）问：%1\n（历史）答：%2")
-                          .arg(turns[i].first, turns[i].second.left(300));
-        hist->append(QString("<b>Q:</b> %1").arg(q.toHtmlEscaped()));
-        hist->append(hr::l10n::s("<i>思考中…</i>", "<i>Thinking…</i>"));
-        send->setEnabled(false);
+                          .arg(st->turns[i].first, st->turns[i].second.left(300));
+        st->hist->append(QString("<b>Q:</b> %1").arg(q.toHtmlEscaped()));
+        st->hist->append(hr::l10n::s("<i>思考中…</i>", "<i>Thinking…</i>"));
+        st->send->setEnabled(false);
         evt("qa_ask", QString("len=%1 ctx=%2").arg(q.size()).arg(ctx.size()));
-        QPointer<QDialog> dp(&dlg);
         QThreadPool::globalInstance()->start(QRunnable::create(
-            [=, &hist, &send, &turns, &lastQ, &lastA, prompt, q]
+            [st, prompt, q]
         {
             QString err;
-            /* P2 适配（D9）：流式回答（150ms 节流刷新历史面板） */
             const QString ans = hr::aiAskStream(
                 hr::AiConfig::load(), prompt,
-                [dp, &hist](const QString &full)
+                [st](const QString &full)
                 {
-                    if (!dp) return;
-                    QMetaObject::invokeMethod(
-                        dp,
-                        [dp, &hist, full]
-                        {
-                            hist->setHtml(QString("<b>A:</b> %1")
-                                              .arg(full.toHtmlEscaped()
-                                                       .replace("\n", "<br>")));
-                        },
-                        Qt::QueuedConnection);
+                    QMetaObject::invokeMethod(qApp, [st, full]
+                    {
+                        if (!st || !st->hist) return;
+                        st->hist->setHtml(QString("<b>A:</b> %1")
+                                              .arg(full.toHtmlEscaped().replace("\n", "<br>")));
+                    }, Qt::QueuedConnection);
                 },
                 &err, 2048);
-            if (!dp) return; /* 对话框已关闭 */
-            QMetaObject::invokeMethod(dp, [dp, &hist, &send, &turns, &lastQ, &lastA, q, ans, err]
+            QMetaObject::invokeMethod(qApp, [st, q, ans, err]
             {
-                send->setEnabled(true);
+                if (!st) return;
+                st->busy = false;
+                if (!st->hist || !st->send) return; /* 对话框已关闭 */
+                st->send->setEnabled(true);
                 if (ans.isEmpty())
-                    hist->append(QString("<span style='color:red'>%1</span>")
-                                     .arg(hr::l10n::s("失败：", "Failed: ") +
-                                          err.toHtmlEscaped()));
+                    st->hist->append(QString("<span style='color:red'>%1</span>")
+                                         .arg(hr::l10n::s("失败：", "Failed: ") +
+                                              err.toHtmlEscaped()));
                 else
                 {
-                    hist->append(QString("<b>A:</b> %1")
-                                     .arg(ans.toHtmlEscaped().replace("\n", "<br>")));
-                    turns.append(qMakePair(q, ans));
-                    lastQ = q; lastA = ans; /* v1.6.0（B3）：保存笔记取最近一次问答 */
+                    st->hist->append(QString("<b>A:</b> %1")
+                                         .arg(ans.toHtmlEscaped().replace("\n", "<br>")));
+                    st->turns.append(qMakePair(q, ans));
+                    st->lastQ = q;
+                    st->lastA = ans;
                 }
                 evt("qa_done", QString("ok=%1 len=%2")
                                    .arg(ans.isEmpty() ? 0 : 1)
@@ -717,7 +733,7 @@ void m4QaDialog(ReaderWindow *w)
             }, Qt::QueuedConnection);
         }));
     };
-    QObject::connect(send, &QPushButton::clicked, &dlg, [&]()
+    QObject::connect(send, &QPushButton::clicked, dlg, [ask, doAsk]()
     {
         const QString q = ask->text().trimmed();
         if (!q.isEmpty())
@@ -726,7 +742,7 @@ void m4QaDialog(ReaderWindow *w)
             doAsk(q);
         }
     });
-    QObject::connect(ask, &QLineEdit::returnPressed, &dlg, [&]()
+    QObject::connect(ask, &QLineEdit::returnPressed, dlg, [ask, doAsk]()
     {
         const QString q = ask->text().trimmed();
         if (!q.isEmpty())
@@ -735,7 +751,7 @@ void m4QaDialog(ReaderWindow *w)
             doAsk(q);
         }
     });
-    dlg.exec();
+    dlg->show();
 }
 
 /* ---- v1.6.0（B1）：笔记编辑器（安卓 NoteEditDialog.java:84-104 同构：元信息行+正文+保存=

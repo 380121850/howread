@@ -31,7 +31,8 @@ void SetExtraInfo20(CommandData *Cmd,Archive &Arc,const std::wstring &Name)
         ExtractACL20(Arc,Name);
       break;
     case STREAM_HEAD:
-      ExtractStreams20(Arc,Name);
+      /* 2026-12-03 security（CVE-2025-8088）：电子书解包不需要 NTFS 备用数据流，
+       * STM 子头可携带路径穿越名导致缓存目录外任意文件写入。直接忽略。 */
       break;
   }
 #endif
@@ -50,8 +51,8 @@ void SetExtraInfo(CommandData *Cmd,Archive &Arc,const std::wstring &Name)
 #ifdef _WIN_ALL
   if (!Cmd->Test && Cmd->ProcessOwners && Arc.SubHead.CmpName(SUBHEAD_TYPE_ACL))
     ExtractACL(Arc,Name);
-  if (Arc.SubHead.CmpName(SUBHEAD_TYPE_STREAM))
-    ExtractStreams(Arc,Name,Cmd->Test);
+  /* 2026-12-03 security（CVE-2025-8088）：禁用 NTFS ADS 提取。 */
+  (void)Name;
 #endif
 }
 

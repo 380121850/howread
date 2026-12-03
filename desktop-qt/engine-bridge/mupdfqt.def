@@ -8,6 +8,9 @@ hr_qt_count
 hr_qt_layout
 hr_qt_render
 hr_qt_close
+hr_qt_retain
+hr_qt_release
+hr_qt_free
 hr_qt_last_error
 hr_qt_outline
 hr_qt_page_size

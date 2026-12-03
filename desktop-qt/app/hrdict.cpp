@@ -225,6 +225,18 @@ QString Dicts::dictDir()
     return d.absolutePath();
 }
 
+static bool g_loaded = false;
+
+void Dicts::ensureLoaded()
+{
+    bool need = false;
+    {
+        QMutexLocker lk(&g_mu);
+        need = !g_loaded;
+    }
+    if (need) refresh();
+}
+
 void Dicts::refresh()
 {
     g_mu.lock();
@@ -241,6 +253,7 @@ void Dicts::refresh()
         if (sd->usable()) g_dicts.append(sd);
         else delete sd;
     }
+    g_loaded = true;
     g_mu.unlock();
 }
 

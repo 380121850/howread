@@ -43,6 +43,7 @@ extern "C" {
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <hilog/log.h>
 #include <map>
 #include <pthread.h>
 #include <string>
@@ -51,6 +52,7 @@ extern "C" {
 
 /* SMB/SFTP protocol clients live in remote_net.cpp (global scope). */
 napi_value RegisterRemoteNet(napi_env env, napi_value exports);
+napi_value RegisterFormatConvert(napi_env env, napi_value exports);
 
 namespace {
 
@@ -667,17 +669,32 @@ static void RenderJobExecute(napi_env /*env*/, void *data)
             if (cy1 > cht) { cy1 = cht; }
             int cW = cx1 - cx0;
             int cH = cy1 - cy0;
-            std::vector<uint8_t> cropped(static_cast<size_t>(cW) * cH * 4);
-            for (int y = 0; y < cH; y++) {
-                const uint8_t *srow = out + (static_cast<size_t>(cy0 + y) * cw + cx0) * 4;
-                uint8_t *drow = cropped.data() + static_cast<size_t>(y) * cW * 4;
-                memcpy(drow, srow, static_cast<size_t>(cW) * 4);
+            /* FIX-2 (2026-12-03 recheck): C++ containers MUST NOT allocate
+             * between fz_push_try and fz_do_catch without a local guard - a
+             * std::bad_alloc would unwind across the setjmp frame, leaving
+             * ctx->error.top unbalanced and crashing the next try/catch on
+             * this context (faultlogger 20260921-010408). MuPDF allocation
+             * failures below longjmp into the catch; the vector copies are
+             * caught here. */
+            try {
+                std::vector<uint8_t> cropped(static_cast<size_t>(cW) * cH * 4);
+                for (int y = 0; y < cH; y++) {
+                    const uint8_t *srow = out + (static_cast<size_t>(cy0 + y) * cw + cx0) * 4;
+                    uint8_t *drow = cropped.data() + static_cast<size_t>(y) * cW * 4;
+                    memcpy(drow, srow, static_cast<size_t>(cW) * 4);
+                }
+                job->pixels.swap(cropped);
+                job->width = cW;
+                job->height = cH;
+            } catch (...) {
+                job->failed = true;
             }
-            job->pixels.swap(cropped);
-            job->width = cW;
-            job->height = cH;
         } else {
-            job->pixels.assign(out, out + outSize);
+            try {
+                job->pixels.assign(out, out + outSize);
+            } catch (...) {
+                job->failed = true;
+            }
         }
     } while (0);
     if (fz_do_always(h->ctx)) do {
@@ -1503,6 +1520,11 @@ napi_value LayoutDocument(napi_env env, napi_callback_info info)
                         std::string combined(css);
                         combined += " ";
                         combined.append(face, faceLen);
+                        if (combined.size() >= sizeof(h->userCss)) {
+                            OH_LOG_Print(LOG_APP, LOG_WARN, 0xD003, "HowRead",
+                                "userCss truncated: %{public}zu bytes (cap %{public}zu)",
+                                combined.size(), sizeof(h->userCss));
+                        }
                         fz_set_user_css(h->ctx, combined.c_str());
                         snprintf(h->userCss, sizeof h->userCss, "%s", combined.c_str());
                     } else {
@@ -2416,6 +2438,10 @@ napi_value LoadFont(napi_env env, napi_callback_info info)
         napi_throw_type_error(env, nullptr, "loadFont: empty font path");
         return nullptr;
     }
+    if (len >= sizeof(pathBuf) - 2) {
+        OH_LOG_Print(LOG_APP, LOG_WARN, 0xD003, "HowRead",
+            "loadFont: font path truncated to %{public}zu bytes", sizeof(pathBuf) - 1);
+    }
 
     fz_var(h->customFontPath);
     pthread_mutex_lock(&g_mu);
@@ -2437,12 +2463,29 @@ napi_value LoadFont(napi_env env, napi_callback_info info)
                 char *oldFace = strstr(h->userCss, "@font-face");
                 if (oldFace) {
                     size_t keepLen = (size_t)(oldFace - h->userCss);
-                    memcpy(h->userCss + keepLen, cssBuf, strlen(cssBuf) + 1);
+                    size_t cssLen = strlen(cssBuf);
+                    /* FIX-7: bounded in-place replace - an overflow here is
+                     * worse than keeping the previous @font-face rule. */
+                    if (keepLen + cssLen < sizeof(h->userCss)) {
+                        memcpy(h->userCss + keepLen, cssBuf, cssLen + 1);
+                    } else {
+                        OH_LOG_Print(LOG_APP, LOG_WARN, 0xD003, "HowRead",
+                            "loadFont: userCss replace skipped (%{public}zu + %{public}zu >= %{public}zu)",
+                            keepLen, cssLen, sizeof(h->userCss));
+                    }
                 } else {
                     strncat(h->userCss, " ", sizeof(h->userCss) - strlen(h->userCss) - 1);
                     strncat(h->userCss, cssBuf, sizeof(h->userCss) - strlen(h->userCss) - 1);
+                    if (strlen(h->userCss) >= sizeof(h->userCss) - 1) {
+                        OH_LOG_Print(LOG_APP, LOG_WARN, 0xD003, "HowRead",
+                            "loadFont: userCss truncated at %{public}zu bytes", sizeof(h->userCss) - 1);
+                    }
                 }
             } else {
+                if (strlen(cssBuf) >= sizeof(h->userCss)) {
+                    OH_LOG_Print(LOG_APP, LOG_WARN, 0xD003, "HowRead",
+                        "loadFont: css truncated at %{public}zu bytes", sizeof(h->userCss) - 1);
+                }
                 strncpy(h->userCss, cssBuf, sizeof(h->userCss) - 1);
             }
             fz_set_user_css(h->ctx, h->userCss);
@@ -2965,6 +3008,11 @@ static std::string OpLayoutJson(fz_context *ctx, fz_document *doc, DocumentHandl
                         combined.append(face, static_cast<size_t>(end - face) + 1);
                     }
                 }
+            }
+            if (combined.size() >= sizeof(h->userCss)) {
+                OH_LOG_Print(LOG_APP, LOG_WARN, 0xD003, "HowRead",
+                    "userCss truncated: %{public}zu bytes (cap %{public}zu)",
+                    combined.size(), sizeof(h->userCss));
             }
             fz_set_user_css(ctx, combined.c_str());
             snprintf(h->userCss, sizeof h->userCss, "%s", combined.c_str());
@@ -3613,7 +3661,8 @@ static std::string OpAnnotsJson(fz_context *ctx, fz_document *doc, int page)
  * 0 pageCount | 1 toc | 2 pageSize(a=page) | 3 layout(a=w,b=h,c=em,s=css)
  * 4 text(a=page,b=zoom) | 5 search(s=text,a=page) | 6 searchdoc(s=text)
  * 7 textrects(a=page) | 8 info | 9 isReflow | 10 needsPassword
- * 11 annots(a=page) | 12 authenticate(s=password)
+ * 11 annots(a=page) | 12 authenticate(s=password) | 17 save(s=path)
+ * 18 pageXhtml(a=page) -> semantic XHTML of one page (text reflow)
  * All results are JSON strings (document accessors are unsafe to call
  * synchronously on remote-streamed documents). */
 /* HowRead: extract a flat int array from a JSON body like {"nums":[1,2]}.
@@ -3642,6 +3691,55 @@ static void HrExtractJsonArray(const std::string &s, const char *key, std::vecto
     }
 }
 
+/* 0.9.73: semantic XHTML for one page (fz_print_stext_page_as_xhtml),
+ * used by the "reflow PDF to EPUB" feature. Reflow-friendly: paragraphs
+ * and inline styles only, no absolute positioning. */
+static std::string OpPageXhtml(fz_context *ctx, fz_document *doc, int page)
+{
+    std::string out;
+    fz_stext_page *stext = nullptr;
+    fz_buffer *buf = nullptr;
+    fz_output *w = nullptr;
+    fz_var(stext);
+    fz_var(buf);
+    fz_var(w);
+    fz_try(ctx)
+    {
+        fz_stext_options opts;
+        memset(&opts, 0, sizeof(opts));
+        opts.flags = FZ_STEXT_PRESERVE_WHITESPACE | FZ_STEXT_MEDIABOX_CLIP;
+        stext = fz_new_stext_page_from_page_number(ctx, doc, page, &opts);
+        if (stext != nullptr) {
+            buf = fz_new_buffer(ctx, 16 * 1024);
+            w = fz_new_output_with_buffer(ctx, buf);
+            fz_print_stext_page_as_xhtml(ctx, w, stext, page);
+            fz_close_output(ctx, w);
+            unsigned char *data = nullptr;
+            size_t len = fz_buffer_storage(ctx, buf, &data);
+            if (data != nullptr && len > 0) {
+                out.assign(reinterpret_cast<const char *>(data), len);
+            }
+        }
+    }
+    fz_always(ctx)
+    {
+        if (w != nullptr) {
+            fz_drop_output(ctx, w);
+        }
+        if (buf != nullptr) {
+            fz_drop_buffer(ctx, buf);
+        }
+        if (stext != nullptr) {
+            fz_drop_stext_page(ctx, stext);
+        }
+    }
+    fz_catch(ctx)
+    {
+        out.clear();
+    }
+    return out;
+}
+
 struct DocOpJob {
     DocumentHandle *h; /* holds a reference for the job lifetime */
     int op;
@@ -3668,6 +3766,10 @@ static void DocOpExecute(napi_env /*env*/, void *data)
     fz_document *doc = h->doc;
     bool opErr = false;
     if (!fz_setjmp(*fz_push_try(ctx))) do {
+        /* FIX-2 root cause: helper strings/vectors below may throw
+         * std::bad_alloc; catch locally so nothing unwinds across the fz
+         * setjmp frame (the handlers bail out through job->failed). */
+        try {
         switch (job->op) {
             case 0:
                 job->json = std::to_string(fz_count_pages(ctx, doc));
@@ -3796,9 +3898,29 @@ static void DocOpExecute(napi_env /*env*/, void *data)
                 job->json = ok ? "true" : "false";
                 break;
             }
+            case 18:
+                job->json = OpPageXhtml(ctx, doc, static_cast<int>(job->a));
+                break;
+            case 17: {
+                /* FIX-4 (2026-12-03 recheck): save on the async worker. The
+                 * caller passes documentPath + '.annot-tmp' and renames it
+                 * over the original after success, so a failed/partial save
+                 * can never corrupt the book. */
+                pdf_document *pdf = pdf_specifics(ctx, doc);
+                if (pdf == nullptr) {
+                    job->failed = true;
+                    break;
+                }
+                pdf_save_document(ctx, pdf, job->s.c_str(), &pdf_default_write_options);
+                job->json = "true";
+                break;
+            }
             default:
                 job->failed = true;
                 break;
+        }
+        } catch (...) {
+            job->failed = true;
         }
     } while (0);
     if (fz_do_catch(ctx)) {
@@ -4223,6 +4345,7 @@ napi_value Init(napi_env env, napi_value exports)
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     RegisterRemoteNet(env, exports);
+    RegisterFormatConvert(env, exports); /* libhrfmt: AZW3/DOC/CBR converters */
     return exports;
 }
 

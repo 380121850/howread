@@ -777,7 +777,18 @@ extern "C" int hr_qt_zip_first_book(const char *zipPath, const char *extsCsv,
 			if (strstr(nm, "..")) continue;
 			const char *b = strrchr(nm, '/');
 			b = b ? b + 1 : nm;
+			const char *bs = strrchr(b, '\\'); /* Windows 打包的 zip 用 \ 作分隔符 */
+			if (bs) b = bs + 1;
 			if (!b[0]) continue;
+			bool bad = false;
+			for (const char *q = b; *q; q++)
+			{
+				const unsigned char uc = (unsigned char)*q;
+				if (uc < 0x20 || uc == ':' || uc == '*' || uc == '?' || uc == '"' ||
+				    uc == '<' || uc == '>' || uc == '|')
+					bad = true;
+			}
+			if (bad) continue;
 			snprintf(full, sizeof full, "%s", nm);
 			snprintf(base, sizeof base, "%s", b);
 		}
@@ -793,18 +804,38 @@ extern "C" int hr_qt_zip_first_book(const char *zipPath, const char *extsCsv,
 			else
 			{
 				wchar_t wdest[1024] = {0};
+				wchar_t wtmp[1040] = {0};
 				char dest[1200];
+				char tmpDest[1216];
 				snprintf(dest, sizeof dest, "%s/%s", destDir, base);
-				MultiByteToWideChar(CP_UTF8, 0, dest, -1, wdest, 1024);
-				FILE *f = _wfopen(wdest, L"wb");
+				snprintf(tmpDest, sizeof tmpDest, "%s.tmp", dest);
+				MultiByteToWideChar(CP_UTF8, 0, tmpDest, -1, wtmp, 1040);
+				FILE *f = _wfopen(wtmp, L"wb");
 				if (!f)
 					rc = 6;
 				else
 				{
-					fwrite(buf->data, 1, buf->len, f);
-					fclose(f);
-					snprintf(outName, outLen, "%s", base);
-					rc = 0;
+					const bool wok = fwrite(buf->data, 1, buf->len, f) == buf->len;
+					const bool cok = fclose(f) == 0;
+					if (wok && cok)
+					{
+						MultiByteToWideChar(CP_UTF8, 0, dest, -1, wdest, 1024);
+						if (MoveFileExW(wtmp, wdest, MOVEFILE_REPLACE_EXISTING))
+						{
+							snprintf(outName, outLen, "%s", base);
+							rc = 0;
+						}
+						else
+						{
+							DeleteFileW(wtmp);
+							rc = 6;
+						}
+					}
+					else
+					{
+						DeleteFileW(wtmp);
+						rc = 6;
+					}
 				}
 			}
 		}
@@ -889,6 +920,22 @@ extern "C" int hr_qt_rtf_to_html(const char *input, const char *output)
 	std::string rtf;
 	if (!input || !output) return 0;
 	if (!readAllBin(input, rtf) || rtf.empty()) return 0;
+	/* 2026-12-03（B9-NEW-06）：只接受真 RTF（跳过 UTF-8 BOM 与前导空白后的 {\rtf），
+	 * 否则任意二进制都会被包成 <p> 垃圾并通过 readable 探针永久缓存。 */
+	{
+		size_t i = 0;
+		if (rtf.size() >= 3 && (unsigned char)rtf[0] == 0xEF &&
+		    (unsigned char)rtf[1] == 0xBB && (unsigned char)rtf[2] == 0xBF)
+			i = 3;
+		while (i < rtf.size() && (rtf[i] == ' ' || rtf[i] == '\t' || rtf[i] == '\r' ||
+		                          rtf[i] == '\n'))
+			i++;
+		if (rtf.compare(i, 5, "{\\rtf") != 0)
+		{
+			fprintf(stderr, "HR_RTF: not rtf (magic mismatch)\n");
+			return 0;
+		}
+	}
 	std::string frag;
 	rtfToHtml(rtf.data(), rtf.size(), frag);
 	if (frag.find('<') == std::string::npos) return 0;

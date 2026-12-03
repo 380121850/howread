@@ -1817,6 +1817,26 @@ int main(int argc, char **argv)
         return (has && bid > 0 && bmn >= 1) ? 0 : 5;
     }
 
+        /* v1.15.10 --resizesmoke：开书→跳 40 页→放大视口触发 resize→重排落地，
+         * 门禁=阅读位不回书首（回归 1.15.9 及以前“最大化跳回首頁”缺陷） */
+        if (resizeSmoke)
+        {
+            /* v1.15.10 --resizesmoke：壳窗嵌入链（真实用户路径）——开书→跳页→放大→
+             * 重排；门禁在 runner 按 evt resz_before/resz_after 判定 */
+            LibraryWindow lib;
+            lib.resize(1280, 820);
+            /* v1.15.11：探针不 show()——开书后的 OLE/composition 窗口消息路径
+             * （user32→dataexchange 跨进程等待）会永久阻塞主线程（dump 实锤）；
+             * 重排/渲染落地均为 Qt 队列事件，无窗消息照样收齐，验证语义不变 */
+            app.processEvents();
+            for (int j = 0; j < 20; ++j) { app.processEvents(); QThread::msleep(40); }
+            lib.resizeProbe(book);
+            for (int j = 0; j < 10; ++j) { app.processEvents(); QThread::msleep(40); }
+            evt("resz_done", "ok");
+            QThreadPool::globalInstance()->waitForDone();
+            hr_qt_shutdown();
+            return 0;
+        }
     if (book.isEmpty())
     {
         if (assoc)
@@ -2071,26 +2091,6 @@ int main(int argc, char **argv)
             hr_qt_shutdown();
             return 0;
         }
-        /* v1.15.10 --resizesmoke：开书→跳 40 页→放大视口触发 resize→重排落地，
-         * 门禁=阅读位不回书首（回归 1.15.9 及以前“最大化跳回首頁”缺陷） */
-        if (resizeSmoke)
-        {
-            /* v1.15.10 --resizesmoke：壳窗嵌入链（真实用户路径）——开书→跳页→放大→
-             * 重排；门禁在 runner 按 evt resz_before/resz_after 判定 */
-            LibraryWindow lib;
-            lib.resize(1280, 820);
-            /* v1.15.11：探针不 show()——开书后的 OLE/composition 窗口消息路径
-             * （user32→dataexchange 跨进程等待）会永久阻塞主线程（dump 实锤）；
-             * 重排/渲染落地均为 Qt 队列事件，无窗消息照样收齐，验证语义不变 */
-            app.processEvents();
-            for (int j = 0; j < 20; ++j) { app.processEvents(); QThread::msleep(40); }
-            lib.resizeProbe(book);
-            for (int j = 0; j < 10; ++j) { app.processEvents(); QThread::msleep(40); }
-            evt("resz_done", "ok");
-            QThreadPool::globalInstance()->waitForDone();
-            hr_qt_shutdown();
-            return 0;
-        }
         if (browse2Smoke)
         {
             LibraryWindow lib;
@@ -2206,15 +2206,6 @@ int main(int argc, char **argv)
             return 0;
         }
         /* 无参启动：书库窗口；双击/打开 → 阅读器嵌为 m_stack 页（v0.75.0 起不再另开窗） */
-        LibraryWindow lib;
-        QObject::connect(&lib, &LibraryWindow::openRequested, &lib,
-                         [&lib](const QString &p) { lib.openInReader(p, -1); });
-        QObject::connect(&lib, &LibraryWindow::openAtRequested, &lib,
-                         [&lib](const QString &p, int page) { lib.openInReader(p, page); });
-        QObject::connect(&lib, &LibraryWindow::openRemoteRequested, &lib,
-                         [&lib](void *doc, const QString &name, QObject *keep, const QString &key)
-                         { lib.openRemoteInReader(doc, name, keep, key); });
-
         /* U8：应用密码锁冷启动门（对齐安卓 PasswordActivity：SHA-256 存 security/appLockPassword） */
         {
             const QString lockHash =
@@ -2284,15 +2275,30 @@ int main(int argc, char **argv)
                 }
             }
         }
+        LibraryWindow lib;
+        QObject::connect(&lib, &LibraryWindow::openRequested, &lib,
+                         [&lib](const QString &p) { lib.openInReader(p, -1); });
+        QObject::connect(&lib, &LibraryWindow::openAtRequested, &lib,
+                         [&lib](const QString &p, int page) { lib.openInReader(p, page); });
+        QObject::connect(&lib, &LibraryWindow::openRemoteRequested, &lib,
+                         [&lib](void *doc, const QString &name, QObject *keep, const QString &key)
+                         { lib.openRemoteInReader(doc, name, keep, key); });
+
         lib.show();
         /* U4：启动屏幕形态（ui/maximized，默认正常） */
         if (QSettings(hr::dataDir() + "/qt-prefs.ini", QSettings::IniFormat)
                 .value("ui/maximized", false)
                 .toBool())
             lib.showMaximized();
-        return app.exec();
+        const int rc = app.exec();
+        /* 2026-12-03（P1）：事件循环退出后同步排水线程池，避免静态析构/进程退出
+         * 与仍在跑的封面/扫描/同步 worker 抢对象。 */
+        QThreadPool::globalInstance()->waitForDone(15000);
+        return rc;
     }
 
     win.show();
-    return app.exec();
+    const int rc = app.exec();
+    QThreadPool::globalInstance()->waitForDone(15000);
+    return rc;
 }

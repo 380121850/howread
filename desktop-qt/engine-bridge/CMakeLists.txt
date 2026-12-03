@@ -494,6 +494,9 @@ target_include_directories(mupdfqt PUBLIC
 )
 target_compile_definitions(mupdfqt PUBLIC
         "HAVE_LCMS2MT"
+        # 2026-12-03（B11-01/B11-10）：运行期 user-css（夜间/字体/行距）变更时
+        # html-doc 需重新解析，而不是静默沿用旧排版。
+        "HR_CSS_REPARSE"
         "OPJ_STATIC"
         "OPJ_HAVE_INTTYPES_H"
         "OPJ_HAVE_STDINT_H"

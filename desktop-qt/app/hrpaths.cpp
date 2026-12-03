@@ -9,6 +9,7 @@
 #include <QSettings>
 #include <QMutex>
 #include <QElapsedTimer>
+#include <atomic>
 
 namespace hr
 {
@@ -63,6 +64,10 @@ QString dbFile() { return dataDir() + "/howread.db"; }
 static QMutex g_evtMu;
 static QFile *g_evtFile = nullptr; /* 常开句柄；有意不释放，避开静态析构次序 */
 static qint64 g_evtRetryAt = 0;    /* 打开失败后的退避时刻（失败路径不逐条重试） */
+/* 2026-12-03（死锁修复）：日志开关的 QSettings 读取必须放在 g_evtMu 之外。
+ * 原实现持 g_evtMu 再读 QSettings，与主线程 QSettings 写盘形成锁序反转：
+ * 工作线程持日志锁等 QSettings，主线程持 QSettings 等日志锁——探针启动即卡死。 */
+static QMutex g_evtSwMu;
 static void evtWriteLocked(const QString &line)
 {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
@@ -97,23 +102,42 @@ void evt(const QString &name, const QString &detail)
     static QElapsedTimer swTm;
     static bool swInit = false;
     static qint64 swChecked = -100000;
-    static int swEnabled = 1;
+    static std::atomic<int> swEnabled{1};
+    {
+        /* 开关刷新独立串行，且绝不与 g_evtMu 同时持有 */
+        QMutexLocker sl(&g_evtSwMu);
+        if (!swInit)
+        {
+            swInit = true;
+            swTm.start();
+        }
+        /* U4：调试日志记录开关（dbg/logEnabled，默认开；关后探针静默）——5s 缓存重读 */
+        const qint64 nowMs = swTm.elapsed();
+        if (nowMs - swChecked > 5000)
+        {
+            swChecked = nowMs;
+            /* 2026-12-03：不用 QSettings 读开关——它与界面线程的 QSettings 写盘共享
+             * 全局锁，工作线程高频日志时仍会锁序反转。INI 是极简键值，直接读文件。 */
+            bool on = true;
+            {
+                QFile f(dataDir() + QString::fromLatin1("/qt-prefs.ini"));
+                if (f.open(QIODevice::ReadOnly))
+                {
+                    const QByteArray all = f.readAll();
+                    int i = all.indexOf("logEnabled");
+                    if (i >= 0)
+                    {
+                        int e = all.indexOf('\n', i);
+                        if (e < 0) e = all.size();
+                        on = !all.mid(i, e - i).toLower().contains("false");
+                    }
+                }
+            }
+            swEnabled.store(on ? 1 : 0);
+        }
+    }
+    if (!swEnabled.load()) return;
     QMutexLocker lk(&g_evtMu);
-    if (!swInit)
-    {
-        swInit = true;
-        swTm.start();
-    }
-    /* U4：调试日志记录开关（dbg/logEnabled，默认开；关后探针静默）——5s 缓存重读 */
-    const qint64 nowMs = swTm.elapsed();
-    if (nowMs - swChecked > 5000)
-    {
-        swChecked = nowMs;
-        swEnabled = QSettings(dataDir() + "/qt-prefs.ini", QSettings::IniFormat)
-                        .value("dbg/logEnabled", true)
-                        .toBool() ? 1 : 0;
-    }
-    if (!swEnabled) return;
     evtWriteLocked(QString("evt=%1 ts=%2%3\n")
                        .arg(name)
                        .arg(QDateTime::currentMSecsSinceEpoch())
