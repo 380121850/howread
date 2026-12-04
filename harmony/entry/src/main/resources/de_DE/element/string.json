@@ -4087,6 +4087,226 @@
     {
       "name": "share_failed",
       "value": "Teilen fehlgeschlagen, bitte erneut versuchen"
+    },
+    {
+      "name": "tts_sentence_gap",
+      "value": "Satzpause"
+    },
+    {
+      "name": "tts_paused_by_call",
+      "value": "Wegen eingehendem Anruf pausiert"
+    },
+    {
+      "name": "tts_engine_settings",
+      "value": "System-Spracheinstellungen"
+    },
+    {
+      "name": "tts_engine_settings_hint",
+      "value": "Systemeinstellungen → Text-to-Speech, um die Engine zu ändern"
+    },
+    {
+      "name": "pf_mirror_unsupported",
+      "value": "Auswahl und Zeichnen sind im Spiegelmodus deaktiviert"
+    },
+    {
+      "name": "dav_err_net",
+      "value": "Netzwerkfehler oder Zeitüberschreitung"
+    },
+    {
+      "name": "dav_err_401",
+      "value": "Authentifizierung fehlgeschlagen, Konto prüfen"
+    },
+    {
+      "name": "dav_err_403",
+      "value": "Keine Berechtigung"
+    },
+    {
+      "name": "dav_err_404",
+      "value": "Nicht gefunden"
+    },
+    {
+      "name": "dav_err_405",
+      "value": "Vom Server nicht unterstützt"
+    },
+    {
+      "name": "dav_err_409",
+      "value": "Übergeordneter Ordner fehlt oder ist gesperrt"
+    },
+    {
+      "name": "dav_err_412",
+      "value": "Datei oder Ordner mit diesem Namen existiert bereits"
+    },
+    {
+      "name": "dav_err_413",
+      "value": "Datei überschreitet das Upload-Limit von 100 MB"
+    },
+    {
+      "name": "dav_err_423",
+      "value": "Ressource ist gesperrt"
+    },
+    {
+      "name": "dav_err_507",
+      "value": "Serverspeicher ist voll"
+    },
+    {
+      "name": "dav_err_other",
+      "value": "Server antwortete mit HTTP %d"
+    },
+    {
+      "name": "net_new_dir",
+      "value": "Neuer Ordner"
+    },
+    {
+      "name": "net_upload",
+      "value": "Hochladen"
+    },
+    {
+      "name": "net_uploading",
+      "value": "%s wird hochgeladen..."
+    },
+    {
+      "name": "net_renamed",
+      "value": "Umbenannt"
+    },
+    {
+      "name": "net_deleted_n",
+      "value": "%d Element(e) gelöscht"
+    },
+    {
+      "name": "net_err_auth",
+      "value": "Authentifizierung fehlgeschlagen"
+    },
+    {
+      "name": "txt_charset",
+      "value": "Textkodierung"
+    },
+    {
+      "name": "txt_charset_auto",
+      "value": "Automatisch erkennen"
+    },
+    {
+      "name": "txt_reopen_encoding",
+      "value": "Mit anderer Kodierung erneut öffnen"
+    },
+    {
+      "name": "css_custom",
+      "value": "Benutzerdefiniertes CSS"
+    },
+    {
+      "name": "css_reflow_only",
+      "value": "Gilt nur für umfließende Bücher"
+    },
+    {
+      "name": "css_reset",
+      "value": "Auf Standard zurücksetzen"
+    },
+    {
+      "name": "quality_page",
+      "value": "Seitenqualität"
+    },
+    {
+      "name": "quality_low",
+      "value": "Speicherschonend"
+    },
+    {
+      "name": "quality_std",
+      "value": "Standard"
+    },
+    {
+      "name": "preload_pages",
+      "value": "Seiten vorladen"
+    },
+    {
+      "name": "bm_import_json",
+      "value": "Lesezeichen importieren (JSON)"
+    },
+    {
+      "name": "bm_export_json",
+      "value": "Lesezeichen exportieren (JSON)"
+    },
+    {
+      "name": "bm_import_done",
+      "value": "%d importiert, %d übersprungen"
+    },
+    {
+      "name": "pl_batch_add",
+      "value": "Zur Wiedergabeliste"
+    },
+    {
+      "name": "pl_batch_done",
+      "value": "%d zur Wiedergabeliste hinzugefügt"
+    },
+    {
+      "name": "audio_title",
+      "value": "Hörbücher"
+    },
+    {
+      "name": "audio_import",
+      "value": "Audio importieren"
+    },
+    {
+      "name": "audio_imported",
+      "value": "%s importiert"
+    },
+    {
+      "name": "audio_import_fail",
+      "value": "Import fehlgeschlagen"
+    },
+    {
+      "name": "audio_play_fail",
+      "value": "Datei kann nicht abgespielt werden"
+    },
+    {
+      "name": "audio_deleted",
+      "value": "Gelöscht"
+    },
+    {
+      "name": "audio_empty",
+      "value": "Noch keine Hörbücher. Tippen Sie auf „Audio importieren“."
+    },
+    {
+      "name": "audio_speed",
+      "value": "Geschwindigkeit"
+    },
+    {
+      "name": "audio_chapter",
+      "value": "Kapitel"
+    },
+    {
+      "name": "audio_no_chapters",
+      "value": "Keine Kapitel"
+    },
+    {
+      "name": "audio_sleep",
+      "value": "Einschlaftimer"
+    },
+    {
+      "name": "ann_polygon",
+      "value": "Vieleck"
+    },
+    {
+      "name": "ann_polyline",
+      "value": "Polylinie"
+    },
+    {
+      "name": "ann_caret",
+      "value": "Einfügemarke"
+    },
+    {
+      "name": "rtl_hint",
+      "value": "Rechts-nach-links-Layout ist aktiv"
+    },
+    {
+      "name": "index_building",
+      "value": "Textindex wird erstellt..."
+    },
+    {
+      "name": "clip_lookup",
+      "value": "Zwischenablage nachschlagen"
+    },
+    {
+      "name": "clip_empty",
+      "value": "Zwischenablage ist leer"
     }
   ]
 }

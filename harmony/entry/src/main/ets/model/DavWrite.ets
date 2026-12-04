@@ -151,37 +151,40 @@ export async function davPutFile(a: DavAuth, url: string, localPath: string,
   return out;
 }
 
-/** Human-readable reason for a write failure (single place for the UI). */
-export function davErrorText(code: number): string {
+/**
+ * A3-P0: code -> app.string key. The UI resolves it through
+ * localizedStringByName (runtime key names cannot be $r() literals).
+ */
+export function davErrorCodeKey(code: number): string {
   if (code === -1) {
-    return '网络错误或超时';
+    return 'dav_err_net';
   }
   if (code === 401) {
-    return '认证失败，请检查账号密码';
+    return 'dav_err_401';
   }
   if (code === 403) {
-    return '没有权限执行此操作';
+    return 'dav_err_403';
   }
   if (code === 404) {
-    return '目标不存在';
+    return 'dav_err_404';
   }
   if (code === 405) {
-    return '服务器不支持该操作';
+    return 'dav_err_405';
   }
   if (code === 409) {
-    return '父目录不存在或被锁定';
+    return 'dav_err_409';
   }
   if (code === 412) {
-    return '同名文件/文件夹已存在';
+    return 'dav_err_412';
   }
   if (code === 413) {
-    return '文件超过 100MB 上传上限';
+    return 'dav_err_413';
   }
   if (code === 423) {
-    return '资源被锁定';
+    return 'dav_err_423';
   }
   if (code === 507) {
-    return '服务器存储空间不足';
+    return 'dav_err_507';
   }
-  return '服务器返回 HTTP ' + code;
+  return 'dav_err_other';
 }

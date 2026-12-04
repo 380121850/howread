@@ -67,6 +67,8 @@ export interface RenderOptions {
   rotationDeg?: number;
   invert?: boolean;
   crop?: CropRect;
+  /** A2: anti-alias level 0..8 (0 = off, 8 = best). Omitted = engine default. */
+  aa?: number;
 }
 
 export interface MupdfDocument {
@@ -76,6 +78,8 @@ export interface MupdfDocument {
 
 export function version(): string;
 export function openDocument(path: string, accelPath?: string): ESObject;
+/** B2: open a local TXT through the legacy whole-file handler. */
+export function openDocumentTxtLegacy(path: string): ESObject;
 /** 0.9.34 P2-14: open a local document on a worker thread (OpenPrefetch). */
 export interface OpenAsyncResult {
   handle: ESObject;
@@ -130,6 +134,12 @@ export function addTextNote(handle: ESObject, pageNumber: number, x: number, y: 
  *  arrowEnd: 1 = closed-arrow end style (line only). */
 export function addShapeAnnotation(handle: ESObject, pageNumber: number, type: string,
   x0: number, y0: number, x1: number, y1: number, color: string, width: number, arrowEnd: number): void;
+/** C3: polygon/polyline annotation from normalized points (Float32 pairs). */
+export function addPathAnnotation(handle: ESObject, pageNumber: number, type: string,
+  points: ArrayBuffer, count: number, color: string, width: number, closed: boolean): void;
+/** C3: caret (insertion point) annotation from a normalized rect. */
+export function addCaretAnnotation(handle: ESObject, pageNumber: number, x0: number, y0: number,
+  x1: number, y1: number, color: string): void;
 /** A2: standard stamp annotation (PDF /Name, e.g. 'Approved') at a normalized point. */
 export function addStampAnnotation(handle: ESObject, pageNumber: number, x: number, y: number,
   text: string, color: string): void;
@@ -240,6 +250,27 @@ export function sftpListAsync(host: string, port: number, user: string, password
 export function sftpHomeAsync(handle: number): Promise<string>;
 /** Close and free the connection. */
 export function sftpCloseAsync(handle: number): Promise<string>;
+
+/* ---- B1: write operations (one-shot connections, resolve "ok") ---- */
+export function smbMkdirAsync(server: string, share: string, path: string, user: string,
+  domain: string, password: string): Promise<string>;
+export function smbUnlinkAsync(server: string, share: string, path: string, user: string,
+  domain: string, password: string): Promise<string>;
+export function smbRenameAsync(server: string, share: string, from: string, to: string,
+  user: string, domain: string, password: string): Promise<string>;
+export function smbWriteAsync(server: string, share: string, path: string, user: string,
+  domain: string, password: string, data: ArrayBuffer): Promise<string>;
+export function sftpMkdirAsync(host: string, port: number, user: string, password: string,
+  keyPath: string, keyPass: string, trustAll: boolean, expectFp: string, path: string): Promise<string>;
+export function sftpRemoveAsync(host: string, port: number, user: string, password: string,
+  keyPath: string, keyPass: string, trustAll: boolean, expectFp: string, path: string,
+  isDir: boolean): Promise<string>;
+export function sftpRenameAsync(host: string, port: number, user: string, password: string,
+  keyPath: string, keyPass: string, trustAll: boolean, expectFp: string, from: string,
+  to: string): Promise<string>;
+export function sftpWriteAsync(host: string, port: number, user: string, password: string,
+  keyPath: string, keyPass: string, trustAll: boolean, expectFp: string, path: string,
+  data: ArrayBuffer): Promise<string>;
 
 /* ---- HowRead: persisted page-tree map (remote pdf; Android JNI parity) ---- */
 /** Page index -> xref object number of the open pdf, or null when unavailable. */

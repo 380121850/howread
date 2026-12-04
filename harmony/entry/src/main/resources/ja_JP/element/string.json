@@ -4087,6 +4087,226 @@
     {
       "name": "share_failed",
       "value": "共有に失敗しました。もう一度お試しください"
+    },
+    {
+      "name": "tts_sentence_gap",
+      "value": "文間の間隔"
+    },
+    {
+      "name": "tts_paused_by_call",
+      "value": "着信により一時停止"
+    },
+    {
+      "name": "tts_engine_settings",
+      "value": "システム音声設定"
+    },
+    {
+      "name": "tts_engine_settings_hint",
+      "value": "システム設定→音声合成でエンジンを変更してください"
+    },
+    {
+      "name": "pf_mirror_unsupported",
+      "value": "ミラーモードでは選択と手描きは使用できません"
+    },
+    {
+      "name": "dav_err_net",
+      "value": "ネットワークエラーまたはタイムアウト"
+    },
+    {
+      "name": "dav_err_401",
+      "value": "認証に失敗しました。アカウントを確認してください"
+    },
+    {
+      "name": "dav_err_403",
+      "value": "権限がありません"
+    },
+    {
+      "name": "dav_err_404",
+      "value": "見つかりません"
+    },
+    {
+      "name": "dav_err_405",
+      "value": "サーバーがこの操作に対応していません"
+    },
+    {
+      "name": "dav_err_409",
+      "value": "親フォルダが存在しないかロックされています"
+    },
+    {
+      "name": "dav_err_412",
+      "value": "同じ名前のファイル/フォルダが既に存在します"
+    },
+    {
+      "name": "dav_err_413",
+      "value": "ファイルが100MBのアップロード上限を超えています"
+    },
+    {
+      "name": "dav_err_423",
+      "value": "リソースがロックされています"
+    },
+    {
+      "name": "dav_err_507",
+      "value": "サーバーの保存容量が不足しています"
+    },
+    {
+      "name": "dav_err_other",
+      "value": "サーバーが HTTP %d を返しました"
+    },
+    {
+      "name": "net_new_dir",
+      "value": "新しいフォルダ"
+    },
+    {
+      "name": "net_upload",
+      "value": "アップロード"
+    },
+    {
+      "name": "net_uploading",
+      "value": "%s をアップロード中..."
+    },
+    {
+      "name": "net_renamed",
+      "value": "名前を変更しました"
+    },
+    {
+      "name": "net_deleted_n",
+      "value": "%d 件削除しました"
+    },
+    {
+      "name": "net_err_auth",
+      "value": "認証に失敗しました"
+    },
+    {
+      "name": "txt_charset",
+      "value": "テキストの文字コード"
+    },
+    {
+      "name": "txt_charset_auto",
+      "value": "自動検出"
+    },
+    {
+      "name": "txt_reopen_encoding",
+      "value": "別の文字コードで開き直す"
+    },
+    {
+      "name": "css_custom",
+      "value": "カスタム CSS"
+    },
+    {
+      "name": "css_reflow_only",
+      "value": "リフロー可能な書籍のみに適用されます"
+    },
+    {
+      "name": "css_reset",
+      "value": "既定に戻す"
+    },
+    {
+      "name": "quality_page",
+      "value": "ページ品質"
+    },
+    {
+      "name": "quality_low",
+      "value": "メモリ節約"
+    },
+    {
+      "name": "quality_std",
+      "value": "標準"
+    },
+    {
+      "name": "preload_pages",
+      "value": "先読みページ数"
+    },
+    {
+      "name": "bm_import_json",
+      "value": "ブックマークをインポート（JSON）"
+    },
+    {
+      "name": "bm_export_json",
+      "value": "ブックマークをエクスポート（JSON）"
+    },
+    {
+      "name": "bm_import_done",
+      "value": "%d 件インポート、%d 件スキップ"
+    },
+    {
+      "name": "pl_batch_add",
+      "value": "プレイリストに追加"
+    },
+    {
+      "name": "pl_batch_done",
+      "value": "%d 冊をプレイリストに追加しました"
+    },
+    {
+      "name": "audio_title",
+      "value": "オーディオブック"
+    },
+    {
+      "name": "audio_import",
+      "value": "音声をインポート"
+    },
+    {
+      "name": "audio_imported",
+      "value": "%s をインポートしました"
+    },
+    {
+      "name": "audio_import_fail",
+      "value": "インポートに失敗しました"
+    },
+    {
+      "name": "audio_play_fail",
+      "value": "このファイルを再生できません"
+    },
+    {
+      "name": "audio_deleted",
+      "value": "削除しました"
+    },
+    {
+      "name": "audio_empty",
+      "value": "オーディオブックはまだありません。「音声をインポート」をタップして追加してください。"
+    },
+    {
+      "name": "audio_speed",
+      "value": "再生速度"
+    },
+    {
+      "name": "audio_chapter",
+      "value": "チャプター"
+    },
+    {
+      "name": "audio_no_chapters",
+      "value": "チャプターなし"
+    },
+    {
+      "name": "audio_sleep",
+      "value": "スリープタイマー"
+    },
+    {
+      "name": "ann_polygon",
+      "value": "多角形"
+    },
+    {
+      "name": "ann_polyline",
+      "value": "折れ線"
+    },
+    {
+      "name": "ann_caret",
+      "value": "キャレット"
+    },
+    {
+      "name": "rtl_hint",
+      "value": "右から左のレイアウトが有効です"
+    },
+    {
+      "name": "index_building",
+      "value": "テキストインデックスを作成中..."
+    },
+    {
+      "name": "clip_lookup",
+      "value": "クリップボードを検索"
+    },
+    {
+      "name": "clip_empty",
+      "value": "クリップボードは空です"
     }
   ]
 }

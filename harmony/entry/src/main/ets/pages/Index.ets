@@ -35,7 +35,10 @@ import { getTagList, addTagToBook, removeTagFromBook, addTagsToBooks, getSeriesL
 import { getReadingStats, getDailyStats, getMonthlyStats, clearReadingStats, exportStatsSyncPayload, importStatsSyncPayload, ReadingStatsData, DayStat, MonthStat } from '../model/ReadingStats';
 import { fetchOpdsFeed, fetchOpdsFile, OpdsEntry, OpdsFeed, OpdsAuth, OpdsAuthRequiredError, OpdsHttpError, OpdsDownloadResult } from '../model/Opds';
 import { OpdsServer, DavServer, SmbServer, SftpServer, getOpdsServers, saveOpdsServer, removeOpdsServer, opdsKey, getDavServers, saveDavServer, removeDavServer, getSmbServers, saveSmbServer, removeSmbServer, getSftpServers, saveSftpServer, removeSftpServer, LibFolder, getLibFolders, saveLibFolders } from '../model/Servers';
-import { DavAuth, DavUploadOutcome, davMkdir, davMove, davRemove, davPutFile, davErrorText } from '../model/DavWrite';
+import { DavAuth, DavUploadOutcome, davMkdir, davMove, davRemove, davPutFile, davErrorCodeKey } from '../model/DavWrite';
+import { SmbTarget, SftpTarget, NetOutcome, smbMkdir, smbRemove, smbRename, smbPutFile,
+  sftpMkdir, sftpRemove, sftpRename, sftpPutFile, netErrKey } from '../model/NetWrite';
+import { parseBookmarkJson, buildBookmarkJson, mergeBookmarks, BookmarkImportResult } from '../model/BookmarkIO';
 import { SyncConfig, SyncLogEntry, SYNC_CONFLICTS, defaultSyncConfig, loadSyncConfig, saveSyncConfig, exportNetworkSourcesPayload, importNetworkSourcesMerge, getSyncLog, runSync, testSyncConnection, syncAiProfiles, syncBookStateMark, davBrowseDirs, davCreateDir } from '../model/Sync';
 import { AiConfig, AiMessage, loadAiConfig, saveAiConfig, chatCompletion, listModels, testChat, aiConfigReady, PROTOCOL_OPENAI, PROTOCOL_ANTHROPIC, PROTOCOL_GOOGLE, defaultUrl, lastTruncated } from '../model/AiClient';
 import { AiVendorEntry, listVendors, activeVendorName, activeVendor, saveVendor, deleteVendor, exportAiPayload, importAiPayload, clearAiDeleted } from '../model/AiVendors';
@@ -55,7 +58,7 @@ import preferences from '@ohos.data.preferences';
 import bundleManager from '@ohos.bundle.bundleManager';
 import Want from '@ohos.app.ability.Want';
 import { BUILD_TIME, IS_DEBUG_BUILD } from '../model/BuildInfo';
-import { LANGS, LangOption, bcp47Of, nativeNameOf, migrateLangCode, localizedString } from '../model/Lang';
+import { LANGS, LangOption, bcp47Of, nativeNameOf, migrateLangCode, localizedString, localizedStringByName, isRtlLang } from '../model/Lang';
 import { initProState, isProUnlocked, purchasePro, restorePro, simulateRefund, stubPurchase,
   getChannelKind, getPurchaseTime, getOrderIdSuffix, ProPurchaseKind } from '../model/ProState';
 import { initAds, bannerVisible, maybeShowInterstitial, bannerParams, loadOptions, displayOpts,
@@ -277,6 +280,7 @@ struct Index {
   @State topTitle: string = this.L($r('app.string.tab_home'));
   /** left drawer visibility (Android DrawerLayout) */
   @State showDrawer: boolean = false;
+  @State uiRtl: boolean = false;   /* C4: mirror the chrome for RTL languages */
   /** modal overlay: 0=none 1=bookmarks 2=network(OPDS/WebDAV) 3=about */
   @State activeOverlay: number = 0;
   /** random reading quote shown in the drawer (refreshed each open) */
@@ -472,6 +476,23 @@ struct Index {
   /* round 4 B: playlists */
   @State showPlPick: boolean = false;      /* add-current-book picker */
   @State plAddPath: string = '';
+  @State plBatchPaths: string[] = [];      /* B7: multi-select playlist add */
+  /* B1: SMB/SFTP write dialog state (dav* reused via these op fields) */
+  @State netKind: string = '';             /* 'smb' | 'sftp' */
+  @State netNewName: string = '';
+  @State netRenameSrc: string = '';
+  @State netRenameTo: string = '';
+  @State netRenameIsDir: boolean = false;
+  @State netDeleteTargets: string[] = [];
+  @State netDeleteIsDir: boolean = false;
+  @State showNetNewDir: boolean = false;
+  @State showNetRename: boolean = false;
+  @State showNetDelete: boolean = false;
+  @State netBusy: boolean = false;
+  @State netOpMsg: string = '';
+  @State netOpOk: boolean = false;
+  @State netUploadName: string = '';
+  @State netUploadPct: number = -1;
   @State plPickName: string = '';
   @State plList: PlaylistMeta[] = [];
   @State showPlManage: boolean = false;    /* playlists management dialog */
@@ -625,6 +646,16 @@ struct Index {
   @State sftpSelected: number = -1;
   @State sftpPath: string = '';
   @State sftpEntries: DavListEntry[] = [];
+
+  /** A3-P0: runtime resource-key lookup (error codes). */
+  private LKey(name: string): string {
+    return localizedStringByName(getContext(this).resourceManager, name);
+  }
+
+  /** A3-P0: WebDAV/net failure text from the shared error vocabulary. */
+  private davErrMsg(code: number): string {
+    return this.LKey(davErrorCodeKey(code)).replace('%d', String(code));
+  }
 
   /* Round 6: resolve a string resource into a plain string */
   private L(r: Resource): string {
@@ -1002,6 +1033,7 @@ struct Index {
     /* Round 6: load the active profile before any profile-aware store opens */
     await initProfiles(ctx);
     this.settings = await loadSettings(ctx);
+    this.uiRtl = isRtlLang(this.settings.appLang);
     this.dictProviderList = parseDictProviders(this.settings.dictProviders);
     console.info(`[Index] Settings loaded: theme=${this.settings.theme} font=${this.settings.fontSize}`);
     /* Round 6: honor the preferred screen orientation */
@@ -2453,6 +2485,12 @@ struct Index {
    * startup window (Android OpenPrefetch parity). Remote URIs and convert-only
    * formats are skipped; failures fall through to the reader's own sync open. */
   private prefetchOpen(path: string): void {
+    /* 2026-12-04: disabled. An openDocumentAsync handle (worker-thread MuPDF
+     * context) renders EMPTY pages when its render runs on the main thread
+     * (observed on PDF/EPUB/TXT). Correctness beats the ~100ms open win. */
+    if (path.length >= 0) {
+      return;
+    }
     try {
       if (path.startsWith('remote://')) {
         return;
@@ -2462,7 +2500,7 @@ struct Index {
         return;
       }
       const ext = path.substring(dot + 1).toLowerCase();
-      if (ext === 'doc' || ext === 'docx' || ext === 'rtf' || ext === 'mht' || ext === 'mhtml'
+      if (ext === 'txt' || ext === 'doc' || ext === 'docx' || ext === 'rtf' || ext === 'mht' || ext === 'mhtml'
         || ext === 'azw' || ext === 'azw3' || ext === 'cbr' || ext === 'zip' || ext === 'okular') {
         return; /* converted/container formats: a pre-open of the source would miss */
       }
@@ -2568,6 +2606,7 @@ struct Index {
         }
         .width('100%').height(48)
         .backgroundColor(this.barColor())
+        .direction(this.uiRtl ? Direction.Rtl : Direction.Ltr)
 
         /* 2026-09-19: network browse (WebDAV/SMB/SFTP/OPDS) renders as a single
            full page above the tab content; the bar-height padding strip keeps
@@ -2704,6 +2743,16 @@ struct Index {
       }
       if (this.showDavDelete) {
         this.buildDavDeleteDialog()
+      }
+      /* B1: SMB/SFTP write dialogs */
+      if (this.showNetNewDir) {
+        this.buildNetNewDirDialog()
+      }
+      if (this.showNetRename) {
+        this.buildNetRenameDialog()
+      }
+      if (this.showNetDelete) {
+        this.buildNetDeleteDialog()
       }
 
       // ---- 阅读统计 chart dialog (Android stats chart popup) ----
@@ -3229,7 +3278,7 @@ struct Index {
       this.davOpOk = true;
       await this.webdavConnect();
     } else {
-      this.davOpMsg = davErrorText(code);
+      this.davOpMsg = this.davErrMsg(code);
       this.davOpOk = false;
     }
     tlog('dav_mkdir', 'code=' + code);
@@ -3256,7 +3305,7 @@ struct Index {
       this.davOpOk = true;
       await this.webdavConnect();
     } else {
-      this.davOpMsg = davErrorText(code);
+      this.davOpMsg = this.davErrMsg(code);
       this.davOpOk = false;
     }
     tlog('dav_rename', 'code=' + code);
@@ -3288,7 +3337,7 @@ struct Index {
       this.davOpMsg = this.L($r('app.string.dav_deleted_n')).replace('%d', String(ok));
       this.davOpOk = true;
     } else {
-      this.davOpMsg = davErrorText(lastCode) + ' (' + ok + ' / ' + fail + ')';
+      this.davOpMsg = this.davErrMsg(lastCode) + ' (' + ok + ' / ' + fail + ')';
       this.davOpOk = false;
     }
     await this.webdavConnect();
@@ -3364,7 +3413,7 @@ struct Index {
         probe = fs.openSync(srcUri, fs.OpenMode.READ_ONLY);
         const pst: fs.Stat = fs.statSync(probe.fd);
         if (pst.size > 100 * 1024 * 1024) {
-          this.davOpMsg = davErrorText(413);
+          this.davOpMsg = this.davErrMsg(413);
           this.davOpOk = false;
           tlog('dav_upload', 'code=413 size=' + pst.size);
           return;
@@ -3400,7 +3449,7 @@ struct Index {
         this.davOpOk = true;
         await this.webdavConnect();
       } else {
-        this.davOpMsg = davErrorText(out.code);
+        this.davOpMsg = this.davErrMsg(out.code);
         this.davOpOk = false;
       }
       tlog('dav_upload', 'code=' + out.code + ' size=' + out.size);
@@ -3408,7 +3457,7 @@ struct Index {
       this.davBusy = false;
       this.webdavProgress = -1;
       this.davUploadingName = '';
-      this.davOpMsg = davErrorText(-1);
+      this.davOpMsg = this.davErrMsg(-1);
       this.davOpOk = false;
       console.error('[Index] dav upload failed: ' + String(e));
     } finally {
@@ -6736,6 +6785,11 @@ tlog('download_start', 'name=' + fileName);    try {
               .onClick(() => {
                 this.batchMarkStatus(1);
               })
+            Button($r('app.string.pl_batch_add')).fontSize(11).height(26).backgroundColor(this.chipBg()).fontColor(this.txtPri())
+              .id('lib_batch_playlist')
+              .onClick(() => {
+                this.batchAddToPlaylist();
+              })
             Button($r('app.string.lib_batch_tag')).fontSize(11).height(26).backgroundColor(this.chipBg()).fontColor(this.txtPri())
               .id('lib_batch_tag')
               .onClick(() => {
@@ -7054,6 +7108,31 @@ tlog('download_start', 'name=' + fileName);    try {
   }
 
   /** Batch-mark selected books with a reading status (0/1/2). */
+  /** B7: add every selected book to an existing/new playlist. */
+  private batchAddToPlaylist(): void {
+    if (this.selSet.length === 0) {
+      return;
+    }
+    this.plBatchPaths = this.selSet.slice();
+    this.plAddPath = '';
+    this.plPickName = '';
+    this.refreshPlList();
+    this.showPlPick = true;
+  }
+
+  /** B7: add one or many paths to a playlist; returns the added count. */
+  private addPathsToPlaylist(name: string): number {
+    const paths: string[] = this.plBatchPaths.length > 0 ? this.plBatchPaths : [this.plAddPath];
+    let ok: number = 0;
+    for (let i = 0; i < paths.length; i++) {
+      if (addToPlaylist(getContext(this), name, paths[i])) {
+        ok++;
+      }
+    }
+    this.plBatchPaths = [];
+    return ok;
+  }
+
   async batchMarkStatus(status: number): Promise<void> {
     if (this.selSet.length === 0) {
       return;
@@ -9337,10 +9416,18 @@ tlog('download_start', 'name=' + fileName);    try {
               .width('100%')
               .padding({ top: 10, bottom: 10 })
               .onClick(() => {
-                const added = addToPlaylist(getContext(this), p.name, this.plAddPath);
-                promptAction.showToast({
-                  message: added ? '\u5DF2\u52A0\u5165\u300C' + p.name + '\u300D' : $r('app.string.pl_already')
-                });
+                const hadBatch: boolean = this.plBatchPaths.length > 0;
+                const added = this.addPathsToPlaylist(p.name);
+                if (hadBatch) {
+                  promptAction.showToast({
+                    message: this.L($r('app.string.pl_batch_done')).replace('%d', String(added))
+                  });
+                  this.exitSel();
+                } else {
+                  promptAction.showToast({
+                    message: added ? '\u5DF2\u52A0\u5165\u300C' + p.name + '\u300D' : $r('app.string.pl_already')
+                  });
+                }
                 this.showPlPick = false;
               })
             }, (p: PlaylistMeta) => p.name)
@@ -9364,7 +9451,7 @@ tlog('download_start', 'name=' + fileName);    try {
                 promptAction.showToast({ message: err });
                 return;
               }
-              addToPlaylist(getContext(this), this.plPickName.trim(), this.plAddPath);
+              this.addPathsToPlaylist(this.plPickName.trim());
               promptAction.showToast({ message: $r('app.string.pl_created_added') });
               this.showPlPick = false;
             })
@@ -9577,6 +9664,7 @@ tlog('download_start', 'name=' + fileName);    try {
         this.drawerNavItem($r('app.media.ic_book_open'), this.L($r('app.string.drawer_library')), 1)
         this.drawerNavItem($r('app.media.ic_folder'), this.L($r('app.string.tab_my_files')), 2)
         this.drawerNavItem($r('app.media.ic_bookmark'), this.L($r('app.string.sec_bookmarks')), 3)
+        this.drawerNavItem($r('app.media.ic_playlist'), this.L($r('app.string.audio_title')), 5)
       }
       .width('100%').margin({ top: 6 })
 
@@ -9608,6 +9696,7 @@ tlog('download_start', 'name=' + fileName);    try {
     .width(280)
     .height('100%')
     .backgroundColor(this.drawerBg())
+    .direction(this.uiRtl ? Direction.Rtl : Direction.Ltr)
   }
 
   /** One drawer nav row. target: 0=recent sub-page, 4=starred sub-page,
@@ -9637,6 +9726,11 @@ tlog('download_start', 'name=' + fileName);    try {
       } else if (target === 4) {
         /* 0.9.71: 我的珍藏 sub-page (Android FavoritesFragment2) */
         this.openStarredPage();
+      } else if (target === 5) {
+        /* C1: audiobook player page */
+        router.pushUrl({ url: 'pages/AudioPlayer' }).catch((e: Error) => {
+          console.error('[Index] audio page open failed: ' + e.message);
+        });
       }
       console.info(`[Index] Drawer nav: ${label}`);
     })
@@ -10299,6 +10393,89 @@ tlog('download_start', 'name=' + fileName);    try {
   /** 书签笔记 body (0.9.71 redesign, Android BookmarksFragment2 parity):
    *  toolbar 配置/搜索/视图 + by-book groups (default) or time-ordered
    *  entries; tapping a book opens its entries, each row deletable. */
+  /** B5: import an AppBookmark-compatible JSON (merge, path+page dedupe). */
+  private async importBookmarksJson(): Promise<void> {
+    try {
+      const ctx = getContext(this);
+      const dv = new picker.DocumentViewPicker(ctx);
+      const opts = new picker.DocumentSelectOptions();
+      opts.maxSelectNumber = 1;
+      opts.fileSuffixFilters = ['.json'];
+      const sel: string[] = await dv.select(opts);
+      if (sel === undefined || sel.length === 0) {
+        return;
+      }
+      const f = fs.openSync(sel[0], fs.OpenMode.READ_ONLY);
+      let text: string = '';
+      try {
+        const st: fs.Stat = fs.statSync(f.fd);
+        const buf: ArrayBuffer = new ArrayBuffer(st.size);
+        fs.readSync(f.fd, buf);
+        text = util.TextDecoder.create('utf-8').decodeToString(new Uint8Array(buf));
+      } finally {
+        fs.closeSync(f);
+      }
+      const incoming: Bookmark[] = parseBookmarkJson(text);
+      const cur: Bookmark[] = await exportBookmarks(ctx);
+      const res: BookmarkImportResult = mergeBookmarks(cur, incoming, (p: string): boolean => {
+        try {
+          return fs.accessSync(p);
+        } catch (e) {
+          return false;
+        }
+      });
+      await replaceBookmarks(ctx, res.list);
+      this.allBookmarks = await exportBookmarks(ctx);
+      promptAction.showToast({
+        message: this.L($r('app.string.bm_import_done'))
+          .replace('%d', String(res.added)).replace('%d', String(res.skipped))
+      });
+      tlog('bm_import', 'add=' + res.added + ' skip=' + res.skipped + ' bad=' + res.invalid);
+    } catch (e) {
+      promptAction.showToast({ message: this.L($r('app.string.common_export_failed')) });
+    }
+  }
+
+  /** B5: export every bookmark as AppBookmark-compatible JSON. */
+  private async exportBookmarksJson(): Promise<void> {
+    try {
+      const ctx = getContext(this);
+      const rows: Bookmark[] = await exportBookmarks(ctx);
+      const json: string = buildBookmarkJson(rows);
+      const day: string = new Date().toISOString().substring(0, 10).replace(/-/g, '');
+      const name: string = 'HowRead-bookmarks-' + day + '.json';
+      let dest: string = '';
+      try {
+        const dv = new picker.DocumentViewPicker(ctx);
+        const opts: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
+        opts.newFileNames = [name];
+        const uris: string[] = await dv.save(opts);
+        if (uris !== undefined && uris.length > 0) {
+          dest = uris[0];
+        }
+      } catch (e) {
+        dest = '';
+      }
+      if (dest.length === 0) {
+        const dir: string = ctx.filesDir + '/export';
+        if (!fs.accessSync(dir)) {
+          fs.mkdirSync(dir, true);
+        }
+        dest = dir + '/' + name;
+      }
+      const f = fs.openSync(dest, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      try {
+        fs.writeSync(f.fd, util.TextEncoder.create('utf-8').encodeInto(json).buffer);
+      } finally {
+        fs.closeSync(f);
+      }
+      promptAction.showToast({ message: this.L($r('app.string.bm_export_json')) + ': ' + name });
+      tlog('bm_export', 'n=' + rows.length);
+    } catch (e) {
+      promptAction.showToast({ message: this.L($r('app.string.common_export_failed')) });
+    }
+  }
+
   @Builder
   buildBookmarkList() {
     Column({ space: 8 }) {
@@ -10348,6 +10525,18 @@ tlog('download_start', 'name=' + fileName);    try {
       .height(42)
       .padding({ left: 12, right: 6 })
       .backgroundColor(this.cardBg())
+
+      /* B5: JSON import/export (functional superset of Android's stub) */
+      Row({ space: 10 }) {
+        Text($r('app.string.bm_import_json')).fontSize(11).fontColor(this.thm())
+          .id('bm_import_json')
+          .onClick(() => { this.importBookmarksJson(); })
+        Text($r('app.string.bm_export_json')).fontSize(11).fontColor('#2a7')
+          .id('bm_export_json')
+          .onClick(() => { this.exportBookmarksJson(); })
+        Blank()
+      }
+      .width('94%')
 
       if (this.showBmSearch) {
         Row({ space: 8 }) {
@@ -12467,6 +12656,33 @@ tlog('download_start', 'name=' + fileName);    try {
       Text('下载')
         .fontSize(13).fontColor('#2a7')
         .onClick(() => { this.remoteBatchStart(); })
+      if (this.remoteSelPanel === 'smb' || this.remoteSelPanel === 'sftp') {
+        Text($r('app.string.common_delete'))
+          .fontSize(13).fontColor('#e57373')
+          .id('net_batch_delete')
+          .onClick(() => {
+            if (this.remoteSelKeys.length > 0) {
+              this.netKind = this.remoteSelPanel;
+              this.netDeleteTargets = this.remoteSelKeys.slice();
+              this.netDeleteIsDir = false;
+              this.netOpMsg = '';
+              this.showNetDelete = true;
+            }
+          })
+        if (this.remoteSelKeys.length === 1) {
+          Text($r('app.string.common_rename'))
+            .fontSize(13).fontColor(this.thm())
+            .id('net_batch_rename')
+            .onClick(() => {
+              this.netKind = this.remoteSelPanel;
+              this.netRenameSrc = this.remoteSelKeys[0];
+              this.netRenameTo = this.netRenameSrc;
+              this.netRenameIsDir = false;
+              this.netOpMsg = '';
+              this.showNetRename = true;
+            })
+        }
+      }
       if (this.remoteSelPanel === 'webdav') {
         Text($r('app.string.common_delete'))
           .fontSize(13).fontColor('#e57373')
@@ -12685,6 +12901,362 @@ tlog('download_start', 'name=' + fileName);    try {
     promptAction.showToast({ message: `已下载 ${names.length} 本，成功 ${ok}，保存于 ${targetDir}` });
   }
 
+  /* ---- B1: SMB/SFTP write operations ---- */
+
+  private smbTarget(): SmbTarget {
+    const s = this.smbServers[this.smbSelected];
+    const t: SmbTarget = {
+      server: smbHostPort(s.host, s.port), share: s.share,
+      user: s.user, domain: s.domain, password: s.password
+    };
+    return t;
+  }
+
+  private sftpTarget(): SftpTarget {
+    const s = this.sftpServers[this.sftpSelected];
+    const t: SftpTarget = {
+      host: s.host, port: s.port, user: s.user, password: s.password,
+      keyPath: s.keyPath, keyPass: s.keyPass, trustAll: s.trustAll, fingerprint: s.fingerprint
+    };
+    return t;
+  }
+
+  /** Full remote path of a child name inside the current directory. */
+  private netPathOf(name: string): string {
+    if (this.netKind === 'smb') {
+      return this.smbPath.length > 0 ? this.smbPath + '/' + name : name;
+    }
+    return this.sftpPath === '/' ? '/' + name : this.sftpPath + '/' + name;
+  }
+
+  private netErrText(out: NetOutcome): string {
+    return this.LKey(netErrKey(out.code)).replace('%d', String(out.code));
+  }
+
+  private netNameBad(name: string): boolean {
+    return name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name === '.' || name === '..';
+  }
+
+  private refreshNet(): void {
+    if (this.netKind === 'smb') {
+      this.smbBrowse(this.smbPath);
+    } else {
+      this.sftpBrowse(this.sftpPath);
+    }
+  }
+
+  private netDirMenu(name: string, isSmb: boolean): void {
+    this.netKind = isSmb ? 'smb' : 'sftp';
+    this.netRenameSrc = name;
+    this.netRenameTo = name;
+    this.netRenameIsDir = true;
+    this.netOpMsg = '';
+    this.showNetRename = true;
+    tlog('net_dir_menu', this.netKind + ':' + name);
+  }
+
+  private async doNetMkdir(): Promise<void> {
+    const name: string = this.netNewName.trim();
+    if (name.length === 0 || this.netBusy) {
+      return;
+    }
+    if (this.netNameBad(name)) {
+      this.netOpMsg = this.L($r('app.string.dav_bad_name'));
+      this.netOpOk = false;
+      return;
+    }
+    this.netBusy = true;
+    const out: NetOutcome = this.netKind === 'smb'
+      ? await smbMkdir(this.smbTarget(), this.netPathOf(name))
+      : await sftpMkdir(this.sftpTarget(), this.netPathOf(name));
+    this.netBusy = false;
+    if (out.code === 0) {
+      this.showNetNewDir = false;
+      this.netNewName = '';
+      this.netOpMsg = this.L($r('app.string.dav_dir_created'));
+      this.netOpOk = true;
+      this.refreshNet();
+    } else {
+      this.netOpMsg = this.netErrText(out);
+      this.netOpOk = false;
+    }
+    tlog('net_mkdir', this.netKind + ' code=' + out.code);
+  }
+
+  private async doNetRename(): Promise<void> {
+    const to: string = this.netRenameTo.trim();
+    if (to.length === 0 || this.netBusy || to === this.netRenameSrc) {
+      return;
+    }
+    if (this.netNameBad(to)) {
+      this.netOpMsg = this.L($r('app.string.dav_bad_name'));
+      this.netOpOk = false;
+      return;
+    }
+    this.netBusy = true;
+    const from: string = this.netPathOf(this.netRenameSrc);
+    const dst: string = this.netPathOf(to);
+    const out: NetOutcome = this.netKind === 'smb'
+      ? await smbRename(this.smbTarget(), from, dst)
+      : await sftpRename(this.sftpTarget(), from, dst);
+    this.netBusy = false;
+    if (out.code === 0) {
+      this.showNetRename = false;
+      this.netOpMsg = this.L($r('app.string.net_renamed'));
+      this.netOpOk = true;
+      this.refreshNet();
+    } else {
+      this.netOpMsg = this.netErrText(out);
+      this.netOpOk = false;
+    }
+    tlog('net_rename', this.netKind + ' code=' + out.code);
+  }
+
+  private async doNetDelete(): Promise<void> {
+    if (this.netBusy || this.netDeleteTargets.length === 0) {
+      return;
+    }
+    this.netBusy = true;
+    let ok: number = 0;
+    let fail: number = 0;
+    let lastCode: number = 0;
+    for (let i = 0; i < this.netDeleteTargets.length; i++) {
+      const path: string = this.netPathOf(this.netDeleteTargets[i]);
+      const out: NetOutcome = this.netKind === 'smb'
+        ? await smbRemove(this.smbTarget(), path)
+        : await sftpRemove(this.sftpTarget(), path, this.netDeleteIsDir);
+      if (out.code === 0) {
+        ok++;
+      } else {
+        fail++;
+        lastCode = out.code;
+      }
+    }
+    this.netBusy = false;
+    this.showNetDelete = false;
+    this.netDeleteTargets = [];
+    this.remoteSelCancel();
+    if (fail === 0) {
+      this.netOpMsg = this.L($r('app.string.net_deleted_n')).replace('%d', String(ok));
+      this.netOpOk = true;
+    } else {
+      this.netOpMsg = this.davErrMsg(lastCode) + ' (' + ok + ' / ' + fail + ')';
+      this.netOpOk = false;
+    }
+    this.refreshNet();
+    tlog('net_delete', this.netKind + ' ok=' + ok + ' fail=' + fail);
+  }
+
+  private async doNetUpload(): Promise<void> {
+    if (this.netBusy) {
+      return;
+    }
+    let tmp: string = '';
+    try {
+      const ctx = getContext(this);
+      const dv = new picker.DocumentViewPicker(ctx);
+      const sel: string[] = await dv.select();
+      if (sel === undefined || sel.length === 0) {
+        return;
+      }
+      const srcUri: string = sel[0];
+      let name: string = srcUri.substring(srcUri.lastIndexOf('/') + 1);
+      try {
+        name = decodeURIComponent(name);
+      } catch (e2) { /* keep raw */ }
+      let probe: fs.File | undefined = undefined;
+      try {
+        probe = fs.openSync(srcUri, fs.OpenMode.READ_ONLY);
+        const pst: fs.Stat = fs.statSync(probe.fd);
+        if (pst.size > 100 * 1024 * 1024) {
+          this.netOpMsg = this.davErrMsg(413);
+          this.netOpOk = false;
+          tlog('net_upload', 'code=413 size=' + pst.size);
+          return;
+        }
+      } finally {
+        if (probe !== undefined) {
+          fs.closeSync(probe);
+        }
+      }
+      tmp = this.copyPickedToCache(srcUri, name);
+      if (tmp.length === 0) {
+        this.netOpMsg = this.L($r('app.string.dav_upload_failed'));
+        this.netOpOk = false;
+        return;
+      }
+      this.netBusy = true;
+      this.netUploadName = name;
+      this.netUploadPct = 0;
+      this.netOpMsg = this.L($r('app.string.dav_uploading')).replace('%s', name);
+      this.netOpOk = false;
+      const out: NetOutcome = this.netKind === 'smb'
+        ? await smbPutFile(this.smbTarget(), this.netPathOf(name), tmp,
+          (pct: number): void => { this.netUploadPct = pct; })
+        : await sftpPutFile(this.sftpTarget(), this.netPathOf(name), tmp,
+          (pct: number): void => { this.netUploadPct = pct; });
+      this.netBusy = false;
+      this.netUploadPct = -1;
+      this.netUploadName = '';
+      if (out.code === 0) {
+        this.netOpMsg = this.L($r('app.string.dav_uploaded')).replace('%s', name);
+        this.netOpOk = true;
+        this.refreshNet();
+      } else {
+        this.netOpMsg = this.netErrText(out);
+        this.netOpOk = false;
+      }
+      tlog('net_upload', this.netKind + ' code=' + out.code);
+    } catch (e) {
+      this.netBusy = false;
+      this.netUploadPct = -1;
+      this.netUploadName = '';
+      this.netOpMsg = this.davErrMsg(-1);
+      this.netOpOk = false;
+    } finally {
+      if (tmp.length > 0) {
+        try {
+          fs.unlinkSync(tmp);
+        } catch (e) { /* best effort */ }
+      }
+    }
+  }
+
+  /** Shared SMB/SFTP write action row. */
+  @Builder
+  netActionRow(kind: string) {
+    Column() {
+      Row({ space: 12 }) {
+        Text($r('app.string.dav_new_dir'))
+          .fontSize(12).fontColor(this.thm()).id('net_new_dir_' + kind)
+          .onClick(() => {
+            this.netKind = kind;
+            this.netNewName = '';
+            this.netOpMsg = '';
+            this.showNetNewDir = true;
+          })
+        Text($r('app.string.net_upload'))
+          .fontSize(12).fontColor('#2a7').id('net_upload_' + kind)
+          .onClick(() => {
+            this.netKind = kind;
+            this.doNetUpload();
+          })
+        Text($r('app.string.dav_refresh'))
+          .fontSize(12).fontColor('#1a6aa8').id('net_refresh_' + kind)
+          .onClick(() => {
+            this.netKind = kind;
+            this.refreshNet();
+          })
+        Blank()
+        if (this.netBusy) {
+          Text($r('app.string.dav_working')).fontSize(11).fontColor(this.txtFaint())
+        }
+      }
+      .width('90%')
+      .padding({ top: 4, bottom: 4 })
+
+      if (this.netOpMsg.length > 0) {
+        Text(this.netOpMsg)
+          .fontSize(11)
+          .fontColor(this.netOpOk ? '#2a7' : '#e57373')
+          .width('90%').maxLines(2)
+      }
+      if (this.netUploadPct >= 0 && this.netUploadName.length > 0) {
+        Text('\u2191 ' + this.netUploadName + ' ' + this.netUploadPct + '%')
+          .fontSize(11).fontColor('#3949AB').width('90%')
+        Progress({ value: this.netUploadPct, total: 100 })
+          .width('90%').height(6).margin({ top: 2, bottom: 2 })
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  buildNetNewDirDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column().width('100%').height('100%').backgroundColor('#66000000')
+        .onClick(() => { this.showNetNewDir = false; })
+      Column({ space: 10 }) {
+        Text($r('app.string.dav_new_dir')).fontSize(16).fontWeight(FontWeight.Bold)
+        TextInput({ text: this.netNewName, placeholder: $r('app.string.dav_name_hint') })
+          .fontSize(13).height(38).width('100%').id('net_new_name')
+          .onChange((v: string) => { this.netNewName = v; })
+        Row({ space: 10 }) {
+          Button($r('app.string.common_cancel')).layoutWeight(1).height(36)
+            .backgroundColor('#e0e0e0').fontColor('#333')
+            .onClick(() => { this.showNetNewDir = false; })
+          Button($r('app.string.common_ok')).layoutWeight(1).height(36)
+            .backgroundColor(this.thm()).fontColor(Color.White)
+            .id('net_new_ok')
+            .onClick(() => { this.doNetMkdir(); })
+        }.width('100%')
+      }
+      .width('78%').padding(16).backgroundColor(this.cardBg()).borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
+  @Builder
+  buildNetRenameDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column().width('100%').height('100%').backgroundColor('#66000000')
+        .onClick(() => { this.showNetRename = false; })
+      Column({ space: 10 }) {
+        Text($r('app.string.common_rename')).fontSize(16).fontWeight(FontWeight.Bold)
+        TextInput({ text: this.netRenameTo, placeholder: $r('app.string.dav_name_hint') })
+          .fontSize(13).height(38).width('100%').id('net_rename_input')
+          .onChange((v: string) => { this.netRenameTo = v; })
+        if (this.netRenameIsDir) {
+          Text($r('app.string.dav_delete_dir'))
+            .fontSize(12).fontColor('#e57373').id('net_rename_delete')
+            .onClick(() => {
+              this.showNetRename = false;
+              this.netDeleteTargets = [this.netRenameSrc];
+              this.netDeleteIsDir = true;
+              this.netOpMsg = '';
+              this.showNetDelete = true;
+            })
+        }
+        Row({ space: 10 }) {
+          Button($r('app.string.common_cancel')).layoutWeight(1).height(36)
+            .backgroundColor('#e0e0e0').fontColor('#333')
+            .onClick(() => { this.showNetRename = false; })
+          Button($r('app.string.common_ok')).layoutWeight(1).height(36)
+            .backgroundColor(this.thm()).fontColor(Color.White)
+            .id('net_rename_ok')
+            .onClick(() => { this.doNetRename(); })
+        }.width('100%')
+      }
+      .width('78%').padding(16).backgroundColor(this.cardBg()).borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
+  @Builder
+  buildNetDeleteDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column().width('100%').height('100%').backgroundColor('#66000000')
+        .onClick(() => { this.showNetDelete = false; })
+      Column({ space: 10 }) {
+        Text($r('app.string.common_delete')).fontSize(16).fontWeight(FontWeight.Bold)
+        Text(this.L($r('app.string.dav_confirm_delete'))
+          .replace('%d', String(this.netDeleteTargets.length)))
+          .fontSize(13).fontColor('#666').textAlign(TextAlign.Center)
+        Row({ space: 10 }) {
+          Button($r('app.string.common_cancel')).layoutWeight(1).height(36)
+            .backgroundColor('#e0e0e0').fontColor('#333')
+            .onClick(() => { this.showNetDelete = false; })
+          Button($r('app.string.common_delete')).layoutWeight(1).height(36)
+            .backgroundColor('#e57373').fontColor(Color.White)
+            .id('net_delete_ok')
+            .onClick(() => { this.doNetDelete(); })
+        }.width('100%')
+      }
+      .width('78%').padding(16).backgroundColor(this.cardBg()).borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
   /** Shared remote directory/file listing (SMB netSection 2 / SFTP netSection 3). */
   @Builder
   remoteEntriesList(isSmb: boolean) {
@@ -12731,7 +13303,10 @@ tlog('download_start', 'name=' + fileName);    try {
             }
           })
           .gesture(LongPressGesture({ repeat: false, duration: 500 }).onAction(() => {
-            if (!e.isDir) {
+            if (e.isDir) {
+              /* B1: long-press a folder -> rename / delete entry */
+              this.netDirMenu(e.name, isSmb);
+            } else {
               this.remoteSelEnter(isSmb ? 'smb' : 'sftp', e.name);
             }
           }))
@@ -12774,6 +13349,7 @@ tlog('download_start', 'name=' + fileName);    try {
             this.smbUp();
           })
         }
+        this.netActionRow('smb')
         this.remoteEntriesList(true)
       }
     }
@@ -12812,6 +13388,7 @@ tlog('download_start', 'name=' + fileName);    try {
             this.sftpUp();
           })
         }
+        this.netActionRow('sftp')
         this.remoteEntriesList(false)
       }
     }

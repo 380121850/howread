@@ -1,0 +1,4312 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "HowRead entry module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "HowRead reader for HarmonyOS"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "HowReadPro"
+    },
+    {
+      "name": "tab_home",
+      "value": "الصفحة الرئيسية"
+    },
+    {
+      "name": "tab_library",
+      "value": "رف الكتب"
+    },
+    {
+      "name": "drawer_library",
+      "value": "ملف"
+    },
+    {
+      "name": "tab_my_files",
+      "value": "ملف"
+    },
+    {
+      "name": "tab_prefs",
+      "value": "الإعدادات"
+    },
+    {
+      "name": "form_recent_label",
+      "value": "Recent Books"
+    },
+    {
+      "name": "form_recent_desc",
+      "value": "Continue reading from the home screen"
+    },
+    {
+      "name": "drawer_recent",
+      "value": "السجل"
+    },
+    {
+      "name": "drawer_opds",
+      "value": "Online Books"
+    },
+    {
+      "name": "drawer_bookmarks",
+      "value": "Bookmarks & Notes"
+    },
+    {
+      "name": "drawer_settings",
+      "value": "الإعدادات"
+    },
+    {
+      "name": "drawer_about",
+      "value": "عن التطبيق"
+    },
+    {
+      "name": "drawer_night",
+      "value": "وضع الليل"
+    },
+    {
+      "name": "drawer_exit",
+      "value": "الخروج من التطبيق"
+    },
+    {
+      "name": "common_cancel",
+      "value": "إلغاء الأمر"
+    },
+    {
+      "name": "common_ok",
+      "value": "حسنا"
+    },
+    {
+      "name": "common_save",
+      "value": "حفظ"
+    },
+    {
+      "name": "common_delete",
+      "value": "حذف"
+    },
+    {
+      "name": "ann_panel_title",
+      "value": "حاشية"
+    },
+    {
+      "name": "ann_empty",
+      "value": "(No annotations in this book; select text to add highlights/notes)"
+    },
+    {
+      "name": "ann_scan",
+      "value": "Scanning annotations..."
+    },
+    {
+      "name": "menu_annotations",
+      "value": "Annotation List"
+    },
+    {
+      "name": "menu_thumbs",
+      "value": "Page Thumbnails"
+    },
+    {
+      "name": "menu_history",
+      "value": "Back to Last Position"
+    },
+    {
+      "name": "menu_history_empty",
+      "value": "No earlier reading position"
+    },
+    {
+      "name": "menu_split_on",
+      "value": "Page Split: On"
+    },
+    {
+      "name": "menu_split_off",
+      "value": "Page Split: Off"
+    },
+    {
+      "name": "menu_contrast",
+      "value": "تناقض"
+    },
+    {
+      "name": "thumb_title",
+      "value": "Page Thumbnails"
+    },
+    {
+      "name": "thumb_rendering",
+      "value": "Rendering thumbnails..."
+    },
+    {
+      "name": "thumb_empty",
+      "value": "(No thumbnails)"
+    },
+    {
+      "name": "thumb_prev",
+      "value": "◀ Prev Group"
+    },
+    {
+      "name": "thumb_next",
+      "value": "Next Group ▶"
+    },
+    {
+      "name": "lock_biometric",
+      "value": "Unlock with Biometrics"
+    },
+    {
+      "name": "pref_tab_top",
+      "value": "الجانب العلوي"
+    },
+    {
+      "name": "pref_tab_bottom",
+      "value": "الجانب السفلي"
+    },
+    {
+      "name": "pref_topbar_info",
+      "value": "Top Bar Clock/Battery:"
+    },
+    {
+      "name": "pref_biometric",
+      "value": "Biometric Unlock:"
+    },
+    {
+      "name": "pref_biometric_na",
+      "value": "(Not supported or not enrolled)"
+    },
+    {
+      "name": "dav_up",
+      "value": "⬆ Parent Directory"
+    },
+    {
+      "name": "shared_saved",
+      "value": "Shared text saved as a book"
+    },
+    {
+      "name": "biom_title",
+      "value": "Unlock HowRead"
+    },
+    {
+      "name": "biom_na",
+      "value": "Biometrics unavailable"
+    },
+    {
+      "name": "form_tts_label",
+      "value": "TTS Playback"
+    },
+    {
+      "name": "form_tts_desc",
+      "value": "Control text-to-speech playback"
+    },
+    {
+      "name": "biom_fail",
+      "value": "Verification failed"
+    },
+    {
+      "name": "about_based",
+      "value": "Ported from the Android version"
+    },
+    {
+      "name": "about_brand",
+      "value": "HowRead"
+    },
+    {
+      "name": "about_engine",
+      "value": "MuPDF 1.23.7 engine · multi-format reading"
+    },
+    {
+      "name": "about_version",
+      "value": "HarmonyOS port 1.0.0"
+    },
+    {
+      "name": "action_fullscreen",
+      "value": "تكبير الشاشة"
+    },
+    {
+      "name": "action_next_page",
+      "value": "الصفحة التالية"
+    },
+    {
+      "name": "action_prev_page",
+      "value": "الصفحة السابقة"
+    },
+    {
+      "name": "ai_config_title",
+      "value": "AI model"
+    },
+    {
+      "name": "ai_intro_book",
+      "value": "AI book intro"
+    },
+    {
+      "name": "ai_intro_generating",
+      "value": "Generating intro…"
+    },
+    {
+      "name": "ai_intro_saved",
+      "value": "AI intro saved to notes"
+    },
+    {
+      "name": "ai_intro_title",
+      "value": "AI intro"
+    },
+    {
+      "name": "ai_key",
+      "value": "مفتاح API"
+    },
+    {
+      "name": "ai_list_models",
+      "value": "List models"
+    },
+    {
+      "name": "ai_max_tokens",
+      "value": "أقصى عدد الأشباه الكلمات"
+    },
+    {
+      "name": "ai_model",
+      "value": "Model"
+    },
+    {
+      "name": "ai_models_failed",
+      "value": "List models failed"
+    },
+    {
+      "name": "ai_models_failed2",
+      "value": "List models failed: "
+    },
+    {
+      "name": "ai_models_found",
+      "value": "Found "
+    },
+    {
+      "name": "ai_not_configured",
+      "value": "Configure an AI model in Preferences first"
+    },
+    {
+      "name": "ai_notes",
+      "value": "AI notes"
+    },
+    {
+      "name": "ai_notes_empty",
+      "value": "(None yet; select text and send to AI, or use AI translate)"
+    },
+    {
+      "name": "ai_openai_compat",
+      "value": "متوافق مع OpenAI"
+    },
+    {
+      "name": "ai_protocol",
+      "value": "البروتوكول"
+    },
+    {
+      "name": "ai_provider",
+      "value": "Provider"
+    },
+    {
+      "name": "ai_request_failed",
+      "value": "Request failed: "
+    },
+    {
+      "name": "ai_requesting",
+      "value": "Requesting model…"
+    },
+    {
+      "name": "ai_saved",
+      "value": "AI configuration saved"
+    },
+    {
+      "name": "ai_test_failed2",
+      "value": "Test failed: "
+    },
+    {
+      "name": "ai_test_hint",
+      "value": "اكتب النص لتجربة النموذج"
+    },
+    {
+      "name": "ai_thinking",
+      "value": "وضع التفكير (يظهر التفكير، مبدئيًا معطل)"
+    },
+    {
+      "name": "ai_url",
+      "value": "API URL"
+    },
+    {
+      "name": "aichat_answer",
+      "value": "إجابة الذكاء الاصطناعي"
+    },
+    {
+      "name": "aichat_answer_hint",
+      "value": "(The model answer appears here after you tap Send)"
+    },
+    {
+      "name": "aichat_no_text",
+      "value": "Enter or paste text first"
+    },
+    {
+      "name": "aichat_not_configured",
+      "value": "Configure an AI model in Preferences - General first"
+    },
+    {
+      "name": "aichat_not_configured2",
+      "value": "No AI model configured; fill in the API info in Preferences - General first"
+    },
+    {
+      "name": "aichat_q",
+      "value": "Q: "
+    },
+    {
+      "name": "aichat_question_example",
+      "value": "e.g. What does this passage mean?"
+    },
+    {
+      "name": "aichat_question_hint",
+      "value": "سؤالك (اختياري، فارغ = شرح النص)"
+    },
+    {
+      "name": "aichat_saved",
+      "value": "Saved to notes"
+    },
+    {
+      "name": "aichat_send",
+      "value": "إرسال"
+    },
+    {
+      "name": "aichat_text_hint",
+      "value": "نص المختار (قابل للتعديل)"
+    },
+    {
+      "name": "aichat_text_placeholder",
+      "value": "Type or paste text…"
+    },
+    {
+      "name": "aichat_title",
+      "value": "AI Q&A"
+    },
+    {
+      "name": "anim_curl",
+      "value": "Curl"
+    },
+    {
+      "name": "anim_fade",
+      "value": "Fade"
+    },
+    {
+      "name": "anim_slide",
+      "value": "Slide"
+    },
+    {
+      "name": "ann_highlight",
+      "value": "تسليط الضوء على النص"
+    },
+    {
+      "name": "ann_ink",
+      "value": "Ink"
+    },
+    {
+      "name": "app_cache_manage",
+      "value": "Cache management"
+    },
+    {
+      "name": "cache_calculating",
+      "value": "Calculating cache usage..."
+    },
+    {
+      "name": "cache_usage_online",
+      "value": "Online reading cache: "
+    },
+    {
+      "name": "cache_usage_convert",
+      "value": "Convert cache: "
+    },
+    {
+      "name": "cache_usage_temp",
+      "value": "Temp files: "
+    },
+    {
+      "name": "cache_usage_runtime",
+      "value": "App runtime cache: "
+    },
+    {
+      "name": "cache_usage_total",
+      "value": "Total: "
+    },
+    {
+      "name": "cache_size_limit",
+      "value": "Cache size cap (MB)"
+    },
+    {
+      "name": "cache_clear_all",
+      "value": "Clear all caches"
+    },
+    {
+      "name": "cache_clear_warn",
+      "value": "Delete the online reading cache, convert cache, temp files and runtime cache?\nBook files and settings are not affected."
+    },
+    {
+      "name": "cache_save_limit",
+      "value": "Save cap"
+    },
+    {
+      "name": "cache_cleared",
+      "value": "Caches cleared"
+    },
+    {
+      "name": "cache_limit_invalid",
+      "value": "Invalid cap value"
+    },
+    {
+      "name": "cache_limit_saved",
+      "value": "Cache cap saved"
+    },
+    {
+      "name": "backup_import",
+      "value": "استيراد ..."
+    },
+    {
+      "name": "backup_migrate",
+      "value": "الهجرة"
+    },
+    {
+      "name": "msg_migration",
+      "value": "Transfer the HowRead folder to another device to migrate your data."
+    },
+    {
+      "name": "msg_backup_warn",
+      "value": "We recommend exporting (backing up) before migration."
+    },
+    {
+      "name": "migrate_start",
+      "value": "بدء الترحيل"
+    },
+    {
+      "name": "migrate_from_hint",
+      "value": "From path prefix"
+    },
+    {
+      "name": "migrate_to_hint",
+      "value": "To path prefix"
+    },
+    {
+      "name": "migrate_invalid",
+      "value": "Paths must be absolute and different"
+    },
+    {
+      "name": "migrate_done_fmt",
+      "value": "Migrated %d entries"
+    },
+    {
+      "name": "backup_exported",
+      "value": "Exported: "
+    },
+    {
+      "name": "backup_import_warn",
+      "value": "Import replaces current settings, shelf and bookmarks. Continue?"
+    },
+    {
+      "name": "backup_restored_fmt",
+      "value": "Restored: %d books with bookmarks"
+    },
+    {
+      "name": "set_audio_folder",
+      "value": "مجلد كتب صوتية"
+    },
+    {
+      "name": "backup_export",
+      "value": "تصدير ..."
+    },
+    {
+      "name": "backup_invalid",
+      "value": "Invalid backup file"
+    },
+    {
+      "name": "backup_restore",
+      "value": "Restore backup"
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "Restore failed (export first)"
+    },
+    {
+      "name": "bm_empty_index",
+      "value": "No bookmarks yet; tap 🔖 in the reader to add"
+    },
+    {
+      "name": "bm_no_match",
+      "value": "No matches"
+    },
+    {
+      "name": "bm_search_placeholder",
+      "value": "Search bookmarks..."
+    },
+    {
+      "name": "bookmarks_empty",
+      "value": "No bookmarks yet"
+    },
+    {
+      "name": "bookmarks_empty_alt",
+      "value": "No bookmarks yet; tap \\u{1F516} in the reader to add"
+    },
+    {
+      "name": "browse_books",
+      "value": "Readable files"
+    },
+    {
+      "name": "browse_delete",
+      "value": "حذف"
+    },
+    {
+      "name": "browse_empty",
+      "value": "Empty folder"
+    },
+    {
+      "name": "browse_files",
+      "value": "Files / folders"
+    },
+    {
+      "name": "browse_folder_name",
+      "value": "Folder name"
+    },
+    {
+      "name": "browse_grid_btn",
+      "value": "شبكة"
+    },
+    {
+      "name": "browse_imported",
+      "value": "Imported books (library)"
+    },
+    {
+      "name": "browse_library_folder",
+      "value": "مجلدات المكتبة"
+    },
+    {
+      "name": "browse_list_btn",
+      "value": "قائمة"
+    },
+    {
+      "name": "browse_new_folder",
+      "value": "مجلد جديد"
+    },
+    {
+      "name": "browse_opds",
+      "value": "المعارض الإلكترونية (OPDS)"
+    },
+    {
+      "name": "browse_open",
+      "value": "\\u{1F4C4} Open"
+    },
+    {
+      "name": "browse_rename",
+      "value": "إعادة تسمية"
+    },
+    {
+      "name": "browse_search_docs",
+      "value": "Search across documents"
+    },
+    {
+      "name": "browser_unavailable",
+      "value": "Cannot open the browser"
+    },
+    {
+      "name": "card_starred",
+      "value": "★ Starred"
+    },
+    {
+      "name": "chip_all",
+      "value": "كل الكتب"
+    },
+    {
+      "name": "chip_finished",
+      "value": "Finished"
+    },
+    {
+      "name": "chip_playlist",
+      "value": "قوائم التشغيل"
+    },
+    {
+      "name": "chip_reading",
+      "value": "قيد القراءة"
+    },
+    {
+      "name": "chip_star_off",
+      "value": "☆ Starred"
+    },
+    {
+      "name": "chip_star_on",
+      "value": "★ Starred"
+    },
+    {
+      "name": "chip_unread",
+      "value": "غير قراءة"
+    },
+    {
+      "name": "common_account",
+      "value": "Account"
+    },
+    {
+      "name": "common_add",
+      "value": "إضافة"
+    },
+    {
+      "name": "common_apply",
+      "value": "تنفيذ"
+    },
+    {
+      "name": "common_close",
+      "value": "إغلاق"
+    },
+    {
+      "name": "common_confirm",
+      "value": "حسنا"
+    },
+    {
+      "name": "common_create",
+      "value": "Create"
+    },
+    {
+      "name": "common_default",
+      "value": "افتراضي"
+    },
+    {
+      "name": "common_done",
+      "value": "Done"
+    },
+    {
+      "name": "common_download",
+      "value": "تحميل"
+    },
+    {
+      "name": "common_empty",
+      "value": "No content"
+    },
+    {
+      "name": "common_exit",
+      "value": "الخروج من التطبيق"
+    },
+    {
+      "name": "common_export_failed",
+      "value": "Export failed"
+    },
+    {
+      "name": "common_load_failed",
+      "value": "Load failed"
+    },
+    {
+      "name": "common_loading",
+      "value": "Loading…"
+    },
+    {
+      "name": "common_more",
+      "value": "أكثر"
+    },
+    {
+      "name": "common_name",
+      "value": "اسم"
+    },
+    {
+      "name": "common_new",
+      "value": "New"
+    },
+    {
+      "name": "common_new_name",
+      "value": "New name"
+    },
+    {
+      "name": "common_off",
+      "value": "غير مفعّل"
+    },
+    {
+      "name": "common_on",
+      "value": "مفعّل"
+    },
+    {
+      "name": "common_open",
+      "value": "Open"
+    },
+    {
+      "name": "common_password",
+      "value": "كلمه السر"
+    },
+    {
+      "name": "common_refresh",
+      "value": "Refresh"
+    },
+    {
+      "name": "common_rename",
+      "value": "إعادة تسمية"
+    },
+    {
+      "name": "common_reset",
+      "value": "إعادة تعيين"
+    },
+    {
+      "name": "restore_default_config",
+      "value": "Restore default config"
+    },
+    {
+      "name": "common_save_failed",
+      "value": "Save failed"
+    },
+    {
+      "name": "common_search",
+      "value": "بحث"
+    },
+    {
+      "name": "common_switch",
+      "value": "Switch"
+    },
+    {
+      "name": "common_test_connection",
+      "value": "اختبار الاتصال"
+    },
+    {
+      "name": "common_test_failed",
+      "value": "Test failed"
+    },
+    {
+      "name": "common_unknown",
+      "value": "Unknown"
+    },
+    {
+      "name": "common_unlock",
+      "value": "Unlock"
+    },
+    {
+      "name": "dash_empty",
+      "value": "No content or load failed"
+    },
+    {
+      "name": "dash_no_bookmarks",
+      "value": "No bookmarks or notes"
+    },
+    {
+      "name": "dav_add",
+      "value": "إضافة خادم WebDAV"
+    },
+    {
+      "name": "dav_cloud_title",
+      "value": "☁ WebDAV drive"
+    },
+    {
+      "name": "dav_deleted",
+      "value": "WebDAV server deleted"
+    },
+    {
+      "name": "dav_download_error",
+      "value": "Download error"
+    },
+    {
+      "name": "dav_download_failed",
+      "value": "Download failed: "
+    },
+    {
+      "name": "dav_downloaded",
+      "value": "Downloaded: "
+    },
+    {
+      "name": "dav_edit",
+      "value": "Edit WebDAV server"
+    },
+    {
+      "name": "dav_name_hint",
+      "value": "اسم"
+    },
+    {
+      "name": "dav_none",
+      "value": "No servers yet"
+    },
+    {
+      "name": "dav_saved",
+      "value": "WebDAV server saved"
+    },
+    {
+      "name": "dav_up_dir",
+      "value": "⬆ Parent folder"
+    },
+    {
+      "name": "dav_url_required",
+      "value": "WebDAV URL cannot be empty"
+    },
+    {
+      "name": "drawer_config",
+      "value": "الملف الشخصي"
+    },
+    {
+      "name": "drawer_exit_app",
+      "value": "Exit app"
+    },
+    {
+      "name": "drawer_tagline",
+      "value": "Worth reading, read well"
+    },
+    {
+      "name": "export_hint",
+      "value": "Includes bookmarks and AI notes, each with position and time"
+    },
+    {
+      "name": "export_title",
+      "value": "Export notes & bookmarks"
+    },
+    {
+      "name": "font_mono",
+      "value": "Mono"
+    },
+    {
+      "name": "font_sans",
+      "value": "Sans"
+    },
+    {
+      "name": "font_serif",
+      "value": "Serif"
+    },
+    {
+      "name": "info_failed",
+      "value": "Failed to get document info"
+    },
+    {
+      "name": "jump_go",
+      "value": "ذهاب"
+    },
+    {
+      "name": "jump_title",
+      "value": "ذهاب الى الصفحة"
+    },
+    {
+      "name": "lang_auto",
+      "value": "Auto detect"
+    },
+    {
+      "name": "lang_de",
+      "value": "German"
+    },
+    {
+      "name": "lang_en",
+      "value": "الإنجليزية"
+    },
+    {
+      "name": "lang_es",
+      "value": "Spanish"
+    },
+    {
+      "name": "lang_fr",
+      "value": "French"
+    },
+    {
+      "name": "lang_ja",
+      "value": "اليابانية"
+    },
+    {
+      "name": "lang_ru",
+      "value": "Russian"
+    },
+    {
+      "name": "lang_zh",
+      "value": "الصينية"
+    },
+    {
+      "name": "lib_empty",
+      "value": "No reading history yet"
+    },
+    {
+      "name": "lib_empty_import",
+      "value": "No reading history yet; tap ＋ to import books"
+    },
+    {
+      "name": "lib_filter",
+      "value": "بحث"
+    },
+    {
+      "name": "lib_import",
+      "value": "إدخال الكتب"
+    },
+    {
+      "name": "lib_select_all",
+      "value": "اختر الكل"
+    },
+    {
+      "name": "lib_tags",
+      "value": "بطاقة"
+    },
+    {
+      "name": "lock_placeholder",
+      "value": "كلمه السر"
+    },
+    {
+      "name": "lock_title",
+      "value": "App locked; enter the passcode"
+    },
+    {
+      "name": "menu_mark_finished",
+      "value": "أشر إلى أنه مقروء"
+    },
+    {
+      "name": "menu_mark_reading",
+      "value": "أشر إلى أنه قيد القراءة"
+    },
+    {
+      "name": "menu_mark_unread",
+      "value": "Mark as unread (clear progress)"
+    },
+    {
+      "name": "menu_rsvp",
+      "value": "⚡ Speed read"
+    },
+    {
+      "name": "menu_settings",
+      "value": "⚙ Settings"
+    },
+    {
+      "name": "menu_star",
+      "value": "Star"
+    },
+    {
+      "name": "menu_tts",
+      "value": "🔊 TTS"
+    },
+    {
+      "name": "menu_unstar",
+      "value": "Unstar"
+    },
+    {
+      "name": "mode_horizontal",
+      "value": "أفقي"
+    },
+    {
+      "name": "mode_vertical",
+      "value": "عمودي"
+    },
+    {
+      "name": "opds_add",
+      "value": "Add OPDS catalog"
+    },
+    {
+      "name": "opds_back",
+      "value": "الى الخلف"
+    },
+    {
+      "name": "opds_custom",
+      "value": "Custom OPDS URL"
+    },
+    {
+      "name": "opds_deleted",
+      "value": "OPDS catalog deleted"
+    },
+    {
+      "name": "opds_edit",
+      "value": "Edit OPDS catalog"
+    },
+    {
+      "name": "opds_name_hint",
+      "value": "Name (e.g. Project Gutenberg)"
+    },
+    {
+      "name": "opds_none",
+      "value": "No catalogs yet"
+    },
+    {
+      "name": "opds_saved",
+      "value": "OPDS catalog saved"
+    },
+    {
+      "name": "opds_star_title",
+      "value": "★ OPDS catalogs"
+    },
+    {
+      "name": "opds_title",
+      "value": "OPDS catalogs"
+    },
+    {
+      "name": "opds_url_required",
+      "value": "OPDS URL cannot be empty"
+    },
+    {
+      "name": "orient_auto",
+      "value": "تلقائي"
+    },
+    {
+      "name": "orient_landscape",
+      "value": "أفقي"
+    },
+    {
+      "name": "orient_portrait",
+      "value": "شاقولي"
+    },
+    {
+      "name": "page_double",
+      "value": "Double"
+    },
+    {
+      "name": "page_music",
+      "value": "Music"
+    },
+    {
+      "name": "page_single",
+      "value": "Single"
+    },
+    {
+      "name": "pl_add",
+      "value": "أضف إلى قائمة التشغيل"
+    },
+    {
+      "name": "pl_already",
+      "value": "Already in this playlist"
+    },
+    {
+      "name": "pl_created_added",
+      "value": "Created and added"
+    },
+    {
+      "name": "pl_delete",
+      "value": "Delete playlist"
+    },
+    {
+      "name": "pl_empty",
+      "value": "No playlists yet; create one below"
+    },
+    {
+      "name": "pl_new_add",
+      "value": "New playlist & add"
+    },
+    {
+      "name": "pl_new_name",
+      "value": "New playlist name"
+    },
+    {
+      "name": "pl_no_items",
+      "value": "No books in this playlist"
+    },
+    {
+      "name": "pl_not_in_library",
+      "value": "This book is not in the library"
+    },
+    {
+      "name": "pl_play_first",
+      "value": "Play first"
+    },
+    {
+      "name": "pl_title",
+      "value": "قوائم التشغيل"
+    },
+    {
+      "name": "prof_created",
+      "value": "Profile created; tap Switch to use it"
+    },
+    {
+      "name": "prof_hint",
+      "value": "Each profile has its own library, bookmarks, notes and reading settings"
+    },
+    {
+      "name": "prof_hint2",
+      "value": "(Multiple profiles, Android Profile parity)"
+    },
+    {
+      "name": "prof_invalid",
+      "value": "Invalid or duplicate profile name"
+    },
+    {
+      "name": "prof_new_name",
+      "value": "New profile name"
+    },
+    {
+      "name": "prof_nodelete",
+      "value": "The default profile cannot be deleted"
+    },
+    {
+      "name": "prof_title",
+      "value": "جذر الملف الشخصي"
+    },
+    {
+      "name": "pwd_dialog_hint",
+      "value": "Enter the password to read this document"
+    },
+    {
+      "name": "pwd_dialog_title",
+      "value": "🔒 Encrypted document"
+    },
+    {
+      "name": "pwd_unlock_failed",
+      "value": "Unlock failed"
+    },
+    {
+      "name": "pwd_wrong",
+      "value": "Wrong password, try again"
+    },
+    {
+      "name": "quality_balanced",
+      "value": "Balanced"
+    },
+    {
+      "name": "quality_fast",
+      "value": "Fast"
+    },
+    {
+      "name": "quality_high",
+      "value": "حاد"
+    },
+    {
+      "name": "quick_bookmark",
+      "value": "مرجعية سريعة"
+    },
+    {
+      "name": "range_month",
+      "value": "الشهر"
+    },
+    {
+      "name": "range_week",
+      "value": "الأسبوع"
+    },
+    {
+      "name": "range_year",
+      "value": "عام"
+    },
+    {
+      "name": "reader_autoflip",
+      "value": "Auto flip:"
+    },
+    {
+      "name": "reader_autoscroll",
+      "value": "Auto scroll:"
+    },
+    {
+      "name": "reader_bgimage",
+      "value": "خلفية"
+    },
+    {
+      "name": "reader_bgimage_on",
+      "value": "خلفية"
+    },
+    {
+      "name": "reader_bluelight",
+      "value": "Blue light:"
+    },
+    {
+      "name": "reader_bookmark",
+      "value": "اضافة للمفضلة"
+    },
+    {
+      "name": "reader_brightness",
+      "value": "الإضاءة"
+    },
+    {
+      "name": "reader_brightness_n",
+      "value": "الإضاءة"
+    },
+    {
+      "name": "reader_contents",
+      "value": "محتوى الكتاب"
+    },
+    {
+      "name": "reader_crop",
+      "value": "Crop:"
+    },
+    {
+      "name": "reader_del_first",
+      "value": "Delete rule 1"
+    },
+    {
+      "name": "reader_export",
+      "value": "تصدير ..."
+    },
+    {
+      "name": "reader_file_info",
+      "value": "📄 File info"
+    },
+    {
+      "name": "reader_fs_enter",
+      "value": "مفعّل"
+    },
+    {
+      "name": "reader_fullscreen",
+      "value": "Full screen:"
+    },
+    {
+      "name": "reader_gestures",
+      "value": "Gesture config"
+    },
+    {
+      "name": "reader_menu",
+      "value": "قائمة طعام"
+    },
+    {
+      "name": "reader_mode",
+      "value": "Mode:"
+    },
+    {
+      "name": "reader_night",
+      "value": "ليل"
+    },
+    {
+      "name": "reader_page",
+      "value": "Page:"
+    },
+    {
+      "name": "reader_settings",
+      "value": "إعدادات القراءة"
+    },
+    {
+      "name": "reader_share",
+      "value": "مشاركة"
+    },
+    {
+      "name": "reader_text_replace",
+      "value": "Text replace"
+    },
+    {
+      "name": "reader_toc",
+      "value": "محتوى الكتاب"
+    },
+    {
+      "name": "reader_toc_empty",
+      "value": "(No TOC)"
+    },
+    {
+      "name": "reader_typography",
+      "value": "Typography"
+    },
+    {
+      "name": "reader_zone_center",
+      "value": "Center zone:"
+    },
+    {
+      "name": "reader_zone_left",
+      "value": "Left zone:"
+    },
+    {
+      "name": "reader_zone_right",
+      "value": "Right zone:"
+    },
+    {
+      "name": "reminder_prefix",
+      "value": "Reading for "
+    },
+    {
+      "name": "repl_export",
+      "value": "📥 Export text"
+    },
+    {
+      "name": "repl_find_placeholder",
+      "value": "Find text..."
+    },
+    {
+      "name": "repl_hint",
+      "value": "Note: only for reflowable documents (EPUB/HTML)"
+    },
+    {
+      "name": "repl_replace",
+      "value": "Replace with..."
+    },
+    {
+      "name": "repl_title",
+      "value": "Text replace (reflow)"
+    },
+    {
+      "name": "rsvp_hint",
+      "value": "Auto-advances to the next page when finished · manual page turns reset it"
+    },
+    {
+      "name": "rsvp_pause",
+      "value": "يوقف"
+    },
+    {
+      "name": "rsvp_resume",
+      "value": "▶ Resume"
+    },
+    {
+      "name": "rsvp_speed",
+      "value": "سرعة"
+    },
+    {
+      "name": "rsvp_start",
+      "value": "▶ Start"
+    },
+    {
+      "name": "rsvp_stop",
+      "value": "⏹ Stop"
+    },
+    {
+      "name": "rsvp_switch_tts",
+      "value": "🔊 To TTS"
+    },
+    {
+      "name": "rsvp_title",
+      "value": "القراءة السريعة (RSVP)"
+    },
+    {
+      "name": "search_placeholder",
+      "value": "Search..."
+    },
+    {
+      "name": "sec_bookmarks",
+      "value": "Bookmarks & notes"
+    },
+    {
+      "name": "sec_favorites",
+      "value": "تألق"
+    },
+    {
+      "name": "sec_online",
+      "value": "Online catalogs"
+    },
+    {
+      "name": "sec_recent",
+      "value": "السجل"
+    },
+    {
+      "name": "sec_stats",
+      "value": "إحصاءات القراءة"
+    },
+    {
+      "name": "sel_add_bookmark",
+      "value": "اضافة للمفضلة"
+    },
+    {
+      "name": "sel_ai_todo",
+      "value": "AI features coming in a later version"
+    },
+    {
+      "name": "sel_copied_fallback",
+      "value": "Copied to clipboard (system share unavailable)"
+    },
+    {
+      "name": "sel_copy",
+      "value": "نسخ"
+    },
+    {
+      "name": "sel_inbook_search",
+      "value": "Search in book"
+    },
+    {
+      "name": "sel_none",
+      "value": "No text selected"
+    },
+    {
+      "name": "sel_note",
+      "value": "المرجعية مع النص"
+    },
+    {
+      "name": "sel_note_hint",
+      "value": "Note content"
+    },
+    {
+      "name": "sel_pick",
+      "value": "Select text"
+    },
+    {
+      "name": "sel_send_ai",
+      "value": "إرسال إلى الذكاء الاصطناعي"
+    },
+    {
+      "name": "sel_squiggly",
+      "value": "Squiggly"
+    },
+    {
+      "name": "sel_text",
+      "value": "نص"
+    },
+    {
+      "name": "sel_underline",
+      "value": "التأكيد على النص"
+    },
+    {
+      "name": "sel_web_dict",
+      "value": "قاموس الويب (أكسفورد ، ...)"
+    },
+    {
+      "name": "sel_web_search",
+      "value": "بحث الويب (Google ، ...)"
+    },
+    {
+      "name": "set_ai_model",
+      "value": "AI model"
+    },
+    {
+      "name": "set_app_lock",
+      "value": "طلب كلمة مرور عند بدء تشغيل التطبيق"
+    },
+    {
+      "name": "set_app_lock_hint",
+      "value": "(Fingerprint / passcode)"
+    },
+    {
+      "name": "set_autoscan",
+      "value": "ابحث عن الكتب الجديدة عند الإطلاق"
+    },
+    {
+      "name": "set_autoscan_hint",
+      "value": "(Scan device folders for books on startup)"
+    },
+    {
+      "name": "set_biometric_hint",
+      "value": "(Fingerprint / face; falls back to passcode)"
+    },
+    {
+      "name": "set_cover_columns",
+      "value": "عدد الأعمدة"
+    },
+    {
+      "name": "set_cover_columns_hint",
+      "value": "(2-4 columns for grid/cover/shelf views)"
+    },
+    {
+      "name": "set_disabled",
+      "value": "غير مفعّل"
+    },
+    {
+      "name": "set_enabled",
+      "value": "مكن"
+    },
+    {
+      "name": "set_flip_anim",
+      "value": "Flip animation:"
+    },
+    {
+      "name": "set_font_size",
+      "value": "حجم الخط"
+    },
+    {
+      "name": "set_general",
+      "value": "General"
+    },
+    {
+      "name": "set_integration",
+      "value": "لغة النظام"
+    },
+    {
+      "name": "set_lang_system",
+      "value": "System default"
+    },
+    {
+      "name": "set_language",
+      "value": "لغة"
+    },
+    {
+      "name": "set_last_read",
+      "value": "Last: "
+    },
+    {
+      "name": "set_line_height",
+      "value": "Line height:"
+    },
+    {
+      "name": "set_lock_pass",
+      "value": "Passcode:"
+    },
+    {
+      "name": "set_lock_pass_hint",
+      "value": "Default 1234"
+    },
+    {
+      "name": "set_margin",
+      "value": "Margin:"
+    },
+    {
+      "name": "set_not_configured",
+      "value": "غير مكون"
+    },
+    {
+      "name": "set_orientation",
+      "value": "توجيه"
+    },
+    {
+      "name": "set_orientation2",
+      "value": "توجيه"
+    },
+    {
+      "name": "set_orientation_hint",
+      "value": "(Auto / portrait / landscape)"
+    },
+    {
+      "name": "set_pdf_fixed_hint",
+      "value": "PDF has fixed layout: font/line/margin are fixed; use A-/A+ to zoom"
+    },
+    {
+      "name": "set_profile",
+      "value": "الملف الشخصي"
+    },
+    {
+      "name": "set_proxy",
+      "value": "Proxy:"
+    },
+    {
+      "name": "set_quality",
+      "value": "Render quality:"
+    },
+    {
+      "name": "set_reading",
+      "value": "قيد القراءة"
+    },
+    {
+      "name": "set_reflow_typography",
+      "value": "Reflow typography (EPUB/HTML):"
+    },
+    {
+      "name": "set_reminder",
+      "value": "Reading reminder:"
+    },
+    {
+      "name": "set_reminder_hint",
+      "value": "(Continuous reading reminder)"
+    },
+    {
+      "name": "set_rsvp",
+      "value": "Speed read:"
+    },
+    {
+      "name": "set_screen",
+      "value": "بواسطة شاشات"
+    },
+    {
+      "name": "set_screen_normal",
+      "value": "عادي"
+    },
+    {
+      "name": "set_system",
+      "value": "لغة النظام"
+    },
+    {
+      "name": "set_theme",
+      "value": "المقدمة"
+    },
+    {
+      "name": "set_theme_hint",
+      "value": "Theme applies instantly: Dark/OLED invert colors, Ink is warm paper"
+    },
+    {
+      "name": "set_topbar_hint",
+      "value": "(Show clock/battery in the reader title bar)"
+    },
+    {
+      "name": "set_tts_pitch",
+      "value": "TTS pitch:"
+    },
+    {
+      "name": "set_tts_rate",
+      "value": "TTS rate:"
+    },
+    {
+      "name": "set_ui",
+      "value": "UI"
+    },
+    {
+      "name": "sort_author",
+      "value": "مؤلف كتاب"
+    },
+    {
+      "name": "sort_date",
+      "value": "حسب التاريخ"
+    },
+    {
+      "name": "sort_recent",
+      "value": "السجل"
+    },
+    {
+      "name": "sort_series",
+      "value": "سلسلة"
+    },
+    {
+      "name": "star_empty",
+      "value": "No favorites yet; tap ☆ on a row to star a book"
+    },
+    {
+      "name": "stat_books",
+      "value": "عدد الكتب"
+    },
+    {
+      "name": "stat_finished",
+      "value": "Finished"
+    },
+    {
+      "name": "stat_speed",
+      "value": "السرعة (الصفحات/الدقيقة)"
+    },
+    {
+      "name": "stat_time",
+      "value": "Total time"
+    },
+    {
+      "name": "stat_today",
+      "value": "اليوم"
+    },
+    {
+      "name": "sync_addr_hint",
+      "value": "عنوان WebDAV"
+    },
+    {
+      "name": "sync_auto",
+      "value": "Scheduled sync"
+    },
+    {
+      "name": "sync_conflict",
+      "value": "سياسة تضارب التقدم"
+    },
+    {
+      "name": "sync_done",
+      "value": "WebDAV sync finished"
+    },
+    {
+      "name": "sync_enable",
+      "value": "Enable sync (progress & bookmarks)"
+    },
+    {
+      "name": "sync_failed",
+      "value": "Sync failed: "
+    },
+    {
+      "name": "sync_independent",
+      "value": "مستقل عن خوادم WebDAV في مجلداتي"
+    },
+    {
+      "name": "sync_interval",
+      "value": "Interval (minutes)"
+    },
+    {
+      "name": "sync_log",
+      "value": "سجل التزامن"
+    },
+    {
+      "name": "sync_log_empty",
+      "value": "(No sync log yet; tap Sync now)"
+    },
+    {
+      "name": "sync_now",
+      "value": "مزامنة الآن"
+    },
+    {
+      "name": "sync_path",
+      "value": "مسار الزامن"
+    },
+    {
+      "name": "sync_running",
+      "value": "جارٍ المزامنة…"
+    },
+    {
+      "name": "sync_saved",
+      "value": "Sync configuration saved"
+    },
+    {
+      "name": "sync_title",
+      "value": "مزامنة WebDAV"
+    },
+    {
+      "name": "sync_trust_selfsigned",
+      "value": "Trust self-signed certificates"
+    },
+    {
+      "name": "tag_none",
+      "value": "لا علامه"
+    },
+    {
+      "name": "trans_bi_done",
+      "value": "Bilingual copy ready; translation shown in blue"
+    },
+    {
+      "name": "trans_bi_failed",
+      "value": "Bilingual apply failed: "
+    },
+    {
+      "name": "trans_bi_ok",
+      "value": "Supported for this book"
+    },
+    {
+      "name": "trans_bi_open_failed",
+      "value": "Failed to open bilingual copy; original kept"
+    },
+    {
+      "name": "trans_bilingual",
+      "value": "Show translation in page (bilingual)"
+    },
+    {
+      "name": "trans_dst",
+      "value": "لغة الهدف"
+    },
+    {
+      "name": "trans_failed",
+      "value": "فشل الترجمة"
+    },
+    {
+      "name": "trans_failed2",
+      "value": "فشل الترجمة"
+    },
+    {
+      "name": "trans_no_text",
+      "value": "No extractable text on this page"
+    },
+    {
+      "name": "trans_panel_mode",
+      "value": "Panel mode"
+    },
+    {
+      "name": "trans_restored",
+      "value": "Original restored"
+    },
+    {
+      "name": "trans_restoring",
+      "value": "Restoring original…"
+    },
+    {
+      "name": "trans_result",
+      "value": "AI translation"
+    },
+    {
+      "name": "trans_result_save",
+      "value": "AI translation saved"
+    },
+    {
+      "name": "trans_save_note",
+      "value": "Save to notes"
+    },
+    {
+      "name": "trans_saved",
+      "value": "Translation saved to notes"
+    },
+    {
+      "name": "trans_src",
+      "value": "لغة المصدر"
+    },
+    {
+      "name": "trans_start",
+      "value": "ترجمة"
+    },
+    {
+      "name": "trans_title",
+      "value": "AI translate"
+    },
+    {
+      "name": "tts_engine_unavailable",
+      "value": "Speech engine unavailable"
+    },
+    {
+      "name": "tts_finished",
+      "value": "Finished"
+    },
+    {
+      "name": "tts_next_sentence",
+      "value": "Next sentence"
+    },
+    {
+      "name": "tts_no_engine_hint",
+      "value": "No speech engine on this device; try speed reading instead."
+    },
+    {
+      "name": "tts_no_text",
+      "value": "(No text on this page)"
+    },
+    {
+      "name": "tts_no_voice",
+      "value": "No voice pack detected"
+    },
+    {
+      "name": "tts_panel_title",
+      "value": "Read aloud (TTS)"
+    },
+    {
+      "name": "tts_paused",
+      "value": "Paused"
+    },
+    {
+      "name": "tts_pitch",
+      "value": "الملعب الصوت"
+    },
+    {
+      "name": "tts_preparing",
+      "value": "Preparing..."
+    },
+    {
+      "name": "tts_preparing2",
+      "value": "Preparing…"
+    },
+    {
+      "name": "tts_prev_sentence",
+      "value": "Prev sentence"
+    },
+    {
+      "name": "tts_rate",
+      "value": "Rate:"
+    },
+    {
+      "name": "tts_ready",
+      "value": "Ready"
+    },
+    {
+      "name": "tts_speaking",
+      "value": "Speaking"
+    },
+    {
+      "name": "tts_stopped",
+      "value": "إيقاف"
+    },
+    {
+      "name": "tts_switch_rsvp",
+      "value": "⚡ To speed read"
+    },
+    {
+      "name": "tts_web_unavailable",
+      "value": "Web engine unavailable"
+    },
+    {
+      "name": "typo_align",
+      "value": "Align:"
+    },
+    {
+      "name": "typo_center",
+      "value": "مركز"
+    },
+    {
+      "name": "typo_dropcap",
+      "value": "Drop cap"
+    },
+    {
+      "name": "typo_font",
+      "value": "الخط"
+    },
+    {
+      "name": "typo_hyphen",
+      "value": "Hyphens:"
+    },
+    {
+      "name": "typo_hyphen_en",
+      "value": "الإنجليزية"
+    },
+    {
+      "name": "typo_indent",
+      "value": "المسافة البادئة"
+    },
+    {
+      "name": "typo_indent_n",
+      "value": "المسافة البادئة"
+    },
+    {
+      "name": "typo_justify",
+      "value": "Justify"
+    },
+    {
+      "name": "typo_left",
+      "value": "الجهه اليسرى"
+    },
+    {
+      "name": "typo_right",
+      "value": "الجانب الأيمن"
+    },
+    {
+      "name": "typo_title",
+      "value": "Typography (EPUB/HTML)"
+    },
+    {
+      "name": "view_compact",
+      "value": "المدمج"
+    },
+    {
+      "name": "view_cover",
+      "value": "غطاء، يغطي"
+    },
+    {
+      "name": "view_grid",
+      "value": "شبكة"
+    },
+    {
+      "name": "view_list",
+      "value": "قائمة"
+    },
+    {
+      "name": "view_shelf",
+      "value": "رف الكتب"
+    },
+    {
+      "name": "set_library_group",
+      "value": "إعدادات المكتبة"
+    },
+    {
+      "name": "set_formats_group",
+      "value": "تنسيقات"
+    },
+    {
+      "name": "set_lib_display",
+      "value": "Library display"
+    },
+    {
+      "name": "set_covers",
+      "value": "أغلفة الكتب"
+    },
+    {
+      "name": "set_reading_cfg",
+      "value": "قيد القراءة"
+    },
+    {
+      "name": "set_backup",
+      "value": "استيراد أو تصدير تطبيق الإعدادات إلى ملف سلمان"
+    },
+    {
+      "name": "set_theme_cfg",
+      "value": "المقدمة"
+    },
+    {
+      "name": "set_tabs_cfg",
+      "value": "موضع علامات التبويب"
+    },
+    {
+      "name": "set_theme_light",
+      "value": "أبيض"
+    },
+    {
+      "name": "set_theme_dark",
+      "value": "أسود"
+    },
+    {
+      "name": "set_theme_oled",
+      "value": "OLED"
+    },
+    {
+      "name": "set_theme_ink",
+      "value": "Ink"
+    },
+    {
+      "name": "set_theme_color",
+      "value": "لون الموضوع"
+    },
+    {
+      "name": "set_accent_color",
+      "value": "Accent color"
+    },
+    {
+      "name": "set_font_scale",
+      "value": "حجم الخط"
+    },
+    {
+      "name": "set_color_hex_hint",
+      "value": "#RRGGBB"
+    },
+    {
+      "name": "set_color_invalid",
+      "value": "Invalid color (use #RRGGBB)"
+    },
+    {
+      "name": "set_single_tap",
+      "value": "نقر مرة واحدة أثناء القراءة"
+    },
+    {
+      "name": "set_action_none",
+      "value": "No action"
+    },
+    {
+      "name": "set_open_last",
+      "value": "Open the last book when the application starts"
+    },
+    {
+      "name": "set_always_p1",
+      "value": "افتح الكتب في الصفحة 1"
+    },
+    {
+      "name": "set_exit_confirm",
+      "value": "Show the close-app dialog on back"
+    },
+    {
+      "name": "set_show_desc",
+      "value": "عرض وصف الكتاب في البطاقة"
+    },
+    {
+      "name": "set_reserved",
+      "value": "reserved"
+    },
+    {
+      "name": "set_surname_first",
+      "value": "في اسم المؤلف، أولا اللقب"
+    },
+    {
+      "name": "set_skip_nomedia",
+      "value": "Ignore folders containing a .nomedia file"
+    },
+    {
+      "name": "set_hide_read",
+      "value": "إخفاء قراءة الكتب"
+    },
+    {
+      "name": "set_list_cover_size",
+      "value": "List cover size"
+    },
+    {
+      "name": "set_grid_cover_size",
+      "value": "Grid cover size"
+    },
+    {
+      "name": "set_auto",
+      "value": "تلقائي"
+    },
+    {
+      "name": "set_show_covers",
+      "value": "Show book covers"
+    },
+    {
+      "name": "set_cover_shadow",
+      "value": "Cover shadow effect"
+    },
+    {
+      "name": "set_cover_crop",
+      "value": "Crop covers"
+    },
+    {
+      "name": "set_cover_border",
+      "value": "Cover border & shadow"
+    },
+    {
+      "name": "set_fullscreen",
+      "value": "تكبير الشاشة"
+    },
+    {
+      "name": "set_root_folder",
+      "value": "Profile folder"
+    },
+    {
+      "name": "set_fonts_folder",
+      "value": "Font path"
+    },
+    {
+      "name": "set_dl_folder",
+      "value": "مجلد للكتب التي تم تنزيلها"
+    },
+    {
+      "name": "set_folder_hint",
+      "value": "Enter a path; empty = default"
+    },
+    {
+      "name": "set_prefs_in_drawer",
+      "value": "عرض علامة التبويب التفضيلات في القائمة اليمنى"
+    },
+    {
+      "name": "set_lang_restart",
+      "value": "Language applies after restart"
+    },
+    {
+      "name": "exit_confirm_title",
+      "value": "الخروج من التطبيق"
+    },
+    {
+      "name": "exit_confirm_msg",
+      "value": "Exit HowRead now?"
+    },
+    {
+      "name": "about_whatnew",
+      "value": "ما هو الجديد في"
+    },
+    {
+      "name": "about_gpl",
+      "value": "GNU GPL vالرخصة: 3.0"
+    },
+    {
+      "name": "about_licenses",
+      "value": "تراخيص للمكتبات"
+    },
+    {
+      "name": "about_support",
+      "value": "Support:"
+    },
+    {
+      "name": "about_homepage",
+      "value": "شبكة"
+    },
+    {
+      "name": "about_developer",
+      "value": "مطور"
+    },
+    {
+      "name": "about_privacy",
+      "value": "سياسة الخصوصية"
+    },
+    {
+      "name": "about_privacy_link",
+      "value": "سياسة الخصوصية لـ HowReadPro"
+    },
+    {
+      "name": "about_feedback",
+      "value": "الدعم"
+    },
+    {
+      "name": "about_feedback_link",
+      "value": "HowReadPro issues (GitHub)"
+    },
+    {
+      "name": "about_mail",
+      "value": "البريد الإلكتروني"
+    },
+    {
+      "name": "about_web",
+      "value": "Web site"
+    },
+    {
+      "name": "folder_scan_wait",
+      "value": "Scanning, please wait…"
+    },
+    {
+      "name": "folder_scan_added",
+      "value": "%d book(s) added to the library"
+    },
+    {
+      "name": "folder_remove_confirm",
+      "value": "Remove this folder from the library list? The folder and its files on disk are kept."
+    },
+    {
+      "name": "folder_remove_ok",
+      "value": "إزالة"
+    },
+    {
+      "name": "app_description",
+      "value": "قارئ الكتب الإلكترونية المفتوح المصدر مركز على تجربة القراءة الشخصية"
+    },
+    {
+      "name": "fork_of_librera",
+      "value": "This is a HarmonyOS port based on HowReadPro"
+    },
+    {
+      "name": "menu_tags",
+      "value": "بطاقة"
+    },
+    {
+      "name": "tag_new_hint",
+      "value": "New tag name"
+    },
+    {
+      "name": "tag_create",
+      "value": "Create"
+    },
+    {
+      "name": "tag_empty",
+      "value": "No tags yet"
+    },
+    {
+      "name": "tag_filter_all",
+      "value": "All tags"
+    },
+    {
+      "name": "view_genre",
+      "value": "نوع أدبي"
+    },
+    {
+      "name": "group_off",
+      "value": "Group"
+    },
+    {
+      "name": "dav_start_hint",
+      "value": "دليل البدء (اختياري)"
+    },
+    {
+      "name": "dav_test",
+      "value": "Test"
+    },
+    {
+      "name": "dav_browse_dirs",
+      "value": "استكشاف الدلائل"
+    },
+    {
+      "name": "dav_test_ok",
+      "value": "اتصال جيد"
+    },
+    {
+      "name": "dav_test_auth",
+      "value": "Auth failed: check user/password"
+    },
+    {
+      "name": "dav_test_fail",
+      "value": "لا يمكن الوصول إلى الخادم. تأكد من عنوان الخادم والشبكة"
+    },
+    {
+      "name": "dav_empty_hint",
+      "value": "Directory is empty or access denied"
+    },
+    {
+      "name": "dav_dir_up",
+      "value": "للأعلى"
+    },
+    {
+      "name": "dav_pick_here",
+      "value": "Use this dir"
+    },
+    {
+      "name": "dav_dir_empty",
+      "value": "No subdirectories"
+    },
+    {
+      "name": "ai_profile_add",
+      "value": "إضافة مزود نموذج..."
+    },
+    {
+      "name": "ai_profile_delete",
+      "value": "حذف المزود الحالي"
+    },
+    {
+      "name": "ai_profile_name_hint",
+      "value": "اسم المزود"
+    },
+    {
+      "name": "ai_profile_name_empty",
+      "value": "الرجاء إدخال اسم المزود"
+    },
+    {
+      "name": "ai_profile_deleted",
+      "value": "Profile deleted"
+    },
+    {
+      "name": "ai_key_show",
+      "value": "تبين"
+    },
+    {
+      "name": "ai_key_hide",
+      "value": "Hide"
+    },
+    {
+      "name": "ai_reply_truncated",
+      "value": "(تم قطع الرد عند حد طول الناتج)"
+    },
+    {
+      "name": "ai_proto_openai",
+      "value": "متوافق مع OpenAI"
+    },
+    {
+      "name": "ai_proto_anthropic",
+      "value": "Claude"
+    },
+    {
+      "name": "ai_proto_google",
+      "value": "Gemini"
+    },
+    {
+      "name": "trans_mode",
+      "value": "Mode"
+    },
+    {
+      "name": "trans_mode_panel",
+      "value": "Panel"
+    },
+    {
+      "name": "trans_mode_float",
+      "value": "Badges"
+    },
+    {
+      "name": "trans_mode_reflow",
+      "value": "Bilingual"
+    },
+    {
+      "name": "trans_mode_replace",
+      "value": "Replace"
+    },
+    {
+      "name": "lib_folder_seed",
+      "value": "المكتبة"
+    },
+    {
+      "name": "label_sort",
+      "value": "ترتيب"
+    },
+    {
+      "name": "label_add",
+      "value": "إضافة"
+    },
+    {
+      "name": "label_view",
+      "value": "تبين"
+    },
+    {
+      "name": "libsort_folder",
+      "value": "المجلدات"
+    },
+    {
+      "name": "libsort_filename",
+      "value": "اسم الملف"
+    },
+    {
+      "name": "libsort_size",
+      "value": "بحجم"
+    },
+    {
+      "name": "libsort_date",
+      "value": "حسب التاريخ"
+    },
+    {
+      "name": "libsort_title",
+      "value": "من خلال كتاب"
+    },
+    {
+      "name": "libsort_author",
+      "value": "مؤلف كتاب"
+    },
+    {
+      "name": "libsort_series",
+      "value": "سلسلة"
+    },
+    {
+      "name": "libsort_series_no",
+      "value": "الرقم في دوري الدرجة الاولى الايطالي"
+    },
+    {
+      "name": "libsort_pages",
+      "value": "رقم"
+    },
+    {
+      "name": "libsort_ext",
+      "value": "Format"
+    },
+    {
+      "name": "libsort_language",
+      "value": "لغة"
+    },
+    {
+      "name": "libsort_pubdate",
+      "value": "تاريخ النشر"
+    },
+    {
+      "name": "libsort_publisher",
+      "value": "الناشر"
+    },
+    {
+      "name": "libsort_recent",
+      "value": "السجل"
+    },
+    {
+      "name": "vm_list",
+      "value": "قائمة"
+    },
+    {
+      "name": "vm_compact",
+      "value": "المدمج"
+    },
+    {
+      "name": "vm_grid",
+      "value": "شبكة"
+    },
+    {
+      "name": "vm_cover",
+      "value": "غطاء، يغطي"
+    },
+    {
+      "name": "vm_shelf",
+      "value": "رف الكتب"
+    },
+    {
+      "name": "vm_author",
+      "value": "مؤلف كتاب"
+    },
+    {
+      "name": "vm_genre",
+      "value": "نوع أدبي"
+    },
+    {
+      "name": "vm_series",
+      "value": "سلسلة"
+    },
+    {
+      "name": "vm_keywords",
+      "value": "الكلمات الدالة"
+    },
+    {
+      "name": "vm_language",
+      "value": "لغة"
+    },
+    {
+      "name": "vm_tags",
+      "value": "بطاقة"
+    },
+    {
+      "name": "vm_publisher",
+      "value": "الناشر"
+    },
+    {
+      "name": "vm_pubdate",
+      "value": "تاريخ النشر"
+    },
+    {
+      "name": "ms_subfolders",
+      "value": "البحث في المجلدات الفرعية"
+    },
+    {
+      "name": "ms_inlib",
+      "value": "ابحث في المكتبة"
+    },
+    {
+      "name": "ms_stop",
+      "value": "توقف"
+    },
+    {
+      "name": "ms_bad_value",
+      "value": "قيمة غير صحيحة"
+    },
+    {
+      "name": "about_pro",
+      "value": "Pro features"
+    },
+    {
+      "name": "about_pro_active",
+      "value": "مميز نشط"
+    },
+    {
+      "name": "about_pro_info",
+      "value": "Unlocked via: local key\nPurchase time:\nOrder no. (last 4):"
+    },
+    {
+      "name": "about_pro_restore",
+      "value": "استعادة الاشتراكات"
+    },
+    {
+      "name": "about_pro_manage",
+      "value": "إدارة الحقوق"
+    },
+    {
+      "name": "host_or_ip",
+      "value": "المضيف أو IP"
+    },
+    {
+      "name": "smb_share_hint",
+      "value": "SMB share"
+    },
+    {
+      "name": "smb_domain_hint",
+      "value": "Domain or workgroup (optional)"
+    },
+    {
+      "name": "key_path_hint",
+      "value": "Private key path (optional)"
+    },
+    {
+      "name": "key_pass_hint",
+      "value": "عبارة المرور الخاصة (اختياري)"
+    },
+    {
+      "name": "smb_sftp_trust",
+      "value": "Trust all certificates (no host verification)"
+    },
+    {
+      "name": "dirpick_choose",
+      "value": "اختر..."
+    },
+    {
+      "name": "start_dir_optional",
+      "value": "دليل البدء (اختياري)"
+    },
+    {
+      "name": "set_pdf_meta_title",
+      "value": "Extract author and title from PDF metadata"
+    },
+    {
+      "name": "set_use_filename",
+      "value": "عرض أسماء الملفات الأصلية (بدون بيانات التعريف)"
+    },
+    {
+      "name": "set_use_calibre_opf",
+      "value": "استخدام بيانات التعريف العيار. opf"
+    },
+    {
+      "name": "set_series_in_title",
+      "value": "إظهار رقم السلسلة في العنوان"
+    },
+    {
+      "name": "set_auto_add_lib",
+      "value": "أضف الكتب المفتوحة من تطبيقات أخرى إلى المكتبة تلقائيًا"
+    },
+    {
+      "name": "set_restore_search",
+      "value": "استعادة استعلام البحث عند بدء التشغيل"
+    },
+    {
+      "name": "set_lock_books",
+      "value": "قفل الكتب بشكل افتراضي"
+    },
+    {
+      "name": "set_accessibility_mode",
+      "value": "وضع الوصول"
+    },
+    {
+      "name": "set_context_menu",
+      "value": "التكامل في قائمة السياق"
+    },
+    {
+      "name": "set_reading_double",
+      "value": "نقر مزدوج أثناء القراءة"
+    },
+    {
+      "name": "set_zoom_to_fit",
+      "value": "تكبير لتطابق الحجم"
+    },
+    {
+      "name": "set_crop_borders",
+      "value": "إزالة الحدود البيضاء"
+    },
+    {
+      "name": "set_select_mode",
+      "value": "حدد الوضع"
+    },
+    {
+      "name": "set_reading_scroll",
+      "value": "الوضع \\\"التمرير\\\""
+    },
+    {
+      "name": "set_reading_horiz",
+      "value": "Page mode"
+    },
+    {
+      "name": "set_password",
+      "value": "كلمه السر"
+    },
+    {
+      "name": "screen_normal",
+      "value": "عادي"
+    },
+    {
+      "name": "screen_full",
+      "value": "تكبير الشاشة"
+    },
+    {
+      "name": "orient_system",
+      "value": "لغة النظام"
+    },
+    {
+      "name": "set_grid",
+      "value": "شبكة"
+    },
+    {
+      "name": "set_show_label",
+      "value": "تبين"
+    },
+    {
+      "name": "set_layout_label",
+      "value": "نسق"
+    },
+    {
+      "name": "set_books_count",
+      "value": "عدد الكتب"
+    },
+    {
+      "name": "remote_state_on",
+      "value": "مفعّل"
+    },
+    {
+      "name": "remote_state_off",
+      "value": "غير مفعّل"
+    },
+    {
+      "name": "set_reset",
+      "value": "إعادة تعيين"
+    },
+    {
+      "name": "set_starred",
+      "value": "تألق"
+    },
+    {
+      "name": "reader_locked",
+      "value": "Book is locked"
+    },
+    {
+      "name": "reader_unlocked",
+      "value": "Book is unlocked"
+    },
+    {
+      "name": "set_accent",
+      "value": "لهجة"
+    },
+    {
+      "name": "set_apply",
+      "value": "تنفيذ"
+    },
+    {
+      "name": "set_applied",
+      "value": "Applied"
+    },
+    {
+      "name": "set_visible",
+      "value": "تبين"
+    },
+    {
+      "name": "set_font_small",
+      "value": "صغير"
+    },
+    {
+      "name": "set_font_large",
+      "value": "كبير"
+    },
+    {
+      "name": "tabs_position",
+      "value": "موضع علامات التبويب"
+    },
+    {
+      "name": "tabpos_top",
+      "value": "الجانب العلوي"
+    },
+    {
+      "name": "tabpos_bottom",
+      "value": "الجانب السفلي"
+    },
+    {
+      "name": "tabpos_top_icons",
+      "value": "Top (icons only)"
+    },
+    {
+      "name": "tabpos_bottom_icons",
+      "value": "Bottom (icons only)"
+    },
+    {
+      "name": "remote_read_title",
+      "value": "قراءة عبر الإنترنت"
+    },
+    {
+      "name": "remote_online_first_row",
+      "value": "قراءة عبر الإنترنت عند النقر على كتاب بعيد"
+    },
+    {
+      "name": "remote_wifi_full",
+      "value": "التحميل المسبق / مخزن الكتاب الكامل فقط على شبكة الواي فاي"
+    },
+    {
+      "name": "remote_threshold_label",
+      "value": "مستوى الحد الأدنى للمخزن الكامل للكتب الصغيرة (ميغابايت، 0 = إيقاف)"
+    },
+    {
+      "name": "remote_before_label",
+      "value": "مدى المخزن قبل موقع القراءة (%)"
+    },
+    {
+      "name": "remote_after_label",
+      "value": "مدى المخزن بعد موقع القراءة (%)"
+    },
+    {
+      "name": "remote_retry_count_label",
+      "value": "عدد المحاولات الشبكية"
+    },
+    {
+      "name": "remote_retry_interval_label",
+      "value": "فترة الأساس للاعادة المحاولة (مللي ثانية، انخفاض أسي)"
+    },
+    {
+      "name": "remote_net_wifi",
+      "value": "شبكة: Wi-Fi (تحميل الكتب في الخلفية مفعّل)"
+    },
+    {
+      "name": "remote_net_metered",
+      "value": "شبكة: مقياس (تحميل الكتب في الخلفية معطّل)"
+    },
+    {
+      "name": "sync_last_never",
+      "value": "لم يتم مزامنة قط"
+    },
+    {
+      "name": "sync_iv_off",
+      "value": "غير مفعّل"
+    },
+    {
+      "name": "sync_iv_5",
+      "value": "كل 5 دقائق"
+    },
+    {
+      "name": "sync_iv_15",
+      "value": "كل 15 دقيقة"
+    },
+    {
+      "name": "sync_iv_30",
+      "value": "كل 30 دقيقة"
+    },
+    {
+      "name": "sync_iv_60",
+      "value": "كل ساعة"
+    },
+    {
+      "name": "sync_iv_180",
+      "value": "كل 3 ساعات"
+    },
+    {
+      "name": "sync_iv_360",
+      "value": "كل 6 ساعات"
+    },
+    {
+      "name": "sync_iv_1440",
+      "value": "كل يوم"
+    },
+    {
+      "name": "sync_iv_fmt",
+      "value": "Every %d min"
+    },
+    {
+      "name": "sync_pick_title",
+      "value": "اختر مجلد الخادم"
+    },
+    {
+      "name": "sync_pick_new",
+      "value": "مجلد جديد"
+    },
+    {
+      "name": "sync_pick_select",
+      "value": "اختر هذا المجلد"
+    },
+    {
+      "name": "sync_pick_bad",
+      "value": "قيمة غير صحيحة"
+    },
+    {
+      "name": "ai_config_url_hint",
+      "value": "عنوان الخدمة (مثلاً https://api.openai.com/v1)"
+    },
+    {
+      "name": "ai_config_key_hint",
+      "value": "مفتاح API"
+    },
+    {
+      "name": "ai_config_model_hint",
+      "value": "اسم النموذج (مثلاً: gpt-4o-mini)"
+    },
+    {
+      "name": "ai_profile_none",
+      "value": "لا يوجد"
+    },
+    {
+      "name": "pf_visual",
+      "value": "Visual"
+    },
+    {
+      "name": "pf_layout",
+      "value": "نسق"
+    },
+    {
+      "name": "pf_status",
+      "value": "شريط الحالة"
+    },
+    {
+      "name": "pf_controls",
+      "value": "Controls"
+    },
+    {
+      "name": "pf_a_bars",
+      "value": "Show-hide bars"
+    },
+    {
+      "name": "pf_orientation",
+      "value": "توجيه الشاشة"
+    },
+    {
+      "name": "pf_font_name",
+      "value": "اسم الخط"
+    },
+    {
+      "name": "pf_text_bg_color",
+      "value": "لون النص والخلفية"
+    },
+    {
+      "name": "pf_day",
+      "value": "يوم"
+    },
+    {
+      "name": "pf_night",
+      "value": "ليل"
+    },
+    {
+      "name": "pf_system_brightness",
+      "value": "سطوع النظام"
+    },
+    {
+      "name": "pf_dict_lookup",
+      "value": "فتح في القاموس"
+    },
+    {
+      "name": "pf_bluelight_f",
+      "value": "مرشح بلليت"
+    },
+    {
+      "name": "pf_select_off",
+      "value": "Text selection is off"
+    },
+    {
+      "name": "pf_text_align",
+      "value": "محاذاة النص"
+    },
+    {
+      "name": "pf_align_left",
+      "value": "الجهه اليسرى"
+    },
+    {
+      "name": "pf_align_center",
+      "value": "مركز"
+    },
+    {
+      "name": "pf_align_right",
+      "value": "الجانب الأيمن"
+    },
+    {
+      "name": "pf_align_justify",
+      "value": "Justify"
+    },
+    {
+      "name": "pf_style",
+      "value": "الأنماط"
+    },
+    {
+      "name": "pf_style_doc",
+      "value": "Document styles"
+    },
+    {
+      "name": "pf_style_user",
+      "value": "أساليب العضو"
+    },
+    {
+      "name": "pf_style_doc_user",
+      "value": "Document + user styles"
+    },
+    {
+      "name": "pf_hyphen",
+      "value": "الواصلة التلقائي"
+    },
+    {
+      "name": "pf_hyphen_lang",
+      "value": "لغة الوصل"
+    },
+    {
+      "name": "pf_default_value",
+      "value": "افتراضي"
+    },
+    {
+      "name": "pf_lang_zh",
+      "value": "الصينية"
+    },
+    {
+      "name": "pf_inline_notes",
+      "value": "Show notes in text (not footnotes)"
+    },
+    {
+      "name": "pf_image_zoom",
+      "value": "Enable image zoom"
+    },
+    {
+      "name": "pf_image_scale",
+      "value": "Image zoom scale"
+    },
+    {
+      "name": "pf_fonts_hint",
+      "value": "Edit the fonts folder in home preferences"
+    },
+    {
+      "name": "pf_none",
+      "value": "لا يوجد"
+    },
+    {
+      "name": "pf_letter_spacing",
+      "value": "تباعد الأحرف"
+    },
+    {
+      "name": "pf_para_spacing",
+      "value": "تباعد الفقرات"
+    },
+    {
+      "name": "pf_indent",
+      "value": "First-line indent"
+    },
+    {
+      "name": "pf_page_margin",
+      "value": "عرض الهوامش"
+    },
+    {
+      "name": "pf_side_top",
+      "value": "الجانب العلوي"
+    },
+    {
+      "name": "pf_side_bottom",
+      "value": "الجانب السفلي"
+    },
+    {
+      "name": "pf_side_left",
+      "value": "الجهه اليسرى"
+    },
+    {
+      "name": "pf_side_right",
+      "value": "الجانب الأيمن"
+    },
+    {
+      "name": "pf_link_day",
+      "value": "لون الروابط (اليوم)"
+    },
+    {
+      "name": "pf_link_night",
+      "value": "لينكس كولور (نايت)"
+    },
+    {
+      "name": "pf_tap_zone",
+      "value": "Tap zone (edge)"
+    },
+    {
+      "name": "pf_customize",
+      "value": "القيمة الجمركية"
+    },
+    {
+      "name": "pf_rest_remind",
+      "value": "Rest reminder"
+    },
+    {
+      "name": "pf_never",
+      "value": "أبدا"
+    },
+    {
+      "name": "pf_double_center",
+      "value": "الصنبور مزدوج"
+    },
+    {
+      "name": "pf_fit_page",
+      "value": "محاذاة السيارات"
+    },
+    {
+      "name": "pf_crop_borders",
+      "value": "فتح الكتاب مع الحدود اقتصاص"
+    },
+    {
+      "name": "pf_scroll_speed",
+      "value": "سرعة التمرير"
+    },
+    {
+      "name": "pf_auto_off",
+      "value": "Auto screen-off (min)"
+    },
+    {
+      "name": "pf_antialias",
+      "value": "مستوى الصقل"
+    },
+    {
+      "name": "pf_dropcap",
+      "value": "Highlight initial letters"
+    },
+    {
+      "name": "pf_mirror",
+      "value": "Mirror mode (teleprompter)"
+    },
+    {
+      "name": "pf_allow_select",
+      "value": "السماح بتمييز النص"
+    },
+    {
+      "name": "pf_perchar",
+      "value": "Select by letters (Asian)"
+    },
+    {
+      "name": "pf_edge_bright",
+      "value": "Adjust brightness on left edge"
+    },
+    {
+      "name": "pf_zero_bright",
+      "value": "السماح بالحد الأدنى من السطوع"
+    },
+    {
+      "name": "pf_day_replace",
+      "value": "Replace image white with background (day)"
+    },
+    {
+      "name": "pf_amoled",
+      "value": "AMOLED night enhancement"
+    },
+    {
+      "name": "pf_loop",
+      "value": "Cyclic paging"
+    },
+    {
+      "name": "pf_vol_zoom",
+      "value": "Zoom with volume keys"
+    },
+    {
+      "name": "pf_zoom_locked",
+      "value": "Zoom locked pages"
+    },
+    {
+      "name": "pf_back_confirm",
+      "value": "Confirm closing on back gesture"
+    },
+    {
+      "name": "pf_vibrate",
+      "value": "Vibrate on selection actions"
+    },
+    {
+      "name": "pf_decode_thr",
+      "value": "Decoding threads"
+    },
+    {
+      "name": "pf_draw_thr",
+      "value": "Draw threads"
+    },
+    {
+      "name": "pf_show_status",
+      "value": "أظهر شريط الحالة"
+    },
+    {
+      "name": "pf_show_title",
+      "value": "Show book title at top"
+    },
+    {
+      "name": "pf_show_progress",
+      "value": "Show progress line"
+    },
+    {
+      "name": "pf_chapter_ticks",
+      "value": "Chapter ticks"
+    },
+    {
+      "name": "pf_sub_ticks",
+      "value": "Sub-chapter ticks"
+    },
+    {
+      "name": "pf_show_time",
+      "value": "إظهار الوقت الحالي"
+    },
+    {
+      "name": "pf_show_battery",
+      "value": "Show battery"
+    },
+    {
+      "name": "pf_seek_nav",
+      "value": "Seek by progress slider"
+    },
+    {
+      "name": "pf_show_bmbar",
+      "value": "إظهار شريط الإشارات المرجعية"
+    },
+    {
+      "name": "pf_musician",
+      "value": "Musician mode"
+    },
+    {
+      "name": "pf_vert_flip",
+      "value": "Vertical flip"
+    },
+    {
+      "name": "pf_horz_flip",
+      "value": "Horizontal flip"
+    },
+    {
+      "name": "pf_scale",
+      "value": "Progress scale"
+    },
+    {
+      "name": "pf_number",
+      "value": "رقم"
+    },
+    {
+      "name": "pf_percent",
+      "value": "نسبه مئويه"
+    },
+    {
+      "name": "pf_chapter_fmt",
+      "value": "تنسيق الفصل"
+    },
+    {
+      "name": "pf_progress_h",
+      "value": "ارتفاع خط"
+    },
+    {
+      "name": "pf_left_side",
+      "value": "الجهه اليسرى"
+    },
+    {
+      "name": "pf_right_side",
+      "value": "الجانب الأيمن"
+    },
+    {
+      "name": "pf_top_side",
+      "value": "الجانب العلوي"
+    },
+    {
+      "name": "pf_bottom_side",
+      "value": "الجانب السفلي"
+    },
+    {
+      "name": "pf_vol_keys",
+      "value": "Volume keys paging"
+    },
+    {
+      "name": "pf_invert_keys",
+      "value": "عكس الأزرار"
+    },
+    {
+      "name": "pf_enabled",
+      "value": "مكن"
+    },
+    {
+      "name": "pf_disabled",
+      "value": "غير مفعّل"
+    },
+    {
+      "name": "pf_status_color",
+      "value": "اللون (نهارًا)"
+    },
+    {
+      "name": "pf_font_default",
+      "value": "Default font"
+    },
+    {
+      "name": "pf_font_serif",
+      "value": "Serif"
+    },
+    {
+      "name": "pf_font_sans",
+      "value": "Sans-serif"
+    },
+    {
+      "name": "pf_font_mono",
+      "value": "Monospace"
+    },
+    {
+      "name": "pf_confirm",
+      "value": "Confirm"
+    },
+    {
+      "name": "pf_close_book",
+      "value": "إغلاق الكتاب"
+    },
+    {
+      "name": "reader_bm_panel",
+      "value": "Bookmarks panel"
+    },
+    {
+      "name": "bm_mode_book",
+      "value": "وضع \\\"كتاب\\\""
+    },
+    {
+      "name": "bm_mode_scroll",
+      "value": "الوضع \\\"التمرير\\\""
+    },
+    {
+      "name": "bm_musician",
+      "value": "وضع \\\"موسيقي\\\""
+    },
+    {
+      "name": "bm_rsvp",
+      "value": "▶▶ Fast reading (RSVP)"
+    },
+    {
+      "name": "bm_open_with",
+      "value": "فتح باسم"
+    },
+    {
+      "name": "bm_open_with_unsupported",
+      "value": "Open with is not supported on HarmonyOS yet"
+    },
+    {
+      "name": "bm_send",
+      "value": "إرسال ملف"
+    },
+    {
+      "name": "bm_playlist",
+      "value": "أضف إلى قائمة التشغيل"
+    },
+    {
+      "name": "bm_ai_intro",
+      "value": "✨ AI book intro (Pro)"
+    },
+    {
+      "name": "bm_file_info",
+      "value": "ⓘ File info"
+    },
+    {
+      "name": "bm_more_settings",
+      "value": "⋯ More settings"
+    },
+    {
+      "name": "bm_pl_title",
+      "value": "أضف إلى قائمة التشغيل"
+    },
+    {
+      "name": "bm_pl_empty",
+      "value": "No playlists yet"
+    },
+    {
+      "name": "bm_pl_new_hint",
+      "value": "New playlist name"
+    },
+    {
+      "name": "bm_pl_create",
+      "value": "Create & add"
+    },
+    {
+      "name": "bm_pl_added",
+      "value": "Added to playlist"
+    },
+    {
+      "name": "bm_pl_exists",
+      "value": "Already in the playlist"
+    },
+    {
+      "name": "reading_note",
+      "value": "المرجعية مع النص"
+    },
+    {
+      "name": "note_edit_hint",
+      "value": "Enter note…"
+    },
+    {
+      "name": "note_edit_save",
+      "value": "حفظ الملاحظة"
+    },
+    {
+      "name": "note_saved",
+      "value": "الملحظة محفوظة"
+    },
+    {
+      "name": "incorrect_value",
+      "value": "قيمة اللون غير صالحة"
+    },
+    {
+      "name": "ai_intro_saving",
+      "value": "Generating intro…"
+    },
+    {
+      "name": "ai_intro_save_note",
+      "value": "حفظ كملحظة"
+    },
+    {
+      "name": "bm_added",
+      "value": "Bookmark added"
+    },
+    {
+      "name": "bm_removed",
+      "value": "Bookmark removed"
+    },
+    {
+      "name": "fi_label_title",
+      "value": "من خلال كتاب"
+    },
+    {
+      "name": "fi_label_author",
+      "value": "مؤلف كتاب"
+    },
+    {
+      "name": "fi_label_subject",
+      "value": "موضوع"
+    },
+    {
+      "name": "fi_label_year",
+      "value": "عام"
+    },
+    {
+      "name": "fi_label_publisher",
+      "value": "الناشر"
+    },
+    {
+      "name": "fi_label_isbn",
+      "value": "ISBN"
+    },
+    {
+      "name": "fi_label_size",
+      "value": "بحجم"
+    },
+    {
+      "name": "fi_label_format",
+      "value": "Format"
+    },
+    {
+      "name": "fi_label_pages",
+      "value": "رقم"
+    },
+    {
+      "name": "fi_label_tags",
+      "value": "بطاقة"
+    },
+    {
+      "name": "fi_create_tag",
+      "value": "إنشاء علامة"
+    },
+    {
+      "name": "fi_read",
+      "value": "اقرأ كتاب"
+    },
+    {
+      "name": "fi_tag_unsupported",
+      "value": "Tags are not supported yet"
+    },
+    {
+      "name": "fi_remote_source",
+      "value": "Source"
+    },
+    {
+      "name": "fast_bookmark",
+      "value": "مرجعية سريعة"
+    },
+    {
+      "name": "bm_name_hint",
+      "value": "Bookmark name"
+    },
+    {
+      "name": "bm_share_bms",
+      "value": "Share bookmarks"
+    },
+    {
+      "name": "bm_sort_pasc",
+      "value": "By page, ascending"
+    },
+    {
+      "name": "bm_sort_pdesc",
+      "value": "By page, descending"
+    },
+    {
+      "name": "bm_sort_new",
+      "value": "By time, newest first"
+    },
+    {
+      "name": "bm_sort_old",
+      "value": "By time, oldest first"
+    },
+    {
+      "name": "zoom_reflow_hint",
+      "value": "Layout for this book is controlled by font size - adjust it in Reading preferences"
+    },
+    {
+      "name": "zoom_pdf_todo",
+      "value": "PDF zoom viewer is coming in a later release"
+    },
+    {
+      "name": "pro_upgrade_btn",
+      "value": "فتح ميزات البريميوم"
+    },
+    {
+      "name": "pro_hint_locked",
+      "value": "المميز مقفل — قم بفتحه للاستمتاع بمزامنة WebDAV، ملاحظات الذكاء الاصطناعي وأدوات مميزة أخرى"
+    },
+    {
+      "name": "pro_toast_locked",
+      "value": "ميزة مميزة — يرجى الترقية أولاً"
+    },
+    {
+      "name": "pro_toast_purchased",
+      "value": "الشراء ناجح (مكتبة IAP) — المميز تم تفعيله"
+    },
+    {
+      "name": "pro_toast_restored",
+      "value": "تم استعادة الاشتراكات (مكتبة IAP)"
+    },
+    {
+      "name": "pro_toast_purchased_real",
+      "value": "الشراء ناجح — ميزة Pro مفعلة"
+    },
+    {
+      "name": "pro_toast_restored_real",
+      "value": "الشراءات استُعادت — ميزة Pro مفعلة"
+    },
+    {
+      "name": "pro_toast_no_purchases",
+      "value": "لم يتم العثور على أي شراءات"
+    },
+    {
+      "name": "pro_iap_unavailable",
+      "value": "IAP لـ هواوي غير متاح على هذا الجهاز"
+    },
+    {
+      "name": "pro_toast_refunded",
+      "value": "تم محاكاة استرداد الأموال — المميز مقفل مرة أخرى"
+    },
+    {
+      "name": "pro_stub_purchase_title",
+      "value": "Simulated purchase (IAP stub)"
+    },
+    {
+      "name": "pro_stub_purchase_msg",
+      "value": "Billing is NOT integrated in debug builds — this is a STUB purchase.\n\nProduct: Pro feature unlock (WebDAV sync, AI notes, AI translate, online reading, notes export, reading stats)\nPrice: free (stub)\n\nConfirm purchase?"
+    },
+    {
+      "name": "pro_stub_buy",
+      "value": "شراء (نموذجية)"
+    },
+    {
+      "name": "pro_refund_title",
+      "value": "تقليد استعادة المال (نموذجية IAP)"
+    },
+    {
+      "name": "pro_refund_msg",
+      "value": "This locks Pro again on this device (debug only). Continue?"
+    },
+    {
+      "name": "pro_channel_local_key",
+      "value": "المفتاح المحلي"
+    },
+    {
+      "name": "pro_channel_huawei",
+      "value": "مستودع تطبيقات هواوي"
+    },
+    {
+      "name": "pro_info_channel",
+      "value": "Unlocked via: "
+    },
+    {
+      "name": "pro_info_time",
+      "value": "Purchased: "
+    },
+    {
+      "name": "pro_info_order",
+      "value": "Order (last 4): "
+    },
+    {
+      "name": "pro_manage_hint_hmos",
+      "value": "Manage purchases in HUAWEI ID > Payments and purchases"
+    },
+    {
+      "name": "reader_reward_ad",
+      "value": "🎁 Watch video: 2h ad-free"
+    },
+    {
+      "name": "ads_reward_earned",
+      "value": "Ad-free for 2 hours"
+    },
+    {
+      "name": "ads_reward_unavailable",
+      "value": "Ad not available right now"
+    },
+    {
+      "name": "perm_tracking_consent",
+      "value": "Advertising identifier, used to show relevant ads"
+    },
+    {
+      "name": "recent_clear_all",
+      "value": "امسح الكل"
+    },
+    {
+      "name": "recent_clear_confirm",
+      "value": "مسح جميع الأخيرة"
+    },
+    {
+      "name": "star_date_added",
+      "value": "تاريخ الإضافة"
+    },
+    {
+      "name": "star_toolbar_filter",
+      "value": "بحث"
+    },
+    {
+      "name": "star_section_books",
+      "value": "عدد الكتب"
+    },
+    {
+      "name": "bm_view_time",
+      "value": "حسب التاريخ"
+    },
+    {
+      "name": "bm_view_book",
+      "value": "من خلال كتاب"
+    },
+    {
+      "name": "bm_cfg_quick",
+      "value": "عرض إشارات مرجعية سريعة"
+    },
+    {
+      "name": "bm_cfg_exist",
+      "value": "Only existing books"
+    },
+    {
+      "name": "bm_cfg_share",
+      "value": "مشاركة"
+    },
+    {
+      "name": "page_mode_title",
+      "value": "Page layout"
+    },
+    {
+      "name": "page_double_cover",
+      "value": "الغلاف، صفحتان"
+    },
+    {
+      "name": "page_half",
+      "value": "نصف صفحة"
+    },
+    {
+      "name": "page_rotate",
+      "value": "فتل"
+    },
+    {
+      "name": "reader_tools",
+      "value": "Reading tools"
+    },
+    {
+      "name": "reader_save_annotation",
+      "value": "Save annotations"
+    },
+    {
+      "name": "reader_tts",
+      "value": "Read aloud"
+    },
+    {
+      "name": "reader_tts_voice",
+      "value": "صوت"
+    },
+    {
+      "name": "reader_tts_lang",
+      "value": "لغة"
+    },
+    {
+      "name": "reader_keep_screen",
+      "value": "Keep screen on while reading"
+    },
+    {
+      "name": "reader_bg_clear",
+      "value": "Clear background"
+    },
+    {
+      "name": "reader_bg_alpha",
+      "value": "Background opacity"
+    },
+    {
+      "name": "perm_download_reason",
+      "value": "Used to save downloaded books to the public Downloads folder"
+    },
+    {
+      "name": "set_download_location",
+      "value": "Download location"
+    },
+    {
+      "name": "set_dl_private",
+      "value": "App private folder"
+    },
+    {
+      "name": "set_dl_public",
+      "value": "Public Downloads (tablet/PC only)"
+    },
+    {
+      "name": "set_dl_ask",
+      "value": "Ask after each download"
+    },
+    {
+      "name": "set_dl_public_unsupported",
+      "value": "This device cannot write the public Downloads folder; use \"Export to phone storage\""
+    },
+    {
+      "name": "set_dl_current_path",
+      "value": "Current path"
+    },
+    {
+      "name": "export_to_storage",
+      "value": "Export to phone storage"
+    },
+    {
+      "name": "export_remote_unavailable",
+      "value": "Download this book locally first"
+    },
+    {
+      "name": "export_done_fmt",
+      "value": "Saved to: %s"
+    },
+    {
+      "name": "export_library_zip",
+      "value": "Export library as ZIP"
+    },
+    {
+      "name": "export_library_empty",
+      "value": "The library has no downloaded book files yet"
+    },
+    {
+      "name": "storage_migrating",
+      "value": "Organizing library…"
+    },
+    {
+      "name": "storage_migrate_done_fmt",
+      "value": "Moved %d books to the persistent library"
+    },
+    {
+      "name": "backup_include_secrets",
+      "value": "Include API keys and server passwords (plain text)"
+    },
+    {
+      "name": "backup_secrets_warn",
+      "value": "API keys, server and sync passwords in the backup are plain text. Keep the file in a private place."
+    },
+    {
+      "name": "backup_contents",
+      "value": "Backup contents: settings / library & tags / bookmarks & notes / playlists / reading stats / AI config / servers / sync config"
+    },
+    {
+      "name": "backup_restored_items_fmt",
+      "value": "Restored: %d books, %d bookmarks, %d notes, %d playlists"
+    },
+    {
+      "name": "backup_too_new",
+      "value": "This backup was made by a newer version. Please update the app first."
+    },
+    {
+      "name": "set_webdict",
+      "value": "Web dictionary"
+    },
+    {
+      "name": "dict_default",
+      "value": "Default dictionary"
+    },
+    {
+      "name": "dict_remember",
+      "value": "Remember the last dictionary (open directly without asking)"
+    },
+    {
+      "name": "dict_from_lang",
+      "value": "لغة المصدر"
+    },
+    {
+      "name": "dict_to_lang",
+      "value": "لغة الهدف"
+    },
+    {
+      "name": "dict_add",
+      "value": "اضافة القاموس"
+    },
+    {
+      "name": "dict_add_search",
+      "value": "Add search engine"
+    },
+    {
+      "name": "dict_list",
+      "value": "قاموس"
+    },
+    {
+      "name": "dict_search_list",
+      "value": "Search engines"
+    },
+    {
+      "name": "dict_name",
+      "value": "اسم"
+    },
+    {
+      "name": "dict_url",
+      "value": "URL (%s = selected text)"
+    },
+    {
+      "name": "dict_url_rule",
+      "value": "Use %s for the selected text: 1 = text, 2 = source language + text, 3 = source language + target language + text"
+    },
+    {
+      "name": "dict_invalid_url",
+      "value": "The URL must start with http(s):// and contain 1-3 %s placeholders"
+    },
+    {
+      "name": "dict_name_empty",
+      "value": "Please enter a name"
+    },
+    {
+      "name": "dict_duplicate_name",
+      "value": "An entry with this name already exists"
+    },
+    {
+      "name": "dict_choose",
+      "value": "تذكر قاموس"
+    },
+    {
+      "name": "dict_choose_search",
+      "value": "Choose search engine"
+    },
+    {
+      "name": "dict_manage",
+      "value": "Manage dictionaries…"
+    },
+    {
+      "name": "dict_manage_hint",
+      "value": "Manage dictionaries in Settings -> General -> Web dictionary"
+    },
+    {
+      "name": "dict_load_failed",
+      "value": "Failed to load the page. Check the network or the URL."
+    },
+    {
+      "name": "dict_open_browser",
+      "value": "فتح في المتصفّح"
+    },
+    {
+      "name": "dict_none_selected",
+      "value": "Select some text first"
+    },
+    {
+      "name": "dict_restore_default",
+      "value": "استعادة الافتراضي"
+    },
+    {
+      "name": "dict_empty",
+      "value": "No dictionary is enabled. Add one in Settings -> General -> Web dictionary."
+    },
+    {
+      "name": "dict_edit",
+      "value": "تصحيح"
+    },
+    {
+      "name": "dict_delete",
+      "value": "حذف"
+    },
+    {
+      "name": "dict_builtin",
+      "value": "Built-in"
+    },
+    {
+      "name": "dict_saved",
+      "value": "Saved"
+    },
+    {
+      "name": "import_failed",
+      "value": "Import failed"
+    },
+    {
+      "name": "opds_search_hint",
+      "value": "Search catalog"
+    },
+    {
+      "name": "opds_search_title",
+      "value": "بحث"
+    },
+    {
+      "name": "opds_next_page",
+      "value": "الصفحة التالية"
+    },
+    {
+      "name": "opds_login_title",
+      "value": "Sign in to catalog"
+    },
+    {
+      "name": "opds_login_user",
+      "value": "اسم المستخدم"
+    },
+    {
+      "name": "opds_login_pass",
+      "value": "كلمه السر"
+    },
+    {
+      "name": "opds_login_remember",
+      "value": "Remember on this device"
+    },
+    {
+      "name": "opds_auth_failed",
+      "value": "Authentication failed"
+    },
+    {
+      "name": "opds_conn_failed",
+      "value": "Connection failed. Check the network."
+    },
+    {
+      "name": "opds_trust_cert",
+      "value": "ثقة الشهادة الموقعة ذاتياً"
+    },
+    {
+      "name": "opds_no_permission",
+      "value": "No permission (403)"
+    },
+    {
+      "name": "opds_not_found",
+      "value": "Catalog not found (404)"
+    },
+    {
+      "name": "opds_http_failed",
+      "value": "Server error: %d"
+    },
+    {
+      "name": "opds_download_failed",
+      "value": "Download failed: %d"
+    },
+    {
+      "name": "opds_downloaded",
+      "value": "Downloaded: %s"
+    },
+    {
+      "name": "opds_items_fmt",
+      "value": "%d items"
+    },
+    {
+      "name": "opds_downloading_fmt",
+      "value": "Downloading %s…"
+    },
+    {
+      "name": "reflow_progress",
+      "value": "Reflowing page %d/%d…"
+    },
+    {
+      "name": "reflow_packing",
+      "value": "Packing EPUB…"
+    },
+    {
+      "name": "reflow_cancel",
+      "value": "إلغاء الأمر"
+    },
+    {
+      "name": "reflow_cancelled",
+      "value": "Reflow cancelled"
+    },
+    {
+      "name": "reflow_truncated",
+      "value": "Only the first %d pages were reflowed"
+    },
+    {
+      "name": "reflow_failed",
+      "value": "Reflow failed: %s"
+    },
+    {
+      "name": "reflow_done",
+      "value": "Reflowed EPUB opened"
+    },
+    {
+      "name": "reflow_scan_hint",
+      "value": "Scanned pages have no text layer; the reflow keeps them as images"
+    },
+    {
+      "name": "page_rotate_content",
+      "value": "تدوير الصفحة"
+    },
+    {
+      "name": "page_rotate_unsupported",
+      "value": "Page rotation only works for fixed-layout books in single-page mode"
+    },
+    {
+      "name": "meta_edit_title",
+      "value": "Edit book info"
+    },
+    {
+      "name": "meta_edit_author",
+      "value": "مؤلف كتاب"
+    },
+    {
+      "name": "meta_edit_subject",
+      "value": "موضوع"
+    },
+    {
+      "name": "meta_edit_keywords",
+      "value": "الكلمات الدالة"
+    },
+    {
+      "name": "meta_edit_series",
+      "value": "سلسلة"
+    },
+    {
+      "name": "meta_edit_tags",
+      "value": "Tags (comma separated)"
+    },
+    {
+      "name": "meta_edit_genre",
+      "value": "نوع أدبي"
+    },
+    {
+      "name": "meta_edit_hint",
+      "value": "Shelf display only; the book file is not modified"
+    },
+    {
+      "name": "meta_saved",
+      "value": "Saved"
+    },
+    {
+      "name": "meta_save_failed",
+      "value": "Save failed; the original file is unchanged"
+    },
+    {
+      "name": "replace_tts_tab",
+      "value": "Reading replacement"
+    },
+    {
+      "name": "replace_rule_from",
+      "value": "بحث"
+    },
+    {
+      "name": "replace_rule_to",
+      "value": "Replace with"
+    },
+    {
+      "name": "replace_rule_regex",
+      "value": "Regular expression"
+    },
+    {
+      "name": "replace_rule_invalid",
+      "value": "Invalid rule (empty or bad regex)"
+    },
+    {
+      "name": "replace_add_rule",
+      "value": "+ Add rule"
+    },
+    {
+      "name": "replace_edit_rule",
+      "value": "Edit rule"
+    },
+    {
+      "name": "replace_import",
+      "value": "استيراد ..."
+    },
+    {
+      "name": "replace_export",
+      "value": "تصدير ..."
+    },
+    {
+      "name": "replace_reset",
+      "value": "إعادة تعيين"
+    },
+    {
+      "name": "replace_rule_hint",
+      "value": "Rules are applied to spoken/shared text before reading."
+    },
+    {
+      "name": "replace_exported",
+      "value": "Rules exported"
+    },
+    {
+      "name": "replace_imported",
+      "value": "Imported %d rules (%d skipped)"
+    },
+    {
+      "name": "shortcut_continue",
+      "value": "Continue reading"
+    },
+    {
+      "name": "shortcut_tts",
+      "value": "Read last book aloud"
+    },
+    {
+      "name": "shortcut_search",
+      "value": "ابحث في المكتبة"
+    },
+    {
+      "name": "shortcut_settings",
+      "value": "إعدادات القراءة"
+    },
+    {
+      "name": "shortcut_no_recent",
+      "value": "No recent book yet"
+    },
+    {
+      "name": "tts_sleep",
+      "value": "Sleep timer"
+    },
+    {
+      "name": "tts_sleep_off",
+      "value": "غير مفعّل"
+    },
+    {
+      "name": "tts_sleep_done",
+      "value": "Sleep timer finished, reading stopped"
+    },
+    {
+      "name": "lib_batch_tag",
+      "value": "Batch tags"
+    },
+    {
+      "name": "batch_delete_confirm_fmt",
+      "value": "Delete %1$d book(s) and their files? This cannot be undone."
+    },
+    {
+      "name": "batch_delete_done_fmt",
+      "value": "Deleted %1$d (files %2$d, failed %3$d)"
+    },
+    {
+      "name": "batch_tag_done_fmt",
+      "value": "Added %2$d tag(s) to %1$d book(s)"
+    },
+    {
+      "name": "batch_tag_target_fmt",
+      "value": "%1$d selected"
+    },
+    {
+      "name": "batch_tag_apply_fmt",
+      "value": "Apply %1$d tag(s)"
+    },
+    {
+      "name": "ann_square",
+      "value": "Box"
+    },
+    {
+      "name": "ann_circle",
+      "value": "Circle"
+    },
+    {
+      "name": "ann_line",
+      "value": "Line"
+    },
+    {
+      "name": "ann_stamp",
+      "value": "Stamp"
+    },
+    {
+      "name": "ann_shape",
+      "value": "Shapes"
+    },
+    {
+      "name": "ann_stamp_name",
+      "value": "Stamp text"
+    },
+    {
+      "name": "shape_not_pdf",
+      "value": "Shapes need a PDF document"
+    },
+    {
+      "name": "shape_failed",
+      "value": "Failed to add the annotation"
+    },
+    {
+      "name": "shape_rot_hint",
+      "value": "Turn off page rotation before drawing shapes"
+    },
+    {
+      "name": "zoom_mode_hint",
+      "value": "Zoom works in single-page horizontal mode only"
+    },
+    {
+      "name": "dav_new_dir",
+      "value": "مجلد جديد"
+    },
+    {
+      "name": "dav_upload",
+      "value": "للأعلى"
+    },
+    {
+      "name": "dav_refresh",
+      "value": "Refresh"
+    },
+    {
+      "name": "dav_working",
+      "value": "Working…"
+    },
+    {
+      "name": "dav_uploading",
+      "value": "Uploading %s…"
+    },
+    {
+      "name": "dav_uploaded",
+      "value": "Uploaded %s"
+    },
+    {
+      "name": "dav_upload_failed",
+      "value": "Upload failed"
+    },
+    {
+      "name": "dav_bad_name",
+      "value": "Name cannot contain / or \\"
+    },
+    {
+      "name": "dav_dir_created",
+      "value": "Folder created"
+    },
+    {
+      "name": "dav_renamed",
+      "value": "Renamed"
+    },
+    {
+      "name": "dav_deleted_n",
+      "value": "Deleted %d item(s)"
+    },
+    {
+      "name": "dav_confirm_delete",
+      "value": "Delete %d item(s)? Files inside a folder are deleted too."
+    },
+    {
+      "name": "dav_delete_dir",
+      "value": "Delete this folder"
+    },
+    {
+      "name": "share_title",
+      "value": "مشاركة"
+    },
+    {
+      "name": "share_page_image",
+      "value": "Page as image"
+    },
+    {
+      "name": "share_book_file",
+      "value": "Book file"
+    },
+    {
+      "name": "share_text",
+      "value": "Title and progress"
+    },
+    {
+      "name": "share_failed",
+      "value": "Share failed, please retry"
+    },
+    {
+      "name": "tts_sentence_gap",
+      "value": "فاصل بين الجمل"
+    },
+    {
+      "name": "tts_paused_by_call",
+      "value": "تم الإيقاف المؤقت بسبب مكالمة واردة"
+    },
+    {
+      "name": "tts_engine_settings",
+      "value": "إعدادات الصوت في النظام"
+    },
+    {
+      "name": "tts_engine_settings_hint",
+      "value": "افتح إعدادات النظام ← تحويل النص إلى كلام لتغيير المحرك"
+    },
+    {
+      "name": "pf_mirror_unsupported",
+      "value": "التحديد والرسم معطلان في وضع المرآة"
+    },
+    {
+      "name": "dav_err_net",
+      "value": "خطأ في الشبكة أو انتهت المهلة"
+    },
+    {
+      "name": "dav_err_401",
+      "value": "فشل المصادقة، تحقق من الحساب"
+    },
+    {
+      "name": "dav_err_403",
+      "value": "لا توجد صلاحية"
+    },
+    {
+      "name": "dav_err_404",
+      "value": "غير موجود"
+    },
+    {
+      "name": "dav_err_405",
+      "value": "الخادم لا يدعم هذه العملية"
+    },
+    {
+      "name": "dav_err_409",
+      "value": "المجلد الأصل مفقود أو مقفل"
+    },
+    {
+      "name": "dav_err_412",
+      "value": "يوجد ملف أو مجلد بهذا الاسم بالفعل"
+    },
+    {
+      "name": "dav_err_413",
+      "value": "يتجاوز الملف حد الرفع 100 ميغابايت"
+    },
+    {
+      "name": "dav_err_423",
+      "value": "المورد مقفل"
+    },
+    {
+      "name": "dav_err_507",
+      "value": "مساحة تخزين الخادم ممتلئة"
+    },
+    {
+      "name": "dav_err_other",
+      "value": "أعاد الخادم HTTP %d"
+    },
+    {
+      "name": "net_new_dir",
+      "value": "مجلد جديد"
+    },
+    {
+      "name": "net_upload",
+      "value": "رفع"
+    },
+    {
+      "name": "net_uploading",
+      "value": "جارٍ رفع %s..."
+    },
+    {
+      "name": "net_renamed",
+      "value": "تمت إعادة التسمية"
+    },
+    {
+      "name": "net_deleted_n",
+      "value": "تم حذف %d عنصرًا"
+    },
+    {
+      "name": "net_err_auth",
+      "value": "فشل المصادقة"
+    },
+    {
+      "name": "txt_charset",
+      "value": "ترميز النص"
+    },
+    {
+      "name": "txt_charset_auto",
+      "value": "اكتشاف تلقائي"
+    },
+    {
+      "name": "txt_reopen_encoding",
+      "value": "إعادة الفتح بترميز آخر"
+    },
+    {
+      "name": "css_custom",
+      "value": "CSS مخصص"
+    },
+    {
+      "name": "css_reflow_only",
+      "value": "ينطبق على الكتب القابلة لإعادة التدفق فقط"
+    },
+    {
+      "name": "css_reset",
+      "value": "إعادة التعيين إلى الافتراضي"
+    },
+    {
+      "name": "quality_page",
+      "value": "جودة الصفحة"
+    },
+    {
+      "name": "quality_low",
+      "value": "ذاكرة منخفضة"
+    },
+    {
+      "name": "quality_std",
+      "value": "قياسي"
+    },
+    {
+      "name": "preload_pages",
+      "value": "تحميل الصفحات مسبقًا"
+    },
+    {
+      "name": "bm_import_json",
+      "value": "استيراد الإشارات (JSON)"
+    },
+    {
+      "name": "bm_export_json",
+      "value": "تصدير الإشارات (JSON)"
+    },
+    {
+      "name": "bm_import_done",
+      "value": "تم استيراد %d وتخطي %d"
+    },
+    {
+      "name": "pl_batch_add",
+      "value": "إضافة إلى قائمة التشغيل"
+    },
+    {
+      "name": "pl_batch_done",
+      "value": "تمت إضافة %d إلى قائمة التشغيل"
+    },
+    {
+      "name": "audio_title",
+      "value": "الكتب الصوتية"
+    },
+    {
+      "name": "audio_import",
+      "value": "استيراد صوت"
+    },
+    {
+      "name": "audio_imported",
+      "value": "تم استيراد %s"
+    },
+    {
+      "name": "audio_import_fail",
+      "value": "فشل الاستيراد"
+    },
+    {
+      "name": "audio_play_fail",
+      "value": "لا يمكن تشغيل هذا الملف"
+    },
+    {
+      "name": "audio_deleted",
+      "value": "تم الحذف"
+    },
+    {
+      "name": "audio_empty",
+      "value": "لا توجد كتب صوتية بعد. اضغط \"استيراد صوت\" للإضافة."
+    },
+    {
+      "name": "audio_speed",
+      "value": "السرعة"
+    },
+    {
+      "name": "audio_chapter",
+      "value": "الفصول"
+    },
+    {
+      "name": "audio_no_chapters",
+      "value": "لا فصول"
+    },
+    {
+      "name": "audio_sleep",
+      "value": "مؤقت النوم"
+    },
+    {
+      "name": "ann_polygon",
+      "value": "مضلع"
+    },
+    {
+      "name": "ann_polyline",
+      "value": "خط متعدد"
+    },
+    {
+      "name": "ann_caret",
+      "value": "علامة إدراج"
+    },
+    {
+      "name": "rtl_hint",
+      "value": "تم تفعيل التخطيط من اليمين إلى اليسار"
+    },
+    {
+      "name": "index_building",
+      "value": "جارٍ بناء فهرس النص..."
+    },
+    {
+      "name": "clip_lookup",
+      "value": "بحث في الحافظة"
+    },
+    {
+      "name": "clip_empty",
+      "value": "الحافظة فارغة"
+    }
+  ]
+}

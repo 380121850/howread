@@ -345,6 +345,20 @@ export interface ReaderSettings {
   /** TTS language mode: 0 = global setting, 1 = per book (reserved) */
   ttsLangMode: number;
 
+  /* ---- A/B/C 0.9.79 ---- */
+  /** A1: sentence gap in ms (0/200/500/1000; Android ttsPauseDuration parity) */
+  ttsPauseMs: number;
+  /** A1: pause reading on an incoming call (Android stopReadingOnCall) */
+  stopReadingOnCall: boolean;
+  /** B2: TXT decode charset ('auto' | 'utf-8' | 'gbk' | 'gb18030' | 'big5') */
+  txtCharset: string;
+  /** B3: user CSS appended to the reflow stylesheet (Android customCSS2) */
+  customCssText: string;
+  /** B4: Swiper/List preload page count (0/1/2) */
+  preloadPages: number;
+  /** C1: audiobook sleep timer minutes (0 = off) */
+  audioSleepMin: number;
+
   /* ---- 0.9.75 P1: storage / backup / web dictionary ---- */
   /** Where downloaded books are written: 0=app private filesDir/Books,
    *  1=public Download/HowRead (tablet/PC only), 2=ask after each download */
@@ -589,7 +603,14 @@ export function defaultSettings(): ReaderSettings {
       bodyReplaceRules: '[]',
       reflowMaxPages: 800,
       /* 0.9.77 A3 */
-      ttsSleepMin: 0
+      ttsSleepMin: 0,
+      /* 0.9.79 A/B/C */
+      ttsPauseMs: 0,
+      stopReadingOnCall: true,
+      txtCharset: 'auto',
+      customCssText: '',
+      preloadPages: 1,
+      audioSleepMin: 0
   };
 }
 
@@ -857,7 +878,19 @@ export async function loadSettings(ctx: Context): Promise<ReaderSettings> {
       bodyReplaceEnabled: r.bodyReplaceEnabled === true,
       bodyReplaceRules: typeof r.bodyReplaceRules === 'string' ? r.bodyReplaceRules : d.bodyReplaceRules,
       reflowMaxPages: typeof r.reflowMaxPages === 'number' && r.reflowMaxPages >= 0
-        ? r.reflowMaxPages : d.reflowMaxPages
+        ? r.reflowMaxPages : d.reflowMaxPages,
+      /* 0.9.79 A/B/C */
+      ttsPauseMs: typeof r.ttsPauseMs === 'number'
+        && (r.ttsPauseMs === 0 || r.ttsPauseMs === 200 || r.ttsPauseMs === 500 || r.ttsPauseMs === 1000)
+        ? r.ttsPauseMs : d.ttsPauseMs,
+      stopReadingOnCall: r.stopReadingOnCall !== false,
+      txtCharset: typeof r.txtCharset === 'string' && r.txtCharset.length > 0
+        ? r.txtCharset : d.txtCharset,
+      customCssText: typeof r.customCssText === 'string' ? r.customCssText : d.customCssText,
+      preloadPages: typeof r.preloadPages === 'number' && r.preloadPages >= 0 && r.preloadPages <= 2
+        ? r.preloadPages : d.preloadPages,
+      audioSleepMin: typeof r.audioSleepMin === 'number' && r.audioSleepMin >= 0
+        ? r.audioSleepMin : d.audioSleepMin
     };
     return s;
   } catch (e) {

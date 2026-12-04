@@ -2,7 +2,7 @@
   "string": [
     {
       "name": "EntryAbility_label",
-      "value": "好好读Pro"
+      "value": "好好读"
     },
     {
       "name": "tab_home",
@@ -4079,6 +4079,234 @@
     {
       "name": "share_failed",
       "value": "分享失败，请重试"
+    },
+    {
+      "name": "tts_sentence_gap",
+      "value": "句间停顿"
+    },
+    {
+      "name": "tts_paused_by_call",
+      "value": "已因来电暂停"
+    },
+    {
+      "name": "tts_engine_settings",
+      "value": "系统语音设置"
+    },
+    {
+      "name": "tts_engine_settings_hint",
+      "value": "请前往系统设置 - 文字转语音更换引擎"
+    },
+    {
+      "name": "pf_mirror_unsupported",
+      "value": "镜像模式下暂不支持选择与手绘"
+    },
+    {
+      "name": "dav_err_net",
+      "value": "网络错误或超时"
+    },
+    {
+      "name": "dav_err_401",
+      "value": "认证失败，请检查账号密码"
+    },
+    {
+      "name": "dav_err_403",
+      "value": "没有权限执行此操作"
+    },
+    {
+      "name": "dav_err_404",
+      "value": "目标不存在"
+    },
+    {
+      "name": "dav_err_405",
+      "value": "服务器不支持该操作"
+    },
+    {
+      "name": "dav_err_409",
+      "value": "父目录不存在或被锁定"
+    },
+    {
+      "name": "dav_err_412",
+      "value": "同名文件/文件夹已存在"
+    },
+    {
+      "name": "dav_err_413",
+      "value": "文件超过 100MB 上传上限"
+    },
+    {
+      "name": "dav_err_423",
+      "value": "资源被锁定"
+    },
+    {
+      "name": "dav_err_507",
+      "value": "服务器存储空间不足"
+    },
+    {
+      "name": "dav_err_other",
+      "value": "服务器返回 HTTP %d"
+    },
+    {
+      "name": "net_new_dir",
+      "value": "新建文件夹"
+    },
+    {
+      "name": "net_upload",
+      "value": "上传"
+    },
+    {
+      "name": "net_uploading",
+      "value": "正在上传 %s..."
+    },
+    {
+      "name": "net_renamed",
+      "value": "已重命名"
+    },
+    {
+      "name": "net_deleted_n",
+      "value": "已删除 %d 项"
+    },
+    {
+      "name": "net_err_auth",
+      "value": "认证失败"
+    },
+    {
+      "name": "txt_charset",
+      "value": "文本编码"
+    },
+    {
+      "name": "txt_charset_auto",
+      "value": "自动识别"
+    },
+    {
+      "name": "txt_reopen_encoding",
+      "value": "换编码重开"
+    },
+    {
+      "name": "css_custom",
+      "value": "自定义 CSS"
+    },
+    {
+      "name": "css_reflow_only",
+      "value": "仅重排版书生效"
+    },
+    {
+      "name": "css_reset",
+      "value": "恢复默认"
+    },
+    {
+      "name": "quality_page",
+      "value": "页面质量"
+    },
+    {
+      "name": "quality_low",
+      "value": "省内存"
+    },
+    {
+      "name": "quality_std",
+      "value": "标准"
+    },
+    {
+      "name": "preload_pages",
+      "value": "预载页数"
+    },
+    {
+      "name": "bm_import_json",
+      "value": "导入书签（JSON）"
+    },
+    {
+      "name": "bm_export_json",
+      "value": "导出书签（JSON）"
+    },
+    {
+      "name": "bm_import_done",
+      "value": "已导入 %d 条，跳过 %d 条"
+    },
+    {
+      "name": "pl_batch_add",
+      "value": "加入书单"
+    },
+    {
+      "name": "pl_batch_done",
+      "value": "已加入书单 %d 本"
+    },
+    {
+      "name": "audio_title",
+      "value": "有声书"
+    },
+    {
+      "name": "audio_import",
+      "value": "导入音频"
+    },
+    {
+      "name": "audio_imported",
+      "value": "已导入 %s"
+    },
+    {
+      "name": "audio_import_fail",
+      "value": "导入失败"
+    },
+    {
+      "name": "audio_play_fail",
+      "value": "无法播放此文件"
+    },
+    {
+      "name": "audio_deleted",
+      "value": "已删除"
+    },
+    {
+      "name": "audio_empty",
+      "value": "还没有有声书，点击“导入音频”添加。"
+    },
+    {
+      "name": "audio_speed",
+      "value": "倍速"
+    },
+    {
+      "name": "audio_chapter",
+      "value": "章节"
+    },
+    {
+      "name": "audio_no_chapters",
+      "value": "无章节"
+    },
+    {
+      "name": "audio_sleep",
+      "value": "定时关闭"
+    },
+    {
+      "name": "ann_polygon",
+      "value": "多边形"
+    },
+    {
+      "name": "ann_polyline",
+      "value": "折线"
+    },
+    {
+      "name": "ann_caret",
+      "value": "插入符"
+    },
+    {
+      "name": "rtl_hint",
+      "value": "已启用从右到左布局"
+    },
+    {
+      "name": "index_building",
+      "value": "正在建立文本索引..."
+    },
+    {
+      "name": "clip_lookup",
+      "value": "剪贴板取词"
+    },
+    {
+      "name": "clip_empty",
+      "value": "剪贴板为空"
+    },
+    {
+      "name": "module_desc",
+      "value": "HowRead 入口模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "适用于 HarmonyOS 的 HowRead 阅读器"
     }
   ]
 }

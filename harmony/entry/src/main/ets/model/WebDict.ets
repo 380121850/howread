@@ -104,6 +104,143 @@ export const DEFAULT_DICT_PROVIDERS: DictProvider[] = [
     id: 'bing-search', kind: 'search', name: '必应',
     url: 'https://www.bing.com/search?q=%s',
     enabled: true, builtin: true
+  },
+  /* B6: Android app-WebDict.json (25) + app-WebSearch.json (4) templates;
+   * names starting with '_' are imported disabled and can be deleted. */
+  {
+    id: 'android-dict-dictionary-com', kind: 'dict', name: "Dictionary.com",
+    url: "http://dictionary.reference.com/browse/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-oxford', kind: 'dict', name: "Oxford",
+    url: "https://www.oxfordlearnersdictionaries.com/definition/english/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-longman', kind: 'dict', name: "Longman",
+    url: "http://www.ldoceonline.com/search/?q=%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-cambridge', kind: 'dict', name: "Cambridge",
+    url: "http://dictionary.cambridge.org/dictionary/american-english/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-macmillan', kind: 'dict', name: "Macmillan",
+    url: "http://www.macmillandictionary.com/dictionary/british/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-collins', kind: 'dict', name: "Collins",
+    url: "http://www.collinsdictionary.com/dictionary/english/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-merriam-webster', kind: 'dict', name: "Merriam-Webster",
+    url: "http://www.merriam-webster.com/dictionary/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-1tudien', kind: 'dict', name: "1tudien",
+    url: "http://www.1tudien.com/?w=%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-vdict', kind: 'dict', name: "Vdict",
+    url: "http://vdict.com/%s,1,0,0.html",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-wikipedia', kind: 'dict', name: "Wikipedia",
+    url: "https://%s.m.wikipedia.org/wiki/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-wiktionary', kind: 'dict', name: "Wiktionary",
+    url: "https://%s.m.wiktionary.org/wiki/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-academic-ru', kind: 'dict', name: "Academic.ru",
+    url: "https://dic.academic.ru/searchall.php?SWord=%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-treccani-it', kind: 'dict', name: "Treccani.it",
+    url: "https://www.treccani.it/vocabolario/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-deepl-com', kind: 'dict', name: "Deepl.com",
+    url: "https://www.deepl.com/translator#%s/%s/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-vocabulary-com', kind: 'dict', name: "Vocabulary.com",
+    url: "https://www.vocabulary.com/dictionary/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-ukrlit-org', kind: 'dict', name: "Ukrlit.org",
+    url: "http://ukrlit.org/slovnyk/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-slovnyk-ua', kind: 'dict', name: "Slovnyk.ua",
+    url: "https://slovnyk.ua/index.php?swrd=%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-lingvo-ru', kind: 'dict', name: "Lingvo.ru",
+    url: "http://www.lingvo-online.ru/en/Translate/%s-%s/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-wiktionary-org', kind: 'dict', name: "Wiktionary.org",
+    url: "https://%s.wiktionary.org/wiki/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-perseus-greek', kind: 'dict', name: "Perseus Greek",
+    url: "http://www.perseus.tufts.edu/hopper/morph?l=%s&la=greek",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-s-ownik-wsjp-pl', kind: 'dict', name: "Słownik wsjp.pl",
+    url: "https://wsjp.pl/szukaj/podstawowe/wyniki?szukaj=%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-rae-es', kind: 'dict', name: "rae.es",
+    url: "https://dle.rae.es/?w=%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-dict-thefreedictionary', kind: 'dict', name: "TheFreeDictionary",
+    url: "https://www.thefreedictionary.com/%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-search-disabled-dict-starts-with', kind: 'search', name: "Disabled dict starts with _",
+    url: "https://translate.google.com/#%s/%s/%s",
+    enabled: false, builtin: true
+  },
+  {
+    id: 'android-search-google', kind: 'search', name: "Google",
+    url: "http://www.google.com/search?q=%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-search-startpage', kind: 'search', name: "StartPage",
+    url: "https://www.startpage.com/sp/search?query=%s",
+    enabled: true, builtin: true
+  },
+  {
+    id: 'android-search-duckduckgo', kind: 'search', name: "DuckDuckGo",
+    url: "https://duckduckgo.com/?q=%s",
+    enabled: true, builtin: true
   }
 ];
 

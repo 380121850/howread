@@ -45,6 +45,30 @@ export function localizedString(rm: resourceManager.ResourceManager, r: Resource
   }
 }
 
+/* A3-P0: $r() names must be compile-time literals, so runtime-selected keys
+ * (WebDAV error codes) resolve through the override resource manager here. */
+export function localizedStringByName(rm: resourceManager.ResourceManager, name: string): string {
+  try {
+    const locale: string = i18n.System.getAppPreferredLanguage();
+    if (locale.length === 0 || locale === 'default') {
+      return rm.getStringByNameSync(name);
+    }
+    if (overrideRm === undefined || overrideLocale !== locale) {
+      const cfg: resourceManager.Configuration = rm.getConfigurationSync();
+      cfg.locale = locale;
+      overrideRm = rm.getOverrideResourceManager(cfg);
+      overrideLocale = locale;
+    }
+    return overrideRm.getStringByNameSync(name);
+  } catch (e) {
+    try {
+      return rm.getStringByNameSync(name);
+    } catch (e2) {
+      return name;
+    }
+  }
+}
+
 export const LANGS: LangOption[] = [
   { code: '', bcp47: '', nativeName: '', qualifier: '' },
   { code: 'zh-Hans', bcp47: 'zh-Hans', nativeName: '简体中文', qualifier: 'zh_CN' },
@@ -56,8 +80,15 @@ export const LANGS: LangOption[] = [
   { code: 'de', bcp47: 'de-DE', nativeName: 'Deutsch', qualifier: 'de_DE' },
   { code: 'fr', bcp47: 'fr-FR', nativeName: 'Français', qualifier: 'fr_FR' },
   { code: 'es', bcp47: 'es-ES', nativeName: 'Español', qualifier: 'es_ES' },
-  { code: 'pt', bcp47: 'pt-PT', nativeName: 'Português', qualifier: 'pt' }
+  { code: 'pt', bcp47: 'pt-PT', nativeName: 'Português', qualifier: 'pt' },
+  { code: 'ar', bcp47: 'ar', nativeName: 'العربية', qualifier: 'ar' }
 ];
+
+/** C4: RTL languages (layout mirroring + reader direction). */
+export function isRtlLang(code: string): boolean {
+  const c: string = migrateLangCode(code);
+  return c === 'ar' || c === 'he' || c === 'fa' || c === 'ur';
+}
 
 /** Migrate legacy settings values ('zh'/'en') to the new BCP-47 codes. */
 export function migrateLangCode(code: string): string {

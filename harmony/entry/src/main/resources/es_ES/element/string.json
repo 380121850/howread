@@ -4087,6 +4087,226 @@
     {
       "name": "share_failed",
       "value": "Error al compartir; inténtalo de nuevo"
+    },
+    {
+      "name": "tts_sentence_gap",
+      "value": "Pausa entre frases"
+    },
+    {
+      "name": "tts_paused_by_call",
+      "value": "En pausa por una llamada entrante"
+    },
+    {
+      "name": "tts_engine_settings",
+      "value": "Ajustes de voz del sistema"
+    },
+    {
+      "name": "tts_engine_settings_hint",
+      "value": "Ajustes del sistema → Texto a voz para cambiar el motor"
+    },
+    {
+      "name": "pf_mirror_unsupported",
+      "value": "La selección y el dibujo están desactivados en modo espejo"
+    },
+    {
+      "name": "dav_err_net",
+      "value": "Error de red o tiempo de espera"
+    },
+    {
+      "name": "dav_err_401",
+      "value": "Error de autenticación, compruebe la cuenta"
+    },
+    {
+      "name": "dav_err_403",
+      "value": "Sin permiso"
+    },
+    {
+      "name": "dav_err_404",
+      "value": "No encontrado"
+    },
+    {
+      "name": "dav_err_405",
+      "value": "No compatible con el servidor"
+    },
+    {
+      "name": "dav_err_409",
+      "value": "Falta la carpeta principal o está bloqueada"
+    },
+    {
+      "name": "dav_err_412",
+      "value": "Ya existe un archivo o carpeta con ese nombre"
+    },
+    {
+      "name": "dav_err_413",
+      "value": "El archivo supera el límite de 100 MB"
+    },
+    {
+      "name": "dav_err_423",
+      "value": "Recurso bloqueado"
+    },
+    {
+      "name": "dav_err_507",
+      "value": "Almacenamiento del servidor lleno"
+    },
+    {
+      "name": "dav_err_other",
+      "value": "El servidor devolvió HTTP %d"
+    },
+    {
+      "name": "net_new_dir",
+      "value": "Nueva carpeta"
+    },
+    {
+      "name": "net_upload",
+      "value": "Subir"
+    },
+    {
+      "name": "net_uploading",
+      "value": "Subiendo %s..."
+    },
+    {
+      "name": "net_renamed",
+      "value": "Renombrado"
+    },
+    {
+      "name": "net_deleted_n",
+      "value": "%d elemento(s) eliminado(s)"
+    },
+    {
+      "name": "net_err_auth",
+      "value": "Error de autenticación"
+    },
+    {
+      "name": "txt_charset",
+      "value": "Codificación de texto"
+    },
+    {
+      "name": "txt_charset_auto",
+      "value": "Detección automática"
+    },
+    {
+      "name": "txt_reopen_encoding",
+      "value": "Reabrir con otra codificación"
+    },
+    {
+      "name": "css_custom",
+      "value": "CSS personalizado"
+    },
+    {
+      "name": "css_reflow_only",
+      "value": "Solo se aplica a libros con diseño fluido"
+    },
+    {
+      "name": "css_reset",
+      "value": "Restablecer"
+    },
+    {
+      "name": "quality_page",
+      "value": "Calidad de página"
+    },
+    {
+      "name": "quality_low",
+      "value": "Ahorro de memoria"
+    },
+    {
+      "name": "quality_std",
+      "value": "Estándar"
+    },
+    {
+      "name": "preload_pages",
+      "value": "Páginas de precarga"
+    },
+    {
+      "name": "bm_import_json",
+      "value": "Importar marcadores (JSON)"
+    },
+    {
+      "name": "bm_export_json",
+      "value": "Exportar marcadores (JSON)"
+    },
+    {
+      "name": "bm_import_done",
+      "value": "%d importado(s), %d omitido(s)"
+    },
+    {
+      "name": "pl_batch_add",
+      "value": "Añadir a la lista"
+    },
+    {
+      "name": "pl_batch_done",
+      "value": "%d añadido(s) a la lista"
+    },
+    {
+      "name": "audio_title",
+      "value": "Audiolibros"
+    },
+    {
+      "name": "audio_import",
+      "value": "Importar audio"
+    },
+    {
+      "name": "audio_imported",
+      "value": "%s importado"
+    },
+    {
+      "name": "audio_import_fail",
+      "value": "Error al importar"
+    },
+    {
+      "name": "audio_play_fail",
+      "value": "No se puede reproducir este archivo"
+    },
+    {
+      "name": "audio_deleted",
+      "value": "Eliminado"
+    },
+    {
+      "name": "audio_empty",
+      "value": "Aún no hay audiolibros. Toca «Importar audio»."
+    },
+    {
+      "name": "audio_speed",
+      "value": "Velocidad"
+    },
+    {
+      "name": "audio_chapter",
+      "value": "Capítulos"
+    },
+    {
+      "name": "audio_no_chapters",
+      "value": "Sin capítulos"
+    },
+    {
+      "name": "audio_sleep",
+      "value": "Temporizador"
+    },
+    {
+      "name": "ann_polygon",
+      "value": "Polígono"
+    },
+    {
+      "name": "ann_polyline",
+      "value": "Polilínea"
+    },
+    {
+      "name": "ann_caret",
+      "value": "Intercalado"
+    },
+    {
+      "name": "rtl_hint",
+      "value": "Diseño de derecha a izquierda activado"
+    },
+    {
+      "name": "index_building",
+      "value": "Creando índice de texto..."
+    },
+    {
+      "name": "clip_lookup",
+      "value": "Buscar en el portapapeles"
+    },
+    {
+      "name": "clip_empty",
+      "value": "El portapapeles está vacío"
     }
   ]
 }

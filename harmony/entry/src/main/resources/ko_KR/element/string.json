@@ -4087,6 +4087,226 @@
     {
       "name": "share_failed",
       "value": "공유에 실패했습니다. 다시 시도하세요"
+    },
+    {
+      "name": "tts_sentence_gap",
+      "value": "문장 간 간격"
+    },
+    {
+      "name": "tts_paused_by_call",
+      "value": "수신 전화로 일시정지"
+    },
+    {
+      "name": "tts_engine_settings",
+      "value": "시스템 음성 설정"
+    },
+    {
+      "name": "tts_engine_settings_hint",
+      "value": "시스템 설정 → 음성 합성에서 엔진을 변경하세요"
+    },
+    {
+      "name": "pf_mirror_unsupported",
+      "value": "미러 모드에서는 선택과 그리기를 사용할 수 없습니다"
+    },
+    {
+      "name": "dav_err_net",
+      "value": "네트워크 오류 또는 시간 초과"
+    },
+    {
+      "name": "dav_err_401",
+      "value": "인증 실패, 계정을 확인하세요"
+    },
+    {
+      "name": "dav_err_403",
+      "value": "권한이 없습니다"
+    },
+    {
+      "name": "dav_err_404",
+      "value": "찾을 수 없음"
+    },
+    {
+      "name": "dav_err_405",
+      "value": "서버가 이 작업을 지원하지 않습니다"
+    },
+    {
+      "name": "dav_err_409",
+      "value": "상위 폴더가 없거나 잠겨 있습니다"
+    },
+    {
+      "name": "dav_err_412",
+      "value": "같은 이름의 파일/폴더가 이미 있습니다"
+    },
+    {
+      "name": "dav_err_413",
+      "value": "파일이 100MB 업로드 한도를 초과했습니다"
+    },
+    {
+      "name": "dav_err_423",
+      "value": "리소스가 잠겨 있습니다"
+    },
+    {
+      "name": "dav_err_507",
+      "value": "서버 저장 공간이 부족합니다"
+    },
+    {
+      "name": "dav_err_other",
+      "value": "서버가 HTTP %d을(를) 반환했습니다"
+    },
+    {
+      "name": "net_new_dir",
+      "value": "새 폴더"
+    },
+    {
+      "name": "net_upload",
+      "value": "업로드"
+    },
+    {
+      "name": "net_uploading",
+      "value": "%s 업로드 중..."
+    },
+    {
+      "name": "net_renamed",
+      "value": "이름이 변경되었습니다"
+    },
+    {
+      "name": "net_deleted_n",
+      "value": "%d개 삭제됨"
+    },
+    {
+      "name": "net_err_auth",
+      "value": "인증 실패"
+    },
+    {
+      "name": "txt_charset",
+      "value": "텍스트 인코딩"
+    },
+    {
+      "name": "txt_charset_auto",
+      "value": "자동 감지"
+    },
+    {
+      "name": "txt_reopen_encoding",
+      "value": "다른 인코딩으로 다시 열기"
+    },
+    {
+      "name": "css_custom",
+      "value": "사용자 CSS"
+    },
+    {
+      "name": "css_reflow_only",
+      "value": "재배치 가능한 책에만 적용됩니다"
+    },
+    {
+      "name": "css_reset",
+      "value": "기본값으로 재설정"
+    },
+    {
+      "name": "quality_page",
+      "value": "페이지 품질"
+    },
+    {
+      "name": "quality_low",
+      "value": "메모리 절약"
+    },
+    {
+      "name": "quality_std",
+      "value": "표준"
+    },
+    {
+      "name": "preload_pages",
+      "value": "미리 로드할 페이지"
+    },
+    {
+      "name": "bm_import_json",
+      "value": "북마크 가져오기(JSON)"
+    },
+    {
+      "name": "bm_export_json",
+      "value": "북마크 내보내기(JSON)"
+    },
+    {
+      "name": "bm_import_done",
+      "value": "%d개 가져옴, %d개 건너뜀"
+    },
+    {
+      "name": "pl_batch_add",
+      "value": "재생목록에 추가"
+    },
+    {
+      "name": "pl_batch_done",
+      "value": "%d권을 재생목록에 추가했습니다"
+    },
+    {
+      "name": "audio_title",
+      "value": "오디오북"
+    },
+    {
+      "name": "audio_import",
+      "value": "오디오 가져오기"
+    },
+    {
+      "name": "audio_imported",
+      "value": "%s을(를) 가져왔습니다"
+    },
+    {
+      "name": "audio_import_fail",
+      "value": "가져오기 실패"
+    },
+    {
+      "name": "audio_play_fail",
+      "value": "이 파일을 재생할 수 없습니다"
+    },
+    {
+      "name": "audio_deleted",
+      "value": "삭제됨"
+    },
+    {
+      "name": "audio_empty",
+      "value": "아직 오디오북이 없습니다. \"오디오 가져오기\"를 눌러 추가하세요."
+    },
+    {
+      "name": "audio_speed",
+      "value": "배속"
+    },
+    {
+      "name": "audio_chapter",
+      "value": "챕터"
+    },
+    {
+      "name": "audio_no_chapters",
+      "value": "챕터 없음"
+    },
+    {
+      "name": "audio_sleep",
+      "value": "취침 타이머"
+    },
+    {
+      "name": "ann_polygon",
+      "value": "다각형"
+    },
+    {
+      "name": "ann_polyline",
+      "value": "꺾은선"
+    },
+    {
+      "name": "ann_caret",
+      "value": "삽입 표시"
+    },
+    {
+      "name": "rtl_hint",
+      "value": "오른쪽에서 왼쪽 레이아웃이 켜져 있습니다"
+    },
+    {
+      "name": "index_building",
+      "value": "텍스트 색인 생성 중..."
+    },
+    {
+      "name": "clip_lookup",
+      "value": "클립보드 조회"
+    },
+    {
+      "name": "clip_empty",
+      "value": "클립보드가 비어 있습니다"
     }
   ]
 }

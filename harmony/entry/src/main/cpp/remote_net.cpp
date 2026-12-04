@@ -1146,6 +1146,418 @@ static napi_value SftpCloseAsync(napi_env env, napi_callback_info info)
     return StartNetJob(env, job, "sftp_close");
 }
 
+/* ---- B1: SMB write operations (one-shot connect, SmbConnect contract) ---- */
+
+/* smbMkdirAsync(server, share, path, user, domain, password) -> "ok" */
+static napi_value SmbMkdirAsync(napi_env env, napi_callback_info info)
+{
+    size_t argc = 6;
+    napi_value args[6];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 6) {
+        napi_throw_type_error(env, nullptr, "smbMkdirAsync(server, share, path, user, domain, password) required");
+        return nullptr;
+    }
+    std::string server = GetStrArg(env, args[0]);
+    std::string share = GetStrArg(env, args[1]);
+    std::string path = GetStrArg(env, args[2]);
+    std::string user = GetStrArg(env, args[3]);
+    std::string domain = GetStrArg(env, args[4]);
+    std::string password = GetStrArg(env, args[5]);
+    auto *job = new NetJob();
+    job->run = [server, share, path, user, domain, password, job]() {
+        struct smb2_context *ctx = SmbConnect(server, share, user, domain, password);
+        try {
+            std::string p = path;
+            while (p.size() > 1 && p[0] == '/') {
+                p.erase(0, 1);
+            }
+            if (smb2_mkdir(ctx, p.c_str()) != 0) {
+                std::string err = smb2_get_error(ctx);
+                throw NetError(SmbErrLooksAuth(err) ? "SMB_AUTH" : "SMB_ERROR",
+                               err.empty() ? std::string("mkdir failed") : err);
+            }
+            job->result = "ok";
+        } catch (...) {
+            smb2_disconnect_share(ctx);
+            smb2_destroy_context(ctx);
+            throw;
+        }
+        smb2_disconnect_share(ctx);
+        smb2_destroy_context(ctx);
+    };
+    return StartNetJob(env, job, "smb_mkdir");
+}
+
+/* smbUnlinkAsync(server, share, path, user, domain, password) -> "ok" */
+static napi_value SmbUnlinkAsync(napi_env env, napi_callback_info info)
+{
+    size_t argc = 6;
+    napi_value args[6];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 6) {
+        napi_throw_type_error(env, nullptr, "smbUnlinkAsync(server, share, path, user, domain, password) required");
+        return nullptr;
+    }
+    std::string server = GetStrArg(env, args[0]);
+    std::string share = GetStrArg(env, args[1]);
+    std::string path = GetStrArg(env, args[2]);
+    std::string user = GetStrArg(env, args[3]);
+    std::string domain = GetStrArg(env, args[4]);
+    std::string password = GetStrArg(env, args[5]);
+    auto *job = new NetJob();
+    job->run = [server, share, path, user, domain, password, job]() {
+        struct smb2_context *ctx = SmbConnect(server, share, user, domain, password);
+        try {
+            std::string p = path;
+            while (p.size() > 1 && p[0] == '/') {
+                p.erase(0, 1);
+            }
+            int rc = smb2_unlink(ctx, p.c_str());
+            if (rc != 0) {
+                /* a directory needs rmdir semantics; try that as a fallback */
+                rc = smb2_rmdir(ctx, p.c_str());
+            }
+            if (rc != 0) {
+                std::string err = smb2_get_error(ctx);
+                throw NetError(SmbErrLooksAuth(err) ? "SMB_AUTH" : "SMB_ERROR",
+                               err.empty() ? std::string("delete failed") : err);
+            }
+            job->result = "ok";
+        } catch (...) {
+            smb2_disconnect_share(ctx);
+            smb2_destroy_context(ctx);
+            throw;
+        }
+        smb2_disconnect_share(ctx);
+        smb2_destroy_context(ctx);
+    };
+    return StartNetJob(env, job, "smb_unlink");
+}
+
+/* smbRenameAsync(server, share, from, to, user, domain, password) -> "ok" */
+static napi_value SmbRenameAsync(napi_env env, napi_callback_info info)
+{
+    size_t argc = 7;
+    napi_value args[7];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 7) {
+        napi_throw_type_error(env, nullptr, "smbRenameAsync(server, share, from, to, user, domain, password) required");
+        return nullptr;
+    }
+    std::string server = GetStrArg(env, args[0]);
+    std::string share = GetStrArg(env, args[1]);
+    std::string from = GetStrArg(env, args[2]);
+    std::string to = GetStrArg(env, args[3]);
+    std::string user = GetStrArg(env, args[4]);
+    std::string domain = GetStrArg(env, args[5]);
+    std::string password = GetStrArg(env, args[6]);
+    auto *job = new NetJob();
+    job->run = [server, share, from, to, user, domain, password, job]() {
+        struct smb2_context *ctx = SmbConnect(server, share, user, domain, password);
+        try {
+            std::string a = from;
+            std::string b = to;
+            while (a.size() > 1 && a[0] == '/') {
+                a.erase(0, 1);
+            }
+            while (b.size() > 1 && b[0] == '/') {
+                b.erase(0, 1);
+            }
+            if (smb2_rename(ctx, a.c_str(), b.c_str()) != 0) {
+                std::string err = smb2_get_error(ctx);
+                throw NetError(SmbErrLooksAuth(err) ? "SMB_AUTH" : "SMB_ERROR",
+                               err.empty() ? std::string("rename failed") : err);
+            }
+            job->result = "ok";
+        } catch (...) {
+            smb2_disconnect_share(ctx);
+            smb2_destroy_context(ctx);
+            throw;
+        }
+        smb2_disconnect_share(ctx);
+        smb2_destroy_context(ctx);
+    };
+    return StartNetJob(env, job, "smb_rename");
+}
+
+/* smbWriteAsync(server, share, path, user, domain, password, data) -> "ok" */
+static napi_value SmbWriteAsync(napi_env env, napi_callback_info info)
+{
+    size_t argc = 7;
+    napi_value args[7];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 7) {
+        napi_throw_type_error(env, nullptr, "smbWriteAsync(server, share, path, user, domain, password, data) required");
+        return nullptr;
+    }
+    std::string server = GetStrArg(env, args[0]);
+    std::string share = GetStrArg(env, args[1]);
+    std::string path = GetStrArg(env, args[2]);
+    std::string user = GetStrArg(env, args[3]);
+    std::string domain = GetStrArg(env, args[4]);
+    std::string password = GetStrArg(env, args[5]);
+    void *raw = nullptr;
+    size_t rawLen = 0;
+    if (napi_get_arraybuffer_info(env, args[6], &raw, &rawLen) != napi_ok || raw == nullptr) {
+        napi_throw_type_error(env, "BAD_DATA", "data must be an ArrayBuffer");
+        return nullptr;
+    }
+    std::vector<uint8_t> payload(static_cast<uint8_t *>(raw), static_cast<uint8_t *>(raw) + rawLen);
+    auto *job = new NetJob();
+    job->run = [server, share, path, user, domain, password, payload, job]() {
+        struct smb2_context *ctx = SmbConnect(server, share, user, domain, password);
+        try {
+            std::string p = path;
+            while (p.size() > 1 && p[0] == '/') {
+                p.erase(0, 1);
+            }
+            struct smb2fh *fh = smb2_open(ctx, p.c_str(), O_WRONLY | O_CREAT | O_TRUNC);
+            if (fh == nullptr) {
+                std::string err = smb2_get_error(ctx);
+                throw NetError(SmbErrLooksAuth(err) ? "SMB_AUTH" : "SMB_ERROR",
+                               err.empty() ? std::string("open for write failed") : err);
+            }
+            size_t off = 0;
+            bool bad = false;
+            std::string errMsg;
+            while (off < payload.size()) {
+                size_t chunk = payload.size() - off;
+                if (chunk > 65536) {
+                    chunk = 65536;
+                }
+                int n = smb2_write(ctx, fh, payload.data() + off, chunk);
+                if (n <= 0) {
+                    bad = true;
+                    errMsg = smb2_get_error(ctx);
+                    break;
+                }
+                off += static_cast<size_t>(n);
+            }
+            smb2_close(ctx, fh);
+            if (bad) {
+                throw NetError(SmbErrLooksAuth(errMsg) ? "SMB_AUTH" : "SMB_ERROR",
+                               errMsg.empty() ? std::string("write failed") : errMsg);
+            }
+            job->result = "ok";
+        } catch (...) {
+            smb2_disconnect_share(ctx);
+            smb2_destroy_context(ctx);
+            throw;
+        }
+        smb2_disconnect_share(ctx);
+        smb2_destroy_context(ctx);
+    };
+    return StartNetJob(env, job, "smb_write");
+}
+
+/* ---- B1: SFTP write operations (one-shot connect, 9-tuple args) ---- */
+
+struct SftpArgs {
+    std::string host;
+    int port = 22;
+    std::string user;
+    std::string password;
+    std::string keyPath;
+    std::string keyPass;
+    bool trustAll = false;
+    std::string fp;
+};
+
+static SftpArgs GetSftpArgs(napi_env env, napi_value *args)
+{
+    SftpArgs a;
+    a.host = GetStrArg(env, args[0]);
+    a.port = static_cast<int>(GetIntArg(env, args[1]));
+    if (a.port <= 0) {
+        a.port = 22;
+    }
+    a.user = GetStrArg(env, args[2]);
+    a.password = GetStrArg(env, args[3]);
+    a.keyPath = GetStrArg(env, args[4]);
+    a.keyPass = GetStrArg(env, args[5]);
+    a.trustAll = GetBoolArg(env, args[6]);
+    a.fp = GetStrArg(env, args[7]);
+    return a;
+}
+
+static void SftpThrowLastError(SftpConn *conn, const char *fallback)
+{
+    char *err = nullptr;
+    int errlen = 0;
+    libssh2_session_last_error(conn->session, &err, &errlen, 0);
+    std::string msg = (err != nullptr && errlen > 0) ? std::string(err, static_cast<size_t>(errlen))
+                                                     : std::string(fallback);
+    throw NetError("SFTP_ERROR", msg);
+}
+
+/* sftpMkdirAsync(host, port, user, password, keyPath, keyPass, trustAll, fp, path) */
+static napi_value SftpMkdirAsync(napi_env env, napi_callback_info info)
+{
+    size_t argc = 9;
+    napi_value args[9];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 9) {
+        napi_throw_type_error(env, nullptr,
+            "sftpMkdirAsync(host, port, user, password, keyPath, keyPass, trustAll, fp, path) required");
+        return nullptr;
+    }
+    SftpArgs a = GetSftpArgs(env, args);
+    std::string path = GetStrArg(env, args[8]);
+    auto *job = new NetJob();
+    job->run = [a, path, job]() {
+        SftpConn *conn = SftpConnectAndAuth(a.host, a.port, a.user, a.password,
+                                            a.keyPath, a.keyPass, a.trustAll, a.fp);
+        try {
+            if (libssh2_sftp_mkdir(conn->sftp, path.c_str(), 0755) != 0) {
+                SftpThrowLastError(conn, "mkdir failed");
+            }
+            job->result = "ok";
+        } catch (...) {
+            SftpConnDestroy(conn);
+            SftpConnRelease(conn);
+            throw;
+        }
+        SftpConnDestroy(conn);
+        SftpConnRelease(conn);
+    };
+    return StartNetJob(env, job, "sftp_mkdir");
+}
+
+/* sftpRemoveAsync(..., path, isDir) */
+static napi_value SftpRemoveAsync(napi_env env, napi_callback_info info)
+{
+    size_t argc = 10;
+    napi_value args[10];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 10) {
+        napi_throw_type_error(env, nullptr,
+            "sftpRemoveAsync(host, port, user, password, keyPath, keyPass, trustAll, fp, path, isDir) required");
+        return nullptr;
+    }
+    SftpArgs a = GetSftpArgs(env, args);
+    std::string path = GetStrArg(env, args[8]);
+    bool isDir = GetBoolArg(env, args[9]);
+    auto *job = new NetJob();
+    job->run = [a, path, isDir, job]() {
+        SftpConn *conn = SftpConnectAndAuth(a.host, a.port, a.user, a.password,
+                                            a.keyPath, a.keyPass, a.trustAll, a.fp);
+        try {
+            int rc = isDir ? libssh2_sftp_rmdir(conn->sftp, path.c_str())
+                           : libssh2_sftp_unlink(conn->sftp, path.c_str());
+            if (rc != 0) {
+                SftpThrowLastError(conn, "delete failed");
+            }
+            job->result = "ok";
+        } catch (...) {
+            SftpConnDestroy(conn);
+            SftpConnRelease(conn);
+            throw;
+        }
+        SftpConnDestroy(conn);
+        SftpConnRelease(conn);
+    };
+    return StartNetJob(env, job, "sftp_remove");
+}
+
+/* sftpRenameAsync(..., from, to) */
+static napi_value SftpRenameAsync(napi_env env, napi_callback_info info)
+{
+    size_t argc = 10;
+    napi_value args[10];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 10) {
+        napi_throw_type_error(env, nullptr,
+            "sftpRenameAsync(host, port, user, password, keyPath, keyPass, trustAll, fp, from, to) required");
+        return nullptr;
+    }
+    SftpArgs a = GetSftpArgs(env, args);
+    std::string from = GetStrArg(env, args[8]);
+    std::string to = GetStrArg(env, args[9]);
+    auto *job = new NetJob();
+    job->run = [a, from, to, job]() {
+        SftpConn *conn = SftpConnectAndAuth(a.host, a.port, a.user, a.password,
+                                            a.keyPath, a.keyPass, a.trustAll, a.fp);
+        try {
+            if (libssh2_sftp_rename(conn->sftp, from.c_str(), to.c_str()) != 0) {
+                SftpThrowLastError(conn, "rename failed");
+            }
+            job->result = "ok";
+        } catch (...) {
+            SftpConnDestroy(conn);
+            SftpConnRelease(conn);
+            throw;
+        }
+        SftpConnDestroy(conn);
+        SftpConnRelease(conn);
+    };
+    return StartNetJob(env, job, "sftp_rename");
+}
+
+/* sftpWriteAsync(..., path, data) */
+static napi_value SftpWriteAsync(napi_env env, napi_callback_info info)
+{
+    size_t argc = 10;
+    napi_value args[10];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 10) {
+        napi_throw_type_error(env, nullptr,
+            "sftpWriteAsync(host, port, user, password, keyPath, keyPass, trustAll, fp, path, data) required");
+        return nullptr;
+    }
+    SftpArgs a = GetSftpArgs(env, args);
+    std::string path = GetStrArg(env, args[8]);
+    void *raw = nullptr;
+    size_t rawLen = 0;
+    if (napi_get_arraybuffer_info(env, args[9], &raw, &rawLen) != napi_ok || raw == nullptr) {
+        napi_throw_type_error(env, "BAD_DATA", "data must be an ArrayBuffer");
+        return nullptr;
+    }
+    std::vector<uint8_t> payload(static_cast<uint8_t *>(raw), static_cast<uint8_t *>(raw) + rawLen);
+    auto *job = new NetJob();
+    job->run = [a, path, payload, job]() {
+        SftpConn *conn = SftpConnectAndAuth(a.host, a.port, a.user, a.password,
+                                            a.keyPath, a.keyPass, a.trustAll, a.fp);
+        try {
+            LIBSSH2_SFTP_HANDLE *fh = libssh2_sftp_open(conn->sftp, path.c_str(),
+                LIBSSH2_FXF_WRITE | LIBSSH2_FXF_CREAT | LIBSSH2_FXF_TRUNC, 0644);
+            if (fh == nullptr) {
+                SftpThrowLastError(conn, "open for write failed");
+            }
+            size_t off = 0;
+            bool bad = false;
+            while (off < payload.size()) {
+                size_t chunk = payload.size() - off;
+                if (chunk > 32768) {
+                    chunk = 32768;
+                }
+                ssize_t n = libssh2_sftp_write(fh, reinterpret_cast<const char *>(payload.data() + off), chunk);
+                if (n < 0) {
+                    bad = true;
+                    break;
+                }
+                if (n == 0) {
+                    break;
+                }
+                off += static_cast<size_t>(n);
+            }
+            libssh2_sftp_close(fh);
+            if (bad || off != payload.size()) {
+                libssh2_sftp_unlink(conn->sftp, path.c_str());
+                SftpThrowLastError(conn, "write failed");
+            }
+            job->result = "ok";
+        } catch (...) {
+            SftpConnDestroy(conn);
+            SftpConnRelease(conn);
+            throw;
+        }
+        SftpConnDestroy(conn);
+        SftpConnRelease(conn);
+    };
+    return StartNetJob(env, job, "sftp_write");
+}
+
 /* ------------------------------------------------------------------ */
 
 } // namespace
@@ -1162,6 +1574,14 @@ napi_value RegisterRemoteNet(napi_env env, napi_value exports)
         {"sftpOpenAsync", nullptr, SftpOpenAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"sftpReadAtAsync", nullptr, SftpReadAtAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"sftpListAsync", nullptr, SftpListAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"smbMkdirAsync", nullptr, SmbMkdirAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"smbUnlinkAsync", nullptr, SmbUnlinkAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"smbRenameAsync", nullptr, SmbRenameAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"smbWriteAsync", nullptr, SmbWriteAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"sftpMkdirAsync", nullptr, SftpMkdirAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"sftpRemoveAsync", nullptr, SftpRemoveAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"sftpRenameAsync", nullptr, SftpRenameAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"sftpWriteAsync", nullptr, SftpWriteAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"sftpHomeAsync", nullptr, SftpHomeAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"sftpCloseAsync", nullptr, SftpCloseAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
     };

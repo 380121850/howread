@@ -20,6 +20,138 @@ const TAG = 'AvSession';
 export const KEY_TTS_CMD = 'ttsCmd';
 const SESSION_TAG = 'HowRead-TTS';
 const ASSET_ID = 'howread:tts:current';
+/* C1: a second session for the audiobook player (separate command key so the
+ * two players never consume each other's media-button presses). */
+export const KEY_AUDIO_CMD = 'audioCmd';
+const AUDIO_TAG = 'HowRead-Audio';
+const AUDIO_ASSET_ID = 'howread:audio:current';
+
+let audioSession: avSession.AVSession | undefined = undefined;
+let audioCreating: Promise<void> | undefined = undefined;
+
+function pushAudioCmd(cmd: string): void {
+  AppStorage.setOrCreate(KEY_AUDIO_CMD, cmd + '#' + Date.now().toString());
+  tlog('avsession_audio_cmd', cmd);
+  hilog.info(0x0000, TAG, 'audio cmd -> %{public}s', cmd);
+}
+
+function launchAgentAudio(): Promise<WantAgent> {
+  const info: wantAgent.WantAgentInfo = {
+    wants: [{
+      bundleName: selfBundleName(),
+      abilityName: 'EntryAbility',
+      parameters: { audio_cmd: 'open' }
+    }],
+    operationType: wantAgent.OperationType.START_ABILITY,
+    requestCode: 2
+  };
+  return wantAgent.getWantAgent(info);
+}
+
+export function audioSessionReady(): boolean {
+  return audioSession !== undefined;
+}
+
+async function createAudioSession(ctx: Context): Promise<void> {
+  try {
+    const s = await avSession.createAVSession(ctx, AUDIO_TAG, 'audio');
+    try {
+      await s.setLaunchAbility(await launchAgentAudio());
+    } catch (e) {
+      hilog.warn(0x0000, TAG, 'audio setLaunchAbility failed: %{public}s', String(e));
+    }
+    s.on('play', () => pushAudioCmd('play'));
+    s.on('pause', () => pushAudioCmd('pause'));
+    s.on('stop', () => pushAudioCmd('stop'));
+    s.on('playNext', () => pushAudioCmd('next'));
+    s.on('playPrevious', () => pushAudioCmd('prev'));
+    await s.activate();
+    audioSession = s;
+    tlog('avsession_audio_ready', 'tag=' + AUDIO_TAG);
+  } catch (e) {
+    tlog('avsession_audio_fail', String(e).substring(0, 120));
+    audioSession = undefined;
+  }
+}
+
+export async function initAudioSession(ctx: Context): Promise<void> {
+  if (audioSession !== undefined) {
+    return;
+  }
+  if (audioCreating !== undefined) {
+    await audioCreating;
+    return;
+  }
+  audioCreating = createAudioSession(ctx);
+  try {
+    await audioCreating;
+  } finally {
+    audioCreating = undefined;
+  }
+}
+
+export async function updateAudioMetadata(title: string, artist: string, durationMs: number): Promise<void> {
+  if (audioSession === undefined) {
+    return;
+  }
+  try {
+    const md: avSession.AVMetadata = {
+      assetId: AUDIO_ASSET_ID,
+      title: title.length > 0 ? title : 'HowRead',
+      artist: artist.length > 0 ? artist : 'HowRead Audio',
+      album: 'Audio'
+    };
+    if (durationMs > 0) {
+      md.duration = durationMs;
+    }
+    await audioSession.setAVMetadata(md);
+  } catch (e) {
+    hilog.warn(0x0000, TAG, 'audio setAVMetadata failed: %{public}s', String(e));
+  }
+}
+
+export async function updateAudioPlayback(playing: boolean, paused: boolean, elapsedMs: number): Promise<void> {
+  if (audioSession === undefined) {
+    return;
+  }
+  try {
+    const st: avSession.AVPlaybackState = {
+      state: playing ? avSession.PlaybackState.PLAYBACK_STATE_PLAY
+        : (paused ? avSession.PlaybackState.PLAYBACK_STATE_PAUSE
+          : avSession.PlaybackState.PLAYBACK_STATE_STOP),
+      speed: playing ? 1.0 : 0.0,
+      position: {
+        elapsedTime: elapsedMs > 0 ? Math.round(elapsedMs) : 0,
+        updateTime: Date.now()
+      }
+    };
+    await audioSession.setAVPlaybackState(st);
+  } catch (e) {
+    hilog.warn(0x0000, TAG, 'audio setAVPlaybackState failed: %{public}s', String(e));
+  }
+}
+
+export async function destroyAudioSession(): Promise<void> {
+  if (audioSession === undefined) {
+    return;
+  }
+  const s = audioSession;
+  audioSession = undefined;
+  try {
+    await s.setAVPlaybackState({ state: avSession.PlaybackState.PLAYBACK_STATE_STOP });
+  } catch (e) { /* best effort */ }
+  try {
+    s.off('play');
+    s.off('pause');
+    s.off('stop');
+    s.off('playNext');
+    s.off('playPrevious');
+    await s.deactivate();
+    await s.destroy();
+  } catch (e) {
+    hilog.warn(0x0000, TAG, 'audio destroy failed: %{public}s', String(e));
+  }
+}
 
 let session: avSession.AVSession | undefined = undefined;
 let creating: Promise<void> | undefined = undefined;

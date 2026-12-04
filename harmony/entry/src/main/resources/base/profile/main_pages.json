@@ -2,6 +2,7 @@
   "src": [
     "pages/Index",
     "components/Reader",
-    "pages/AiChat"
+    "pages/AiChat",
+    "pages/AudioPlayer"
   ]
 }

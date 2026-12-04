@@ -10,7 +10,7 @@
     },
     {
       "name": "EntryAbility_label",
-      "value": "HowReadPro"
+      "value": "HowRead"
     },
     {
       "name": "tab_home",
@@ -4087,6 +4087,226 @@
     {
       "name": "share_failed",
       "value": "Share failed, please retry"
+    },
+    {
+      "name": "tts_sentence_gap",
+      "value": "Sentence gap"
+    },
+    {
+      "name": "tts_paused_by_call",
+      "value": "Paused by an incoming call"
+    },
+    {
+      "name": "tts_engine_settings",
+      "value": "System voice settings"
+    },
+    {
+      "name": "tts_engine_settings_hint",
+      "value": "Open system settings - Text-to-speech to change the engine"
+    },
+    {
+      "name": "pf_mirror_unsupported",
+      "value": "Selection and drawing are disabled in mirror mode"
+    },
+    {
+      "name": "dav_err_net",
+      "value": "Network error or timeout"
+    },
+    {
+      "name": "dav_err_401",
+      "value": "Authentication failed, check the account"
+    },
+    {
+      "name": "dav_err_403",
+      "value": "No permission"
+    },
+    {
+      "name": "dav_err_404",
+      "value": "Not found"
+    },
+    {
+      "name": "dav_err_405",
+      "value": "Not supported by the server"
+    },
+    {
+      "name": "dav_err_409",
+      "value": "Parent folder missing or locked"
+    },
+    {
+      "name": "dav_err_412",
+      "value": "A file or folder with that name already exists"
+    },
+    {
+      "name": "dav_err_413",
+      "value": "File exceeds the 100 MB upload limit"
+    },
+    {
+      "name": "dav_err_423",
+      "value": "Resource is locked"
+    },
+    {
+      "name": "dav_err_507",
+      "value": "Server storage is full"
+    },
+    {
+      "name": "dav_err_other",
+      "value": "Server returned HTTP %d"
+    },
+    {
+      "name": "net_new_dir",
+      "value": "New folder"
+    },
+    {
+      "name": "net_upload",
+      "value": "Upload"
+    },
+    {
+      "name": "net_uploading",
+      "value": "Uploading %s..."
+    },
+    {
+      "name": "net_renamed",
+      "value": "Renamed"
+    },
+    {
+      "name": "net_deleted_n",
+      "value": "Deleted %d item(s)"
+    },
+    {
+      "name": "net_err_auth",
+      "value": "Authentication failed"
+    },
+    {
+      "name": "txt_charset",
+      "value": "Text encoding"
+    },
+    {
+      "name": "txt_charset_auto",
+      "value": "Auto detect"
+    },
+    {
+      "name": "txt_reopen_encoding",
+      "value": "Reopen with another encoding"
+    },
+    {
+      "name": "css_custom",
+      "value": "Custom CSS"
+    },
+    {
+      "name": "css_reflow_only",
+      "value": "Applies to reflowable books only"
+    },
+    {
+      "name": "css_reset",
+      "value": "Reset to default"
+    },
+    {
+      "name": "quality_page",
+      "value": "Page quality"
+    },
+    {
+      "name": "quality_low",
+      "value": "Low memory"
+    },
+    {
+      "name": "quality_std",
+      "value": "Standard"
+    },
+    {
+      "name": "preload_pages",
+      "value": "Preload pages"
+    },
+    {
+      "name": "bm_import_json",
+      "value": "Import bookmarks (JSON)"
+    },
+    {
+      "name": "bm_export_json",
+      "value": "Export bookmarks (JSON)"
+    },
+    {
+      "name": "bm_import_done",
+      "value": "Imported %d, skipped %d"
+    },
+    {
+      "name": "pl_batch_add",
+      "value": "Add to playlist"
+    },
+    {
+      "name": "pl_batch_done",
+      "value": "Added %d to playlist"
+    },
+    {
+      "name": "audio_title",
+      "value": "Audiobooks"
+    },
+    {
+      "name": "audio_import",
+      "value": "Import audio"
+    },
+    {
+      "name": "audio_imported",
+      "value": "Imported %s"
+    },
+    {
+      "name": "audio_import_fail",
+      "value": "Import failed"
+    },
+    {
+      "name": "audio_play_fail",
+      "value": "Cannot play this file"
+    },
+    {
+      "name": "audio_deleted",
+      "value": "Deleted"
+    },
+    {
+      "name": "audio_empty",
+      "value": "No audiobooks yet. Tap \"Import audio\" to add one."
+    },
+    {
+      "name": "audio_speed",
+      "value": "Speed"
+    },
+    {
+      "name": "audio_chapter",
+      "value": "Chapters"
+    },
+    {
+      "name": "audio_no_chapters",
+      "value": "No chapters"
+    },
+    {
+      "name": "audio_sleep",
+      "value": "Sleep timer"
+    },
+    {
+      "name": "ann_polygon",
+      "value": "Polygon"
+    },
+    {
+      "name": "ann_polyline",
+      "value": "Polyline"
+    },
+    {
+      "name": "ann_caret",
+      "value": "Caret"
+    },
+    {
+      "name": "rtl_hint",
+      "value": "Right-to-left layout is on"
+    },
+    {
+      "name": "index_building",
+      "value": "Building text index..."
+    },
+    {
+      "name": "clip_lookup",
+      "value": "Look up clipboard"
+    },
+    {
+      "name": "clip_empty",
+      "value": "Clipboard is empty"
     }
   ]
 }

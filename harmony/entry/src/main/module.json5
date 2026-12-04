@@ -156,6 +156,16 @@
                 "scheme": "file",
                 "utd": "com.leestudio.howread.oxps",
                 "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "com.leestudio.howread.text-extra",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "com.leestudio.howread.webarchive",
+                "maxFileSupported": 1
               }
             ]
           }

@@ -150,6 +150,46 @@ napi_value Version(napi_env env, napi_callback_info /*info*/)
 /* forward decl: SaveAccelerator (below) uses GetHandle defined later */
 DocumentHandle *GetHandle(napi_env env, napi_value value);
 
+/* HowRead B2: open a local plain-text file through the legacy whole-file
+ * HTML-based TXT handler (the chunked handler's pages render empty on this
+ * engine build). Falls back to the normal open on failure. */
+extern "C" fz_document *fz_open_txtlegacy_document_with_filename(fz_context *ctx, const char *filename);
+
+napi_value OpenDocumentTxtLegacy(napi_env env, napi_callback_info info)
+{
+    size_t argc = 1;
+    napi_value args[1];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 1) {
+        napi_throw_type_error(env, nullptr, "path (string) required");
+        return nullptr;
+    }
+    char path[kMaxPath] = {0};
+    if (napi_get_value_string_utf8(env, args[0], path, sizeof(path), nullptr) != napi_ok) {
+        napi_throw_type_error(env, nullptr, "path must be a string");
+        return nullptr;
+    }
+    fz_context *ctx = fz_new_context(nullptr, nullptr, kMupdfStoreBytes);
+    if (ctx == nullptr) {
+        napi_throw_error(env, "OOM", "cannot create mupdf context");
+        return nullptr;
+    }
+    fz_register_document_handlers(ctx);
+    fz_document *doc = nullptr;
+    fz_try(ctx) {
+        doc = fz_open_txtlegacy_document_with_filename(ctx, path);
+    }
+    fz_catch(ctx) {
+        doc = nullptr;
+    }
+    if (doc == nullptr) {
+        fz_drop_context(ctx);
+        napi_throw_error(env, "OPEN_FAILED", "cannot open text document");
+        return nullptr;
+    }
+    return MakeExternal(env, ctx, doc);
+}
+
 napi_value OpenDocument(napi_env env, napi_callback_info info)
 {
     size_t argc = 2;
@@ -566,6 +606,7 @@ struct RenderJob {
     napi_deferred deferred = nullptr;
     napi_async_work work = nullptr; /* set once queued (backlog cap) */
     bool cancelRequested = false;   /* backlog cap: superseded by a newer turn */
+    int aa = -1;                    /* A2: anti-alias level 0..8, -1 = engine default */
 };
 
 static void RenderJobExecute(napi_env /*env*/, void *data)
@@ -592,7 +633,11 @@ static void RenderJobExecute(napi_env /*env*/, void *data)
         pthread_mutex_unlock(&g_mu);
         return;
     }
+    int prevAA = fz_aa_level(h->ctx);
     if (!fz_setjmp(*fz_push_try(h->ctx))) do {
+        if (job->aa >= 0) {
+            fz_set_aa_level(h->ctx, job->aa);
+        }
         pix = fz_new_pixmap_from_page_number(h->ctx, h->doc, job->pageNumber,
             fz_scale(job->zoom, job->zoom), fz_device_rgb(h->ctx), 1);
 
@@ -704,6 +749,9 @@ static void RenderJobExecute(napi_env /*env*/, void *data)
         }
     } while (0);
     if (fz_do_always(h->ctx)) do {
+        if (job->aa >= 0) {
+            fz_set_aa_level(h->ctx, prevAA);
+        }
         if (out != nullptr) {
             fz_free(h->ctx, out);
         }
@@ -793,6 +841,7 @@ napi_value RenderPageAsync(napi_env env, napi_callback_info info)
     bool inv = false;
     bool hasCrop = false;
     double cropX0 = 0.0, cropY0 = 0.0, cropX1 = 1.0, cropY1 = 1.0;
+    int32_t aa = -1;
 
     /* args[2] is either a plain number (zoom) or an options object { zoom, rotationDeg?, invert?, crop? } */
     napi_valuetype t = napi_undefined;
@@ -844,6 +893,18 @@ napi_value RenderPageAsync(napi_env env, napi_callback_info info)
                 }
             }
         }
+        if (napi_get_named_property(env, args[2], "aa", &v) == napi_ok) {
+            napi_valuetype vt2 = napi_undefined;
+            if (napi_typeof(env, v, &vt2) == napi_ok && vt2 == napi_number) {
+                napi_get_value_int32(env, v, &aa);
+            }
+        }
+        if (aa > 8) {
+            aa = 8;
+        }
+        if (aa < -1) {
+            aa = -1;
+        }
     }
 
     if (zoom <= 0.0 || zoom > 16.0) {
@@ -852,6 +913,7 @@ napi_value RenderPageAsync(napi_env env, napi_callback_info info)
 
     auto *job = new RenderJob{h, pageNumber, zoom, rot, inv, hasCrop, cropX0, cropY0, cropX1, cropY1,
         0, 0, {}, false, nullptr};
+    job->aa = aa;
     AcquireHandle(h); /* job's reference, released in RenderJobComplete */
 
     napi_value deferredVal = nullptr;
@@ -1626,6 +1688,9 @@ static const char *AnnotTypeName(enum pdf_annot_type t)
         case PDF_ANNOT_CIRCLE: return "circle";
         case PDF_ANNOT_LINE: return "line";
         case PDF_ANNOT_STAMP: return "stamp";
+        case PDF_ANNOT_POLYGON: return "polygon";
+        case PDF_ANNOT_POLY_LINE: return "polyline";
+        case PDF_ANNOT_CARET: return "caret";
         default: return "unknown";
     }
 }
@@ -4783,11 +4848,203 @@ napi_value GetWalkMs(napi_env env, napi_callback_info info)
     return res;
 }
 
+/* ---- C3: addPathAnnotation: polygon / polyline from normalized points ---- */
+napi_value AddPathAnnotation(napi_env env, napi_callback_info info)
+{
+    size_t argc = 8;
+    napi_value args[8];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 8) {
+        napi_throw_type_error(env, nullptr,
+            "addPathAnnotation(handle, page, type, points, count, color, width, closed) required");
+        return nullptr;
+    }
+    auto *h = GetHandle(env, args[0]);
+    if (h == nullptr) {
+        return nullptr;
+    }
+    int32_t pageNumber = 0;
+    napi_get_value_int32(env, args[1], &pageNumber);
+    char type[16] = {0};
+    napi_get_value_string_utf8(env, args[2], type, sizeof(type), nullptr);
+    void *raw = nullptr;
+    size_t rawLen = 0;
+    if (napi_get_arraybuffer_info(env, args[3], &raw, &rawLen) != napi_ok || raw == nullptr) {
+        napi_throw_type_error(env, "BAD_POINTS", "points must be a Float32Array buffer");
+        return nullptr;
+    }
+    int32_t count = 0;
+    napi_get_value_int32(env, args[4], &count);
+    char color[16] = {0};
+    napi_get_value_string_utf8(env, args[5], color, sizeof(color), nullptr);
+    double width = 2.0;
+    napi_get_value_double(env, args[6], &width);
+    bool closed = true;
+    napi_get_value_bool(env, args[7], &closed);
+    if (count < 2 || count > 64 || rawLen < static_cast<size_t>(count) * 2 * sizeof(float)) {
+        napi_throw_type_error(env, "BAD_POINTS", "point count must be 2..64");
+        return nullptr;
+    }
+    enum pdf_annot_type atype = closed ? PDF_ANNOT_POLYGON : PDF_ANNOT_POLY_LINE;
+    if (strcmp(type, "polygon") == 0) {
+        atype = PDF_ANNOT_POLYGON;
+    } else if (strcmp(type, "polyline") == 0) {
+        atype = PDF_ANNOT_POLY_LINE;
+    } else {
+        napi_throw_type_error(env, "BAD_TYPE", "type must be polygon|polyline");
+        return nullptr;
+    }
+    pdf_document *pdf = GetPdfDoc(env, h);
+    if (pdf == nullptr) {
+        return nullptr;
+    }
+    fz_rect media = fz_infinite_rect;
+    pthread_mutex_lock(&g_mu);
+    if (!fz_setjmp(*fz_push_try(h->ctx))) do {
+        pdf_page *pg0 = pdf_load_page(h->ctx, pdf, pageNumber);
+        if (pg0 != nullptr) {
+            media = fz_bound_page(h->ctx, (fz_page *)pg0);
+            fz_drop_page(h->ctx, (fz_page *)pg0);
+        }
+    } while (0);
+    if (fz_do_catch(h->ctx)) {
+        media = fz_infinite_rect;
+    }
+    pthread_mutex_unlock(&g_mu);
+    if (fz_is_infinite_rect(media)) {
+        napi_throw_error(env, "PAGE_FAILED", "cannot load page");
+        return nullptr;
+    }
+    float pw = media.x1 - media.x0;
+    float ph = media.y1 - media.y0;
+    if (pw <= 0.0f || ph <= 0.0f) {
+        napi_throw_error(env, "PAGE_FAILED", "bad page size");
+        return nullptr;
+    }
+    if (width < 0.5) {
+        width = 0.5;
+    }
+    if (width > 16.0) {
+        width = 16.0;
+    }
+    float rgb[3];
+    ParseHexColor(color, rgb);
+    const float *pts = static_cast<const float *>(raw);
+    fz_point verts[64];
+    for (int i = 0; i < count; i++) {
+        verts[i].x = media.x0 + pts[i * 2] * pw;
+        verts[i].y = media.y0 + pts[i * 2 + 1] * ph;
+    }
+    pthread_mutex_lock(&g_mu);
+    if (!fz_setjmp(*fz_push_try(h->ctx))) do {
+        pdf_page *pg = pdf_load_page(h->ctx, pdf, pageNumber);
+        pdf_annot *annot = pdf_create_annot(h->ctx, pg, atype);
+        pdf_set_annot_color(h->ctx, annot, 3, rgb);
+        pdf_set_annot_border_width(h->ctx, annot, static_cast<float>(width));
+        pdf_set_annot_opacity(h->ctx, annot, 1.0f);
+        pdf_set_annot_vertices(h->ctx, annot, count, verts);
+        if (atype == PDF_ANNOT_POLY_LINE && closed) {
+            pdf_set_annot_line_end_style(h->ctx, annot, PDF_ANNOT_LE_CLOSED_ARROW);
+        }
+        pdf_update_annot(h->ctx, annot);
+        fz_drop_page(h->ctx, (fz_page *)pg);
+    } while (0);
+    if (fz_do_catch(h->ctx)) {
+        pthread_mutex_unlock(&g_mu);
+        napi_throw_error(env, "ANNOT_FAILED", "cannot create path annotation");
+        return nullptr;
+    }
+    pthread_mutex_unlock(&g_mu);
+    napi_value result;
+    napi_get_undefined(env, &result);
+    return result;
+}
+
+/* ---- C3: addCaretAnnotation: thin insertion-caret rect ---- */
+napi_value AddCaretAnnotation(napi_env env, napi_callback_info info)
+{
+    size_t argc = 7;
+    napi_value args[7];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 7) {
+        napi_throw_type_error(env, nullptr,
+            "addCaretAnnotation(handle, page, x0, y0, x1, y1, color) required");
+        return nullptr;
+    }
+    auto *h = GetHandle(env, args[0]);
+    if (h == nullptr) {
+        return nullptr;
+    }
+    int32_t pageNumber = 0;
+    napi_get_value_int32(env, args[1], &pageNumber);
+    double x0 = 0, y0 = 0, x1 = 0, y1 = 0;
+    napi_get_value_double(env, args[2], &x0);
+    napi_get_value_double(env, args[3], &y0);
+    napi_get_value_double(env, args[4], &x1);
+    napi_get_value_double(env, args[5], &y1);
+    char color[16] = {0};
+    napi_get_value_string_utf8(env, args[6], color, sizeof(color), nullptr);
+    pdf_document *pdf = GetPdfDoc(env, h);
+    if (pdf == nullptr) {
+        return nullptr;
+    }
+    fz_rect media = fz_infinite_rect;
+    pthread_mutex_lock(&g_mu);
+    if (!fz_setjmp(*fz_push_try(h->ctx))) do {
+        pdf_page *pg0 = pdf_load_page(h->ctx, pdf, pageNumber);
+        if (pg0 != nullptr) {
+            media = fz_bound_page(h->ctx, (fz_page *)pg0);
+            fz_drop_page(h->ctx, (fz_page *)pg0);
+        }
+    } while (0);
+    if (fz_do_catch(h->ctx)) {
+        media = fz_infinite_rect;
+    }
+    pthread_mutex_unlock(&g_mu);
+    if (fz_is_infinite_rect(media)) {
+        napi_throw_error(env, "PAGE_FAILED", "cannot load page");
+        return nullptr;
+    }
+    float pw = media.x1 - media.x0;
+    float ph = media.y1 - media.y0;
+    float ax = media.x0 + static_cast<float>(x0) * pw;
+    float ay = media.y0 + static_cast<float>(y0) * ph;
+    float bx = media.x0 + static_cast<float>(x1) * pw;
+    float by = media.y0 + static_cast<float>(y1) * ph;
+    if (bx - ax < 6.0f) {
+        bx = ax + 6.0f;
+    }
+    if (by - ay < 6.0f) {
+        by = ay + 6.0f;
+    }
+    float rgb[3];
+    ParseHexColor(color, rgb);
+    pthread_mutex_lock(&g_mu);
+    if (!fz_setjmp(*fz_push_try(h->ctx))) do {
+        pdf_page *pg = pdf_load_page(h->ctx, pdf, pageNumber);
+        pdf_annot *annot = pdf_create_annot(h->ctx, pg, PDF_ANNOT_CARET);
+        pdf_set_annot_rect(h->ctx, annot, fz_make_rect(ax, ay, bx, by));
+        pdf_set_annot_color(h->ctx, annot, 3, rgb);
+        pdf_update_annot(h->ctx, annot);
+        fz_drop_page(h->ctx, (fz_page *)pg);
+    } while (0);
+    if (fz_do_catch(h->ctx)) {
+        pthread_mutex_unlock(&g_mu);
+        napi_throw_error(env, "ANNOT_FAILED", "cannot create caret annotation");
+        return nullptr;
+    }
+    pthread_mutex_unlock(&g_mu);
+    napi_value result;
+    napi_get_undefined(env, &result);
+    return result;
+}
+
 napi_value Init(napi_env env, napi_value exports)
 {
     napi_property_descriptor desc[] = {
         {"version", nullptr, Version, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"openDocument", nullptr, OpenDocument, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"openDocumentTxtLegacy", nullptr, OpenDocumentTxtLegacy, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"openDocumentAsync", nullptr, OpenDocumentAsync, nullptr, nullptr, nullptr, napi_default, nullptr},
     {"saveAccelerator", nullptr, SaveAccelerator, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"openDocumentByFd", nullptr, OpenDocumentByFd, nullptr, nullptr, nullptr, napi_default, nullptr},
@@ -4810,6 +5067,8 @@ napi_value Init(napi_env env, napi_value exports)
         {"addTextNote", nullptr, AddTextNote, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"addShapeAnnotation", nullptr, AddShapeAnnotation, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"addStampAnnotation", nullptr, AddStampAnnotation, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"addPathAnnotation", nullptr, AddPathAnnotation, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"addCaretAnnotation", nullptr, AddCaretAnnotation, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"deleteAnnotation", nullptr, DeleteAnnotation, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"saveDocument", nullptr, SaveDocument, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"getText", nullptr, GetText, nullptr, nullptr, nullptr, napi_default, nullptr},

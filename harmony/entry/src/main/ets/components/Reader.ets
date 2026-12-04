@@ -37,9 +37,10 @@ import { exportBookToUser } from '../model/BookStorage';
 import { DictProvider, DICT_KIND_DICT, DICT_KIND_SEARCH, parseDictProviders, formatDictUrl, findDictProvider } from '../model/WebDict';
 import { isNativeConvertExt, isMobiFamilyExt, convertForOpen, zipEntryNames, extractZipEntry } from '../model/FormatConvert';
 import {
-  version, openDocument, pageCount, renderPageAsync, closeDocument, getToc, getPageSize, saveAccelerator,
+  version, openDocument, openDocumentTxtLegacy, pageCount, renderPageAsync, closeDocument, getToc, getPageSize, saveAccelerator,
   searchText, getText, getAnnotations, addHighlight, addInkStroke, deleteAnnotation,
   addMarkupAnnotation, addTextNote, addShapeAnnotation, addStampAnnotation,
+  addPathAnnotation, addCaretAnnotation,
   layoutDocument, isReflowable, getDocumentInfo, getTextRects, loadFont,
   needsPassword, authenticateDocument,
   registerRemoteReader, unregisterRemoteReader, remoteReadDone, openDocumentRemoteAsync, docOpAsync,
@@ -60,7 +61,10 @@ import { isBilingualDoc, buildBilingual } from '../model/Bilingual';
 import { convertToHtml, isConvertibleExt } from '../model/DocConvert';
 import { convertPdfToEpub, ReflowResult } from '../model/Reflow';
 import { ReplaceRule, parseReplaceRules, applyReplaceRules, exportRulesText, importRulesText, isValidRegex, cloneRules, DEFAULT_TTS_RULES, serializeReplaceRules } from '../model/TtsReplace';
-import { localizedString } from '../model/Lang';
+import { localizedString, localizedStringByName, isRtlLang } from '../model/Lang';
+import { planTxtOpenSync, transcodeTxtToUtf8, TXT_CHARSETS, TxtDecodePlan } from '../model/TxtEncoding';
+import observer from '@ohos.telephony.observer';
+import audio from '@ohos.multimedia.audio';
 import { TextUtils } from '../model/TextUtils';
 import { loadSettings, saveSettings, THEME_NAMES, ReaderSettings } from '../model/Settings';
 import { startTtsBackgroundTask, stopTtsBackgroundTask, showTtsNotification, cancelTtsNotification, syncTtsCardState } from '../service/TtsService';
@@ -86,7 +90,7 @@ const RIGHT_ZONE_RATIO: number = 0.3;
 const TTS_SLEEP_CHOICES: number[] = [0, 5, 15, 30, 60, 120];
 /* A2: standard stamp names + shape-kind glyphs (0=off 1=square 2=circle 3=line 4=stamp) */
 const STAMP_NAMES: string[] = ['Approved', 'Draft', 'Final', 'Reviewed', 'Experimental', 'NotApproved'];
-const SHAPE_KIND_GLYPHS: string[] = ['—', '□', '○', '／', '▣'];
+const SHAPE_KIND_GLYPHS: string[] = ['—', '□', '○', '／', '▣', '多', '折', '⌃'];
 /* A1: viewport zoom (fixed-layout, single-page horizontal mode only) */
 const MAX_VIEW_ZOOM: number = 4.0;
 const RENDER_PIXEL_BUDGET: number = 8000000;   /* ≈32MB RGBA per rendered page */
@@ -231,6 +235,17 @@ class PageDataSource implements IDataSource {
     this.invert = invert;
   }
 
+  /* A2: anti-alias level 0..8 (-1 = engine default) */
+  private aa: number = -1;
+
+  setAA(level: number): void {
+    this.aa = level >= 0 && level <= 8 ? level : -1;
+  }
+
+  getAA(): number {
+    return this.aa;
+  }
+
   private rotationDeg: number = 0;
 
   /** P2: page content rotation; reloads every attached page view. */
@@ -284,6 +299,9 @@ class PageDataSource implements IDataSource {
     if (cropRect !== undefined) {
       opts.crop = cropRect;
     }
+    if (this.aa >= 0) {
+      opts.aa = this.aa;
+    }
     return await renderPageAsync(this.docHandle, pageNumber, opts);
   }
 
@@ -295,6 +313,18 @@ class PageDataSource implements IDataSource {
 
   getDocHandle(): ESObject | undefined {
     return this.docHandle;
+  }
+
+  /** B2: local TXT through the legacy whole-file handler (chunked pages
+   * render empty on this engine build). */
+  openDocTxtLegacy(path: string): void {
+    this.docPath = path;
+    if (this.docHandle !== undefined) {
+      try { closeDocument(this.docHandle); } catch (_e) {}
+    }
+    this.docHandle = openDocumentTxtLegacy(path);
+    const total: number = pageCount(this.docHandle);
+    this.setPageCount(total);
   }
 
   openDoc(path: string, lazyCount: boolean = false, accelPath: string = ''): void {
@@ -468,16 +498,20 @@ struct PageRenderer {
   /* A2: shape-annotation layer (press-drag-release, preview on canvas) */
   @Prop shapeEnabled: boolean = false;
   @Prop shapeKind: number = 0;
+  @Prop shapePts: TextRect[] = [];
   @Prop stampName: string = 'Approved';
   onShapeCommit: (page: number, kind: number, x0: number, y0: number,
     x1: number, y1: number) => void =
     (p: number, k: number, x0: number, y0: number, x1: number, y1: number): void => {};
+  onShapeTap: (page: number, x: number, y: number) => void =
+    (p: number, x: number, y: number): void => {};
   private shapeCtx: CanvasRenderingContext2D =
     new CanvasRenderingContext2D(new RenderingContextSettings(true));
   private shapeDownX: number = -1;
   private shapeDownY: number = -1;
   /* A1: zoomed viewport (nested scrolls over an exact-size page stack) */
   @Prop viewZoom: number = 1;
+  @Prop mirrorMode: boolean = false;
   @Prop @Watch('onViewZoomChanged') zoomEpoch: number = 0;
   onContentPinchEnd: (scale: number) => void = (_s: number): void => {};
   onContentDoubleTap: () => void = (): void => {};
@@ -855,6 +889,11 @@ struct PageRenderer {
       this.clearShapeCanvas();
       const a: TextRect = this.normShapePoint(sx, sy);
       const b: TextRect = this.normShapePoint(ex, ey);
+      if (this.shapeKind === 5 || this.shapeKind === 6) {
+        /* C3: point-tap mode — each tap adds one polygon vertex */
+        this.onShapeTap(this.pageIndex, a.x0, a.y0);
+        return;
+      }
       if (this.shapeKind === 4) {
         this.onShapeCommit(this.pageIndex, 4, a.x0, a.y0, 0, 0);
       } else {
@@ -878,7 +917,7 @@ struct PageRenderer {
       this.shapeCtx.lineWidth = 2;
       this.shapeCtx.strokeStyle = this.drawColor;
       this.shapeCtx.setLineDash([6, 4]);
-      if (this.shapeKind === 1) {
+      if (this.shapeKind === 1 || this.shapeKind === 7) {
         this.shapeCtx.strokeRect(Math.min(this.shapeDownX, x), Math.min(this.shapeDownY, y),
           Math.abs(x - this.shapeDownX), Math.abs(y - this.shapeDownY));
       } else if (this.shapeKind === 2) {
@@ -1070,6 +1109,16 @@ struct PageRenderer {
               .width('100%').height('100%')
               .onTouch((e: TouchEvent) => this.handleShapeTouch(e))
           }
+          /* C3: polygon/polyline vertices (tap mode) */
+          ForEach(this.shapePts, (pt: TextRect, idx: number) => {
+            Column()
+              .width(9).height(9).borderRadius(5)
+              .backgroundColor('#1a6aa8')
+              .border({ width: 1, color: Color.White })
+              .position({ x: `${pt.x0 * 100}%`, y: `${pt.y0 * 100}%` })
+              .translate({ x: -4, y: -4 })
+              .hitTestBehavior(HitTestMode.None)
+          }, (pt: TextRect, idx: number) => `spt_${idx}_${pt.x0}_${pt.y0}`)
   }
 
   /* A1: 1× branch — byte-for-byte the pre-A1 layout (zero regression risk). */
@@ -1084,6 +1133,7 @@ struct PageRenderer {
       this.pageOverlays()
     }
     .width('100%')
+    .scale(this.mirrorMode ? { x: -1, y: 1 } : { x: 1, y: 1 })
   }
 
   /* A1: zoomed branch — exact-size page stack; Image fills it exactly. */
@@ -1099,6 +1149,7 @@ struct PageRenderer {
     }
     .width(cw)
     .height(ch)
+    .scale(this.mirrorMode ? { x: -1, y: 1 } : { x: 1, y: 1 })
   }
 
   build() {
@@ -1334,6 +1385,8 @@ struct DoublePageRenderer {
  * Musician page renderer: shows one half of the page at a time via crop,
  * tapping the right zone advances top -> bottom -> next page.
  */
+/* A2: 5% margin trim on each side (Android crop parity). */
+const CROP_10PCT: CropRect = { x0: 0.05, y0: 0.05, x1: 0.95, y1: 0.95 };
 const MUSICIAN_TOP: CropRect = { x0: 0, y0: 0, x1: 1, y1: 0.5 };
 const MUSICIAN_BOTTOM: CropRect = { x0: 0, y0: 0.5, x1: 1, y1: 1 };
 
@@ -1384,6 +1437,11 @@ const TRANS_DST: string[] = ['\u4E2D\u6587', '\u82F1\u6587', '\u65E5\u6587', '\u
 struct Reader {
 
   /* Round 6: resolve a string resource into a plain string */
+  /* A3-P0: runtime resource-key lookup (WebDAV/net error codes). */
+  private LKey(name: string): string {
+    return localizedStringByName(getContext(this).resourceManager, name);
+  }
+
   private L(r: Resource): string {
     /* P2: honour the app-preferred language, not the system locale */
     return localizedString(getContext(this).resourceManager, r);
@@ -1437,6 +1495,14 @@ struct Reader {
   @State imageZoomScale: number = 2.0;
   @State styleMode: number = 2;
   @State userCssName: string = '';
+  /* ---- B3: user CSS editor / B4: quality+preload / B2: txt charset ---- */
+  @State customCssText: string = '';
+  @State showCssEdit: boolean = false;
+  @State cssDraft: string = '';
+  @State preloadPages: number = 1;
+  @State txtCharset: string = 'auto';
+  private forceCharset: string = '';
+  private txtLegacyMode: boolean = false;   /* B2: legacy whole-file TXT open */
   @State dictLookup: boolean = false;
   @State useSystemBrightness: boolean = false;
   @State invertVolume: boolean = false;
@@ -1574,7 +1640,9 @@ struct Reader {
   @State drawPoints: TextRect[] = [];
   /* ---- A2: shape/stamp annotations ---- */
   @State shapeMode: boolean = false;        /* shape drawing mode (kind > 0) */
-  @State shapeKind: number = 0;             /* 0 off 1 square 2 circle 3 line 4 stamp */
+  @State shapeKind: number = 0;             /* 0 off 1..4 shapes, 5 polygon 6 polyline 7 caret */
+  @State shapePts: TextRect[] = [];         /* C3: tapped polygon/polyline points (normalized) */
+  @State shapeTapMode: boolean = false;     /* C3: point-tap overlay active */
   @State stampName: string = 'Approved';
   private flipTimerId: number = -1;
   private scrollTimerId: number = -1;
@@ -1604,6 +1672,14 @@ struct Reader {
   @State ttsSleepLeftSec: number = 0;
   private ttsSleepTimerId: number = -1;
   private ttsSleepStopPending: boolean = false;   /* stop after the current sentence */
+  /* ---- A1: sentence gap + call guard (Android ttsPauseDuration/stopReadingOnCall) ---- */
+  @State ttsPauseMs: number = 0;
+  private ttsGapUntil: number = 0;
+  private ttsGapTimer: number = -1;
+  @State stopReadingOnCall: boolean = true;
+  private callPaused: boolean = false;
+  private callObserverOn: boolean = false;
+  private silentRenderer: audio.AudioRenderer | undefined = undefined;
 
   /* ---- Speed reading RSVP (D2) ---- */
   @State showRsvp: boolean = false;
@@ -2059,6 +2135,9 @@ struct Reader {
           if (params['autoTts'] === '1') {
             this.autoTtsPending = true;
           }
+          if (params['forceCharset'] !== undefined) {
+            this.forceCharset = String(params['forceCharset']);
+          }
           console.info(`[Reader] Opening picked file: ${this.documentPath}`);
         } else {
           this.documentPath = ctx.cacheDir + '/test.pdf';
@@ -2186,6 +2265,7 @@ struct Reader {
 
   private applySettings(s: ReaderSettings): void {
     this.theme = s.theme;
+    this.appLangCode = s.appLang;
     this.showTopBarInfo = s.showTopBarInfo;
     /* K4: Apply render quality multiplier */
       const qualityMults: number[] = [0.75, 1.0, 1.5];
@@ -2260,6 +2340,9 @@ struct Reader {
       this.tapCenterAction = 7;
     }
     this.longTapActionPref = s.longTapAction;
+    if (isRtlLang(s.appLang)) {
+      this.rtlEnabled = true;
+    }
     this.volumeKeyAction = s.volumeKeyAction;
     /* 0.9.55: 阅读配置 alignment (Android lockBooksByDefault / doubleClickAction1 /
      * readingMode SELECT_MODE ask-on-open) */
@@ -2284,8 +2367,15 @@ struct Reader {
     this.bmStripHorz = s.bmStripHorz;
     this.tapEdgePercent = s.tapEdgePercent;
     this.antialiasLevel = s.antialiasLevel;
-    this.autoOffMinutes = s.autoOffMinutes;
     this.mirrorMode = s.mirrorMode;
+    this.customCssText = s.customCssText;
+    this.preloadPages = s.preloadPages;
+    this.txtCharset = s.txtCharset;
+    this.ttsPauseMs = s.ttsPauseMs;
+    this.stopReadingOnCall = s.stopReadingOnCall;
+    if (this.antialiasLevel !== this.dataSource.getAA()) {
+      this.dataSource.setAA(this.antialiasLevel);
+    }
     this.allowTextSelection = s.allowTextSelection;
     this.perCharSelect = s.perCharSelect;
     this.edgeBrightness = s.edgeBrightness;
@@ -2305,10 +2395,7 @@ struct Reader {
     this.hyphenLang = s.hyphenLang;
     this.hyphenLangDefault = s.hyphenLangDefault;
     this.inlineNotes = s.inlineNotes;
-    this.imageZoomEnabled = s.imageZoomEnabled;
-    this.imageZoomScale = s.imageZoomScale;
     this.styleMode = s.styleMode;
-    this.userCssName = s.userCssName;
     this.dictLookup = s.dictLookup;
     this.useSystemBrightness = s.useSystemBrightness;
     this.invertVolume = s.invertVolume;
@@ -2509,7 +2596,6 @@ struct Reader {
       bmStripHorz: this.bmStripHorz,
       tapEdgePercent: this.tapEdgePercent,
       antialiasLevel: this.antialiasLevel,
-      autoOffMinutes: this.autoOffMinutes,
       mirrorMode: this.mirrorMode,
       allowTextSelection: this.allowTextSelection,
       perCharSelect: this.perCharSelect,
@@ -2530,10 +2616,12 @@ struct Reader {
       hyphenLang: this.hyphenLang,
       hyphenLangDefault: this.hyphenLangDefault,
       inlineNotes: this.inlineNotes,
-      imageZoomEnabled: this.imageZoomEnabled,
-      imageZoomScale: this.imageZoomScale,
       styleMode: this.styleMode,
-      userCssName: this.userCssName,
+      /* retired UI fields stay in the schema (kept for older configs) */
+      imageZoomEnabled: cur.imageZoomEnabled,
+      imageZoomScale: cur.imageZoomScale,
+      userCssName: cur.userCssName,
+      autoOffMinutes: cur.autoOffMinutes,
       dictLookup: this.dictLookup,
       useSystemBrightness: this.useSystemBrightness,
       invertVolume: this.invertVolume,
@@ -2571,7 +2659,14 @@ struct Reader {
       ttsSleepMin: this.ttsSleepMin,
       bodyReplaceEnabled: cur.bodyReplaceEnabled,
       bodyReplaceRules: cur.bodyReplaceRules,
-      reflowMaxPages: cur.reflowMaxPages
+      reflowMaxPages: cur.reflowMaxPages,
+      /* 0.9.79 A/B/C */
+      ttsPauseMs: this.ttsPauseMs,
+      stopReadingOnCall: this.stopReadingOnCall,
+      txtCharset: this.txtCharset,
+      customCssText: this.customCssText,
+      preloadPages: this.preloadPages,
+      audioSleepMin: cur.audioSleepMin
     };
     await saveSettings(ctx, s);
   }
@@ -2711,6 +2806,10 @@ struct Reader {
     if (isNativeConvertExt(ext)) {
       /* 0.9.72: AZW/AZW3, DOC and CBR are converted by libhrfmt first */
       this.openNativeConverted();
+      return;
+    }
+    if (ext === 'txt') {
+      this.openTxtDecoded();
       return;
     }
     if (ext === 'zip' || ext === 'okular') {
@@ -2901,13 +3000,18 @@ struct Reader {
       /* 0.9.34 P2-14: adopt a worker-prefetched open (Index tap -> Reader init
        * gap; Android OpenPrefetch parity). A stale or missed entry falls
        * through to the plain sync open below. */
-      const pf: OpenPrefetchEntry | null = OpenPrefetch.take(this.documentPath);
-      if (pf !== null) {
-        this.dataSource.adoptDoc(this.documentPath, pf.handle);
-        tlog('prefetch_adopt', 'ms=' + (Date.now() - benchT0) + ' reflow=' + pf.isReflow);
+      if (this.txtLegacyMode) {
+        this.dataSource.openDocTxtLegacy(this.documentPath);
+        tlog('bench_open_doc', 'ms=' + (Date.now() - benchT0) + ' legacy=1');
       } else {
-        this.dataSource.openDoc(this.documentPath, true, useAccel);
-        tlog('bench_open_doc', 'ms=' + (Date.now() - benchT0));
+        const pf: OpenPrefetchEntry | null = OpenPrefetch.take(this.documentPath);
+        if (pf !== null) {
+          this.dataSource.adoptDoc(this.documentPath, pf.handle);
+          tlog('prefetch_adopt', 'ms=' + (Date.now() - benchT0) + ' reflow=' + pf.isReflow);
+        } else {
+          this.dataSource.openDoc(this.documentPath, true, useAccel);
+          tlog('bench_open_doc', 'ms=' + (Date.now() - benchT0));
+        }
       }
       this.armFirstPaint();
       const handle: ESObject | undefined = this.dataSource.getDocHandle();
@@ -2941,8 +3045,8 @@ struct Reader {
         const hp: ESObject | undefined = this.dataSource.getDocHandle();
         if (hp !== undefined && !this.isReflow) {
           const ps: TextRect = getPageSize(hp, 0);
-          const pw: number = ps.x1 - ps.x0;
-          const ph: number = ps.y1 - ps.y0;
+          const pw: number = (ps.x1 - ps.x0) / 1000;
+          const ph: number = (ps.y1 - ps.y0) / 1000;
           if (Number.isFinite(pw) && Number.isFinite(ph) && pw > 1 && ph > 1) {
             const cap: number = Math.sqrt(RENDER_PIXEL_BUDGET / Math.max(1, pw * ph));
             this.maxRenderScale = cap > this.zoomLevel ? cap : this.zoomLevel;
@@ -3337,6 +3441,8 @@ struct Reader {
     }
     this.stopAutoFlip();
     this.ttsStopped = true;
+    this.clearTtsGap();
+    this.stopCallWatch();
     this.stopTtsPoll();
     stopTtsBackgroundTask(getContext(this));
     cancelTtsNotification();
@@ -3507,8 +3613,8 @@ struct Reader {
         const hp: ESObject | undefined = this.dataSource.getDocHandle();
         if (hp !== undefined && !this.isReflow) {
           const ps: TextRect = getPageSize(hp, this.currentPage);
-          const pw: number = ps.x1 - ps.x0;
-          const ph: number = ps.y1 - ps.y0;
+          const pw: number = (ps.x1 - ps.x0) / 1000;
+          const ph: number = (ps.y1 - ps.y0) / 1000;
           if (Number.isFinite(pw) && Number.isFinite(ph) && pw > 1 && ph > 1) {
             const cap: number = Math.sqrt(RENDER_PIXEL_BUDGET / Math.max(1, pw * ph));
             this.maxRenderScale = cap > this.zoomLevel ? cap : this.zoomLevel;
@@ -4703,6 +4809,10 @@ struct Reader {
 
   // ---- Freehand drawing (C3) ----
   private toggleDrawMode(): void {
+    if (!this.drawMode && this.mirrorMode) {
+      promptAction.showToast({ message: this.L($r('app.string.pf_mirror_unsupported')) });
+      return;
+    }
     this.resetViewZoom();   /* A1: ink stays in the 1× coordinate space this phase */
     this.drawMode = !this.drawMode;
     this.drawPoints = [];
@@ -4742,6 +4852,10 @@ struct Reader {
 
   /** A2: pick a shape kind; reuses the ink panel's color/width. */
   private setShapeKind(k: number): void {
+    if (k > 0 && this.mirrorMode) {
+      promptAction.showToast({ message: this.L($r('app.string.pf_mirror_unsupported')) });
+      return;
+    }
     if (k > 0) {
       if (this.isReflow) {
         promptAction.showToast({ message: this.L($r('app.string.shape_not_pdf')) });
@@ -4758,7 +4872,54 @@ struct Reader {
     }
     this.shapeKind = k;
     this.shapeMode = k > 0;
+    this.shapePts = [];
+    this.shapeTapMode = k === 5 || k === 6;
     console.info(`[Reader] Shape kind: ${k}`);
+  }
+
+  /** C3: accumulate one polygon/polyline vertex (normalized page coords). */
+  private addShapePoint(x: number, y: number): void {
+    if (this.shapePts.length >= 64) {
+      promptAction.showToast({ message: 'Max 64 points' });
+      return;
+    }
+    const p: TextRect = { x0: Math.max(0, Math.min(1, x)), y0: Math.max(0, Math.min(1, y)), x1: 0, y1: 0 };
+    this.shapePts = this.shapePts.concat([p]);
+  }
+
+  /** C3: close/commit the polygon or polyline. */
+  private async commitPathShape(): Promise<void> {
+    if (this.shapePts.length < 2) {
+      return;
+    }
+    if (this.pageRotation !== 0) {
+      promptAction.showToast({ message: this.L($r('app.string.shape_rot_hint')) });
+      return;
+    }
+    const handle: ESObject | undefined = this.dataSource.getDocHandle();
+    if (handle === undefined) {
+      return;
+    }
+    const count: number = this.shapePts.length;
+    const ab: ArrayBuffer = new ArrayBuffer(count * 2 * 4);
+    const f = new Float32Array(ab);
+    for (let i = 0; i < count; i++) {
+      f[i * 2] = this.shapePts[i].x0;
+      f[i * 2 + 1] = this.shapePts[i].y0;
+    }
+    const isPolygon: boolean = this.shapeKind === 5;
+    try {
+      addPathAnnotation(handle, this.currentPage, isPolygon ? 'polygon' : 'polyline',
+        ab, count, this.drawColor, this.drawWidth, isPolygon);
+      await this.refreshAnnotations();
+      this.markAnnotationsDirty();
+      tlog('shape_path_saved', 'n=' + count + ' closed=' + (isPolygon ? 1 : 0));
+    } catch (e) {
+      promptAction.showToast({ message: this.L($r('app.string.shape_failed')) });
+    }
+    this.shapePts = [];
+    this.shapeTapMode = false;
+    this.setShapeKind(0);
   }
 
   /** A2: commit a shape/stamp drawn on the page canvas (or from selection). */
@@ -4775,6 +4936,8 @@ struct Reader {
     try {
       if (kind === 4) {
         addStampAnnotation(handle, page, x0, y0, this.stampName, this.drawColor);
+      } else if (kind === 7) {
+        addCaretAnnotation(handle, page, x0, y0, x1, y1, this.drawColor);
       } else {
         const type: string = kind === 1 ? 'square' : (kind === 2 ? 'circle' : 'line');
         addShapeAnnotation(handle, page, type, x0, y0, x1, y1, this.drawColor,
@@ -4908,6 +5071,11 @@ struct Reader {
     this.ttsStatus = this.L($r('app.string.tts_preparing'));
     this.probeTtsEngine();
     this.loadTtsVoices();
+    /* A1: call/interrupt watch while the panel is open */
+    this.callPaused = false;
+    this.startCallWatch();
+    /* C1: stop audiobook playback (mutual exclusion, audioCmd channel) */
+    AppStorage.setOrCreate('audioCmd', 'pause#' + Date.now().toString());
     /* B1: system media card for lock screen / media center (silent degrade) */
     initTtsSession(getContext(this)).then(() => {
       updateTtsMetadata(this.docTitle, '', 0);
@@ -4924,6 +5092,8 @@ struct Reader {
   private closeTtsPanel(): void {
     this.ttsStopped = true;
     this.clearTtsSleep();   /* A3: closing the panel cancels the timer */
+    this.clearTtsGap();     /* A1: cancel a pending sentence gap */
+    this.stopCallWatch();   /* A1 */
     this.stopTtsPoll();
     this.webController.runJavaScript('ttsStop()').then((r: string) => {
     }).catch(() => {
@@ -5183,13 +5353,46 @@ struct Reader {
         this.doTtsSleepStop();
         return;
       }
+      /* A1: a gap is running — idle is expected, never advance again */
+      if (this.ttsGapUntil > 0) {
+        return;
+      }
       this.ttsIndex++;
-      this.ttsSpeakCurrent();
+      this.speakNextWithGap();
     } catch (e) {
       this.stopTtsPoll();
     } finally {
       this.ttsPollBusy = false;
     }
+  }
+
+  /** A1: wait ttsPauseMs between sentences (Android ttsPauseDuration parity). */
+  private speakNextWithGap(): void {
+    if (this.ttsPauseMs <= 0) {
+      this.ttsSpeakCurrent();
+      return;
+    }
+    if (this.ttsGapTimer >= 0) {
+      clearTimeout(this.ttsGapTimer);
+      this.ttsGapTimer = -1;
+    }
+    this.ttsGapUntil = Date.now() + this.ttsPauseMs;
+    this.ttsGapTimer = setTimeout(() => {
+      this.ttsGapTimer = -1;
+      this.ttsGapUntil = 0;
+      if (!this.ttsStopped && this.showTts && !this.ttsPaused) {
+        this.ttsSpeakCurrent();
+      }
+    }, this.ttsPauseMs);
+    tlog('tts_gap', 'ms=' + this.ttsPauseMs);
+  }
+
+  private clearTtsGap(): void {
+    if (this.ttsGapTimer >= 0) {
+      clearTimeout(this.ttsGapTimer);
+      this.ttsGapTimer = -1;
+    }
+    this.ttsGapUntil = 0;
   }
 
   private ttsTogglePause(): void {
@@ -5215,10 +5418,115 @@ struct Reader {
     }
   }
 
+  /** A1: pause on ringing/off-hook/answered; stay paused after hang-up. */
+  private startCallWatch(): void {
+    if (!this.stopReadingOnCall || this.callObserverOn) {
+      return;
+    }
+    try {
+      observer.on('callStateChange', (data: observer.CallStateInfo) => {
+        /* -1 unknown, 0 idle, 1 ringing, 2 offhook, 3 answered */
+        const st: number = data.state;
+        if (st >= 1 && st <= 3 && !this.callPaused) {
+          this.callPaused = true;
+          if (this.showTts && !this.ttsStopped && !this.ttsPaused) {
+            this.ttsTogglePause();
+            this.ttsStatus = this.L($r('app.string.tts_paused_by_call'));
+            this.refreshTtsNotification();
+          }
+          tlog('tts_call_pause', 'state=' + st);
+        } else if (st === 0 && this.callPaused) {
+          this.callPaused = false;   /* keep paused: never auto-resume */
+        }
+      });
+      this.callObserverOn = true;
+      tlog('tts_call_watch', 'on');
+    } catch (e) {
+      console.warn('[Reader] callStateChange unavailable: ' + String(e));
+      this.startAudioInterruptWatch();
+    }
+  }
+
+  private stopCallWatch(): void {
+    if (this.callObserverOn) {
+      this.callObserverOn = false;
+      try {
+        observer.off('callStateChange');
+      } catch (e) { /* ignore */ }
+    }
+    this.stopAudioInterruptWatch();
+  }
+
+  /** A1 Plan B: silent renderer audioInterrupt (TTS shares the audio focus). */
+  private async startAudioInterruptWatch(): Promise<void> {
+    if (this.silentRenderer !== undefined) {
+      return;
+    }
+    try {
+      const opts: audio.AudioRendererOptions = {
+        streamInfo: {
+          samplingRate: audio.AudioSamplingRate.SAMPLE_RATE_8000,
+          channels: audio.AudioChannel.CHANNEL_1,
+          sampleFormat: audio.AudioSampleFormat.SAMPLE_FORMAT_U8,
+          encodingType: audio.AudioEncodingType.ENCODING_TYPE_RAW
+        },
+        rendererInfo: {
+          usage: audio.StreamUsage.STREAM_USAGE_VOICE_ASSISTANT,
+          rendererFlags: 0
+        }
+      };
+      const r: audio.AudioRenderer = await audio.createAudioRenderer(opts);
+      r.on('audioInterrupt', (ev: audio.InterruptEvent) => {
+        const hint: number = ev.hintType;
+        if ((hint === audio.InterruptHint.INTERRUPT_HINT_PAUSE
+          || hint === audio.InterruptHint.INTERRUPT_HINT_STOP)
+          && this.showTts && !this.ttsStopped && !this.ttsPaused) {
+          this.ttsTogglePause();
+          this.ttsStatus = this.L($r('app.string.tts_paused_by_call'));
+          this.refreshTtsNotification();
+          tlog('tts_focus_pause', 'hint=' + hint);
+        }
+      });
+      await r.start();
+      this.silentRenderer = r;
+      tlog('tts_focus_watch', 'on');
+    } catch (e) {
+      console.warn('[Reader] audioInterrupt unavailable: ' + String(e));
+    }
+  }
+
+  private async stopAudioInterruptWatch(): Promise<void> {
+    const r = this.silentRenderer;
+    this.silentRenderer = undefined;
+    if (r === undefined) {
+      return;
+    }
+    try {
+      await r.stop();
+      await r.release();
+    } catch (e) { /* ignore */ }
+  }
+
+  /** A1: jump to the system text-to-speech settings; toast when unavailable. */
+  private openSystemTtsSettings(): void {
+    try {
+      const ctx = getContext(this) as common.UIAbilityContext;
+      ctx.startAbility({
+        action: 'ohos.settings.app.TEXT_TO_SPEECH',
+        parameters: { 'settingsParam': 'tts' }
+      }).catch(() => {
+        promptAction.showToast({ message: this.L($r('app.string.tts_engine_settings_hint')) });
+      });
+    } catch (e) {
+      promptAction.showToast({ message: this.L($r('app.string.tts_engine_settings_hint')) });
+    }
+  }
+
   private ttsStop(): void {
     this.ttsStopped = true;
     this.ttsPaused = false;
     this.clearTtsSleep();   /* A3: a manual stop cancels the timer */
+    this.clearTtsGap();     /* A1: no stray sentence after close */
     this.stopTtsPoll();
     this.webController.runJavaScript('ttsStop()').then((r: string) => {
     }).catch(() => {
@@ -5722,8 +6030,192 @@ struct Reader {
     if (this.linkColorDay.length > 0 && !this.nightMode && this.theme !== 3) {
       css += ` a { color: ${this.linkColorDay} !important; }`;
     }
+    /* C4: RTL body direction for Arabic/Hebrew/Persian */
+    if (isRtlLang(this.settingsLang())) {
+      css += ' body { direction: rtl; text-align: right; }';
+    }
+    /* B3: user CSS last so it can override the built-in rules */
+    const userCss: string = this.userCssSanitized();
+    if (userCss.length > 0) {
+      css += '\n/* user css */\n' + userCss;
+    }
     return css;
   }
+
+  /** B4: page-quality label resource. */
+  private qualityLabel(): Resource {
+    if (this.renderQualityLevel === 0) {
+      return $r('app.string.quality_low');
+    }
+    if (this.renderQualityLevel === 2) {
+      return $r('app.string.quality_high');
+    }
+    return $r('app.string.quality_std');
+  }
+
+  /** B4: switch 0.75/1.0/1.5 render multiplier without zoom snowballing. */
+  private cycleQuality(): void {
+    const mults: number[] = [0.75, 1.0, 1.5];
+    const oldM: number = mults[this.renderQualityLevel] !== undefined ? mults[this.renderQualityLevel] : 1.0;
+    const next: number = (this.renderQualityLevel + 1) % 3;
+    const newM: number = mults[next];
+    this.zoomLevel = this.zoomLevel / oldM * newM;
+    this.fitZoom = this.zoomLevel;
+    this.renderQualityLevel = next;
+    if (next === 0 && this.preloadPages > 1) {
+      this.preloadPages = 1;
+    }
+    this.dataSource.setZoom(this.effectiveRenderZoom());
+    this.zoomEpoch++;
+    this.persistSettings();
+    tlog('render_quality', String(next));
+  }
+
+  /** C6: look up the clipboard text in the current dictionary. */
+  private async lookupClipboard(): Promise<void> {
+    try {
+      const data: pasteboard.PasteData = await pasteboard.getSystemPasteboard().getData();
+      const text: string = data.getPrimaryText();
+      if (text === undefined || text.trim().length === 0) {
+        promptAction.showToast({ message: this.L($r('app.string.clip_empty')) });
+        return;
+      }
+      this.dictText = text.trim();
+      this.showMenu = false;
+      this.openDictPick(0);
+      tlog('clip_lookup', 'len=' + this.dictText.length);
+    } catch (e) {
+      promptAction.showToast({ message: this.L($r('app.string.clip_empty')) });
+    }
+  }
+
+  /** B2: reopen a TXT with the next forced charset (auto→utf-8→gbk→gb18030→big5). */
+  private reopenWithCharset(): void {
+    const cur: string = this.forceCharset.length > 0 ? this.forceCharset : this.txtCharset;
+    const i: number = TXT_CHARSETS.indexOf(cur);
+    const next: string = TXT_CHARSETS[(i + 1) % TXT_CHARSETS.length];
+    this.txtCharset = next;
+    this.persistSettings();
+    const src: string = this.logicalPath.length > 0 ? this.logicalPath : this.documentPath;
+    router.replaceUrl({
+      url: 'components/Reader',
+      params: {
+        docPath: src,
+        title: this.docTitle,
+        forceCharset: next,
+        jumpPage: String(this.currentPage)
+      }
+    }).then(() => {
+      tlog('txt_reopen', 'charset=' + next);
+    }).catch(() => {
+      promptAction.showToast({ message: this.L($r('app.string.common_export_failed')) });
+    });
+  }
+
+  /** B2: decode-plan + transcode a TXT before the engine opens it. */
+  private openTxtDecoded(): void {
+    const src: string = this.documentPath;
+    const forced: string = this.forceCharset.length > 0 ? this.forceCharset : this.txtCharset;
+    /* the chunked TXT handler renders tiny files as empty pages; short
+     * files go through the legacy whole-file handler instead */
+    try {
+      this.txtLegacyMode = fs.statSync(src).size < 4096;
+    } catch (e) {
+      this.txtLegacyMode = false;
+    }
+    let plan: TxtDecodePlan = planTxtOpenSync(src, forced);
+    if (!plan.needsTranscode || plan.charset.length === 0) {
+      /* already UTF-8: stay in the exact pre-B2 call stack */
+      this.initReader();
+      return;
+    }
+    transcodeTxtToUtf8(getContext(this), src, plan.charset).then((out: string) => {
+      if (out.length > 0) {
+        if (this.logicalPath.length === 0) {
+          this.logicalPath = src;
+        }
+        this.documentPath = out;
+        tlog('txt_transcode', 'charset=' + plan.charset);
+      }
+      this.initReader();
+    }).catch(() => {
+      this.initReader();
+    });
+  }
+
+  /** B3: persist the CSS draft and reflow immediately when possible. */
+  private saveCustomCss(): void {
+    let css: string = this.cssDraft;
+    if (css.length > 8192) {
+      css = css.substring(0, 8192);
+    }
+    this.customCssText = css;
+    this.showCssEdit = false;
+    this.persistSettings();
+    if (this.isReflow) {
+      this.applyTypography();
+    } else {
+      promptAction.showToast({ message: this.L($r('app.string.css_reflow_only')) });
+    }
+    tlog('css_saved', 'len=' + css.length);
+  }
+
+  @Builder
+  buildCssEditDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column().width('100%').height('100%').backgroundColor('#66000000')
+        .onClick(() => { this.showCssEdit = false; })
+      Column({ space: 10 }) {
+        Text($r('app.string.css_custom')).fontSize(16).fontWeight(FontWeight.Bold)
+        TextArea({ text: this.cssDraft, placeholder: 'p { color: #b00; }' })
+          .fontSize(12).height(220).width('100%').id('css_edit_input')
+          .onChange((v: string) => { this.cssDraft = v; })
+        Row({ space: 8 }) {
+          Button($r('app.string.common_cancel')).layoutWeight(1).height(36)
+            .backgroundColor('#e0e0e0').fontColor('#333')
+            .onClick(() => { this.showCssEdit = false; })
+          Button($r('app.string.css_reset')).layoutWeight(1).height(36)
+            .backgroundColor('#f0f0f0').fontColor('#555')
+            .onClick(() => {
+              this.cssDraft = '';
+              this.saveCustomCss();
+            })
+          Button($r('app.string.common_save')).layoutWeight(1).height(36)
+            .backgroundColor('#3949AB').fontColor(Color.White)
+            .id('css_edit_save')
+            .onClick(() => { this.saveCustomCss(); })
+        }.width('100%')
+      }
+      .width('88%').padding(16).backgroundColor(Color.White).borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
+  /** B3: user CSS sanitiser (8KB cap, no @import/script/javascript:). */
+  private userCssSanitized(): string {
+    let css: string = this.customCssText;
+    if (css.length === 0) {
+      return '';
+    }
+    if (css.length > 8192) {
+      css = css.substring(0, 8192);
+    }
+    css = css.replace(/@import[^;]*;/gi, '');
+    css = css.replace(/<script[\s\S]*?<\/script>/gi, '');
+    css = css.replace(/javascript\s*:/gi, '');
+    return css;
+  }
+
+  /** C4: current UI language setting (Reader reads it from Settings on demand). */
+  private settingsLang(): string {
+    try {
+      return this.appLangCode;
+    } catch (e) {
+      return '';
+    }
+  }
+
+  @State appLangCode: string = '';
 
   private async applyTypography(): Promise<void> {
     try {
@@ -6102,7 +6594,10 @@ struct Reader {
     let screenW: number = 1080;
     try {
       const d = display.getDefaultDisplaySync();
-      screenW = Math.round(d.width);
+      const dw: number = Math.round(d.width);
+      if (dw >= 600) {
+        screenW = dw;
+      }
     } catch (e) {
       /* keep default */
     }
@@ -6114,8 +6609,9 @@ struct Reader {
     let pageH: number = 842;
     try {
       const ps: TextRect = getPageSize(handle, this.currentPage);
-      pageW = Math.max(1, ps.x1 - ps.x0);
-      pageH = Math.max(1, ps.y1 - ps.y0);
+      /* native getPageSize reports 1/1000 pt units */
+      pageW = Math.max(1, (ps.x1 - ps.x0) / 1000);
+      pageH = Math.max(1, (ps.y1 - ps.y0) / 1000);
     } catch (e) {
       /* keep A4 default */
     }
@@ -6128,6 +6624,7 @@ struct Reader {
     if (zoom < 0.5) {
       zoom = 0.5;
     }
+    tlog('share_page_calc', 'sw=' + screenW + ' pw=' + Math.round(pageW) + ' ph=' + Math.round(pageH) + ' z=' + zoom.toFixed(3) + ' want=' + wantW);
     const res: RenderResult = await renderPageAsync(handle, this.currentPage, {
       zoom: zoom,
       rotationDeg: this.pageRotation,
@@ -6382,9 +6879,7 @@ struct Reader {
     this.textAlign = 0;
     this.hyphenationEnabled = false;
     this.hyphenLangDefault = false;
-    this.imageZoomScale = 2.0;
     this.styleMode = 2;
-    this.userCssName = '';
     this.linkColorDay = '';
     this.linkColorNight = '';
     this.colorPickTarget = 0;
@@ -6397,8 +6892,8 @@ struct Reader {
     this.restartReminder();
     this.doubleClickPref = 0;
     this.autoScrollSpeed = 2;
-    this.autoOffMinutes = 5;
     this.antialiasLevel = 8;
+    this.dataSource.setAA(8);
     this.dropCapEnabled = false;
     this.mirrorMode = false;
     this.allowTextSelection = true;
@@ -8679,9 +9174,20 @@ struct Reader {
                 this.styleMode = (this.styleMode + 1) % 3;
                 this.persistSettings();
               })
-              this.prefLinkRow($r('app.string.pf_style_user'), (): string => { return this.userCssName.length > 0 ? this.userCssName : this.L($r('app.string.pf_none')); }, (): void => {
-                this.userCssName = this.userCssName.length > 0 ? '' : 'custom.css';
+              this.prefLinkRow($r('app.string.txt_charset'), (): string => {
+                return this.txtCharset === 'auto' ? this.L($r('app.string.txt_charset_auto'))
+                  : this.txtCharset.toUpperCase();
+              }, (): void => {
+                const i: number = TXT_CHARSETS.indexOf(this.txtCharset);
+                this.txtCharset = TXT_CHARSETS[(i + 1) % TXT_CHARSETS.length];
                 this.persistSettings();
+              })
+              /* B3: real user-CSS editor (replaces the old fake file-name toggle) */
+              this.prefLinkRow($r('app.string.css_custom'), (): string => {
+                return this.customCssText.length > 0 ? String(this.customCssText.length) : this.L($r('app.string.pf_none'));
+              }, (): void => {
+                this.cssDraft = this.customCssText;
+                this.showCssEdit = true;
               })
               this.prefCheckRow($r('app.string.pf_hyphen'), (): boolean => { return this.hyphenationEnabled; }, (): void => {
                 this.hyphenationEnabled = !this.hyphenationEnabled;
@@ -8695,14 +9201,6 @@ struct Reader {
                 this.inlineNotes = !this.inlineNotes;
                 this.persistSettings();
               })
-              this.prefCheckRow($r('app.string.pf_image_zoom'), (): boolean => { return this.imageZoomEnabled; }, (): void => {
-                this.imageZoomEnabled = !this.imageZoomEnabled;
-                this.persistSettings();
-              })
-              this.prefSliderRow($r('app.string.pf_image_scale'), 1, 4, 0.1, (): number => { return this.imageZoomScale; }, (v: number): void => {
-                this.imageZoomScale = Math.round(v * 10) / 10;
-                this.persistSettings();
-              }, 'x')
               this.prefSliderRow($r('app.string.set_line_height'), 1.0, 2.5, 0.1, (): number => { return this.lineHeight; }, (v: number): void => {
                 this.lineHeight = Math.round(v * 10) / 10;
                 this.applyReflow();
@@ -8755,20 +9253,38 @@ struct Reader {
                 this.autoScrollSpeed = Math.round(v);
                 this.persistSettings();
               }, '')
-              this.prefSliderRow($r('app.string.pf_auto_off'), 0, 30, 1, (): number => { return this.autoOffMinutes; }, (v: number): void => {
-                this.autoOffMinutes = Math.round(v);
-                this.persistSettings();
-              }, '')
               this.prefSliderRow($r('app.string.pf_antialias'), 0, 8, 1, (): number => { return this.antialiasLevel; }, (v: number): void => {
                 this.antialiasLevel = Math.round(v);
+                this.dataSource.setAA(this.antialiasLevel);
+                this.zoomEpoch++;   /* A2: fixed-layout pages re-render with the new AA */
                 this.persistSettings();
               }, '')
+              /* B4: page quality + preload pages */
+              this.prefLinkRow($r('app.string.quality_page'), (): string => {
+                return this.L(this.qualityLabel());
+              }, (): void => { this.cycleQuality(); })
+              this.prefLinkRow($r('app.string.preload_pages'), (): string => {
+                return String(this.preloadPages);
+              }, (): void => {
+                this.preloadPages = (this.preloadPages + 1) % 3;
+                if (this.renderQualityLevel === 0 && this.preloadPages > 1) {
+                  this.preloadPages = 1;   /* low-memory guard */
+                }
+                this.persistSettings();
+                tlog('preload_pages', String(this.preloadPages));
+              })
               this.prefCheckRow($r('app.string.pf_dropcap'), (): boolean => { return this.dropCapEnabled; }, (): void => {
                 this.dropCapEnabled = !this.dropCapEnabled;
                 this.applyReflow();
               })
               this.prefCheckRow($r('app.string.pf_mirror'), (): boolean => { return this.mirrorMode; }, (): void => {
                 this.mirrorMode = !this.mirrorMode;
+                if (this.mirrorMode) {
+                  this.drawMode = false;
+                  this.setShapeKind(0);
+                  this.selMode = false;
+                  promptAction.showToast({ message: this.L($r('app.string.pf_mirror_unsupported')) });
+                }
                 this.persistSettings();
               })
               this.prefCheckRow($r('app.string.pf_allow_select'), (): boolean => { return this.allowTextSelection; }, (): void => {
@@ -9516,6 +10032,20 @@ struct Reader {
           this.showBookMenu = false;
           this.openTtsPanel();
         }, 'reader_btn_tts')
+        this.bmRow($r('app.string.reader_share'), (): void => {
+          this.showBookMenu = false;
+          this.openSharePanel();
+        }, 'reader_btn_share')
+        this.bmRow($r('app.string.clip_lookup'), (): void => {
+          this.lookupClipboard();
+        }, 'reader_btn_clip')
+        if (!this.isRemote && (fileExtOf(this.documentPath) === 'txt'
+          || (this.logicalPath.length > 0 && fileExtOf(this.logicalPath) === 'txt'))) {
+          this.bmRow($r('app.string.txt_reopen_encoding'), (): void => {
+            this.showBookMenu = false;
+            this.reopenWithCharset();
+          }, 'reader_btn_charset')
+        }
         this.bmRow($r('app.string.menu_thumbs'), (): void => {
           this.showBookMenu = false;
           this.openThumbs();
@@ -9806,21 +10336,28 @@ struct Reader {
             (): number => this.drawWidth, (v: number): void => {
               this.drawWidth = Math.round(v);
             }, 'px')
-          /* A2: shape kind chips (share the ink color/width above) */
+          /* A2/C3: shape kind chips (share the ink color/width above).
+           * Horizontal scroll so all 8 kinds stay reachable on narrow screens. */
           Row({ space: 8 }) {
             Text($r('app.string.ann_shape')).fontSize(13).fontColor('#333').width(64)
-            ForEach([0, 1, 2, 3, 4], (k: number) => {
-              Text(SHAPE_KIND_GLYPHS[k])
-                .fontSize(14).width(34).height(30).textAlign(TextAlign.Center)
-                .border({ width: this.shapeKind === k ? 2 : 1,
-                  color: this.shapeKind === k ? '#1a6aa8' : '#bbbbbb' })
-                .borderRadius(4)
-                .id('reader_shape_kind_' + k)
-                .onClick(() => {
-                  this.setShapeKind(k);
-                })
-            }, (k: number) => `sk_${k}`)
-            Blank()
+            Scroll() {
+              Row({ space: 6 }) {
+                ForEach([0, 1, 2, 3, 4, 5, 6, 7], (k: number) => {
+                  Text(SHAPE_KIND_GLYPHS[k])
+                    .fontSize(14).width(34).height(30).textAlign(TextAlign.Center)
+                    .border({ width: this.shapeKind === k ? 2 : 1,
+                      color: this.shapeKind === k ? '#1a6aa8' : '#bbbbbb' })
+                    .borderRadius(4)
+                    .id('reader_shape_kind_' + k)
+                    .onClick(() => {
+                      this.setShapeKind(k);
+                    })
+                }, (k: number) => `sk_${k}`)
+              }
+            }
+            .scrollable(ScrollDirection.Horizontal)
+            .scrollBar(BarState.Off)
+            .layoutWeight(1)
           }
           .width('100%').height(38)
           .padding({ left: 16, right: 16 })
@@ -10136,12 +10673,18 @@ struct Reader {
                     },
                     shapeEnabled: this.shapeMode && pageIdx === this.currentPage,
                     shapeKind: this.shapeKind,
+                    shapePts: this.shapePts,
                     stampName: this.stampName,
                     onShapeCommit: (p: number, k: number, x0: number, y0: number,
                       x1: number, y1: number): void => {
                       this.commitShape(p, k, x0, y0, x1, y1);
                     },
+                    onShapeTap: (p: number, x: number, y: number): void => {
+                      this.addShapePoint(x, y);
+                    },
                     viewZoom: this.viewZoom,
+                    mirrorMode: this.mirrorMode,
+                    cropRect: this.cropEnabled ? CROP_10PCT : undefined,
                     zoomEpoch: this.zoomEpoch,
                     onContentPinchEnd: (s: number): void => {
                       if (!this.zoomAvailable()) {
@@ -10163,7 +10706,7 @@ struct Reader {
             .width('100%').height('100%')
             .loop(false).indicator(false).autoPlay(false)
             .disableSwipe(this.inputLocked || this.drawMode || this.shapeMode || this.zoomActive())
-            .cachedCount(1)
+            .cachedCount(this.preloadPages)
             .onChange((index: number) => {
               /* 0.9.65: un-mirror the physical index — .index() above binds
                * the RTL mirrored position, so the raw callback must be
@@ -10235,6 +10778,7 @@ struct Reader {
                       if (this.doubleClickPref === 1) {
                         this.cropEnabled = !this.cropEnabled;
                         this.reflowVersion++;
+                        this.renderEpoch++;
                         console.info(`[Reader] Double-tap crop: ${this.cropEnabled}`);
                       } else {
                         this.doubleTapFit();
@@ -10253,6 +10797,15 @@ struct Reader {
                       return;
                     }
                     if (this.longTapActionPref === 3) {
+                      return;
+                    }
+                    /* A2: allow-text-selection gate (Android isAllowTextSelection) */
+                    if (!this.allowTextSelection) {
+                      this.showMenu = !this.showMenu;
+                      return;
+                    }
+                    if (this.mirrorMode) {
+                      promptAction.showToast({ message: this.L($r('app.string.pf_mirror_unsupported')) });
                       return;
                     }
                     /* 0.9.75: wait for the text rects before parsing/anchoring —
@@ -10316,6 +10869,9 @@ struct Reader {
                   GestureGroup(GestureMode.Exclusive,
                     LongPressGesture({ repeat: false, duration: 600 })
                       .onAction((event: LongPressGestureEvent) => {
+                        if (!this.allowTextSelection || this.mirrorMode) {
+                          return;
+                        }
                         if (event !== undefined && event.fingerList.length > 0) {
                           this.setSelAnchor(event.fingerList[0].globalX, event.fingerList[0].globalY, true);
                         }
@@ -10329,6 +10885,25 @@ struct Reader {
                       })
                   )
                 )
+            }
+
+            /* C3: polygon/polyline finish chip */
+            if (this.shapeTapMode) {
+              Row({ space: 8 }) {
+                Button(this.L($r('app.string.common_done')) + ' (' + this.shapePts.length + ')')
+                  .fontSize(12).height(32).id('shape_path_done')
+                  .backgroundColor('#2a7').fontColor(Color.White)
+                  .onClick(() => { this.commitPathShape(); })
+                Button($r('app.string.common_cancel'))
+                  .fontSize(12).height(32)
+                  .backgroundColor('#e0e0e0').fontColor('#333')
+                  .onClick(() => {
+                    this.shapePts = [];
+                    this.shapeTapMode = false;
+                    this.setShapeKind(0);
+                  })
+              }
+              .position({ x: '38%', y: '10%' })
             }
 
             /* A1: floating reset chip while zoomed (tap = back to fit) */
@@ -10378,7 +10953,9 @@ struct Reader {
                     },
                     onPageArea: (x: number, y: number, w: number, h: number): void => {
                       this.pdfPageArea = [x, y, x + w, y + h];
-                    }
+                    },
+                    mirrorMode: this.mirrorMode,
+                    cropRect: this.cropEnabled ? CROP_10PCT : undefined
                   })
                 }
                 .width('100%')
@@ -10386,7 +10963,7 @@ struct Reader {
               }, (item: number) => `v_${item}_${this.zoomLevel}_${this.nightMode}_${this.reflowVersion}_${this.contrastLevel}_${this.renderEpoch}`)
             }
             .width('100%').height('100%')
-            .cachedCount(1)
+            .cachedCount(this.preloadPages)
             .scrollBar(BarState.Auto)
             .edgeEffect(EdgeEffect.Spring)
             .enableScrollInteraction(!this.inputLocked)
@@ -11052,7 +11629,8 @@ struct Reader {
               .fontColor(this.cropEnabled ? Color.White : '#333')
               .onClick(() => {
                 this.cropEnabled = !this.cropEnabled;
-                this.reflowVersion++; /* force re-render with new crop */
+                this.reflowVersion++;
+                this.renderEpoch++; /* fixed-layout re-render with new crop */
                 console.info(`[Reader] Crop mode: ${this.cropEnabled ? 'ON (10% trim)' : 'OFF'}`);
               })
           }
@@ -11819,6 +12397,41 @@ struct Reader {
                   })
               }
 
+              /* A1: sentence gap (Android ttsPauseDuration parity) */
+              Row({ space: 8 }) {
+                Text($r('app.string.tts_sentence_gap'))
+                  .fontSize(13).fontColor('#555').width(64)
+                Text(this.ttsPauseMs <= 0 ? $r('app.string.tts_sleep_off') : this.ttsPauseMs + ' ms')
+                  .fontSize(12).fontColor('#1a6aa8').layoutWeight(1)
+                  .id('tts_pause_value')
+                  .onClick(() => {
+                    const opts: number[] = [0, 200, 500, 1000];
+                    const i: number = opts.indexOf(this.ttsPauseMs);
+                    this.ttsPauseMs = opts[(i + 1) % opts.length];
+                    this.persistSettings();
+                    tlog('tts_pause', String(this.ttsPauseMs));
+                  })
+              }
+
+              /* A1: engine note + system settings entry (no engine picker on this platform) */
+              Row({ space: 8 }) {
+                Text($r('app.string.tts_engine_settings'))
+                  .fontSize(11).fontColor('#1a6aa8').layoutWeight(1)
+                  .id('tts_engine_settings')
+                  .onClick(() => { this.openSystemTtsSettings(); })
+                Text(this.stopReadingOnCall ? $r('app.string.common_on') : $r('app.string.common_off'))
+                  .fontSize(11).fontColor('#777')
+                  .onClick(() => {
+                    this.stopReadingOnCall = !this.stopReadingOnCall;
+                    this.persistSettings();
+                    if (this.stopReadingOnCall) {
+                      this.startCallWatch();
+                    } else {
+                      this.stopCallWatch();
+                    }
+                  })
+              }
+
               /* A3: sleep timer (click cycles off → 5 → 15 → 30 → 60 → 120 → off) */
               Row({ space: 8 }) {
                 Text($r('app.string.tts_sleep'))
@@ -11856,6 +12469,11 @@ struct Reader {
           .borderRadius(12)
           .shadow({ radius: 16, color: '#40000000', offsetX: 0, offsetY: 4 })
         }
+      }
+
+      /* B3: custom CSS editor */
+      if (this.showCssEdit) {
+        this.buildCssEditDialog()
       }
 
       /* P2 z-order move: replace/rules dialogs above the TTS panel */
@@ -12139,6 +12757,7 @@ struct Reader {
     }
     .width('100%')
     .height('100%')
+    .direction(isRtlLang(this.appLangCode) ? Direction.Rtl : Direction.Ltr)
     /* Round 9: volume-key navigation; intercept at the root so the system
      * volume is not changed while the reader consumes the keys */
     .onKeyEventDispatch((event: KeyEvent): boolean => {

@@ -9,7 +9,7 @@
     {
       "TypeId": "com.leestudio.howread.kindle",
       "BelongingTo": "general.ebook",
-      "FilenameExtensions": [".azw", ".azw3", ".prc"],
+      "FilenameExtensions": [".azw", ".azw3", ".azw4", ".prc"],
       "Description": "Kindle e-book"
     },
     {
@@ -35,6 +35,18 @@
       "BelongingTo": "general.xps",
       "FilenameExtensions": [".oxps"],
       "Description": "OpenXPS document"
+    },
+    {
+      "TypeId": "com.leestudio.howread.text-extra",
+      "BelongingTo": "general.plain-text",
+      "FilenameExtensions": [".log"],
+      "Description": "Plain text log"
+    },
+    {
+      "TypeId": "com.leestudio.howread.webarchive",
+      "BelongingTo": "general.html",
+      "FilenameExtensions": [".mht", ".mhtml"],
+      "Description": "Web archive"
     }
   ]
 }

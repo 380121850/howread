@@ -4087,6 +4087,226 @@
     {
       "name": "share_failed",
       "value": "Échec du partage, veuillez réessayer"
+    },
+    {
+      "name": "tts_sentence_gap",
+      "value": "Pause entre phrases"
+    },
+    {
+      "name": "tts_paused_by_call",
+      "value": "Mis en pause par un appel entrant"
+    },
+    {
+      "name": "tts_engine_settings",
+      "value": "Paramètres vocaux du système"
+    },
+    {
+      "name": "tts_engine_settings_hint",
+      "value": "Paramètres système → Synthèse vocale pour changer le moteur"
+    },
+    {
+      "name": "pf_mirror_unsupported",
+      "value": "La sélection et le dessin sont désactivés en mode miroir"
+    },
+    {
+      "name": "dav_err_net",
+      "value": "Erreur réseau ou délai dépassé"
+    },
+    {
+      "name": "dav_err_401",
+      "value": "Échec de l'authentification, vérifiez le compte"
+    },
+    {
+      "name": "dav_err_403",
+      "value": "Aucune autorisation"
+    },
+    {
+      "name": "dav_err_404",
+      "value": "Introuvable"
+    },
+    {
+      "name": "dav_err_405",
+      "value": "Non pris en charge par le serveur"
+    },
+    {
+      "name": "dav_err_409",
+      "value": "Dossier parent manquant ou verrouillé"
+    },
+    {
+      "name": "dav_err_412",
+      "value": "Un fichier ou dossier de ce nom existe déjà"
+    },
+    {
+      "name": "dav_err_413",
+      "value": "Le fichier dépasse la limite de 100 Mo"
+    },
+    {
+      "name": "dav_err_423",
+      "value": "Ressource verrouillée"
+    },
+    {
+      "name": "dav_err_507",
+      "value": "Stockage du serveur plein"
+    },
+    {
+      "name": "dav_err_other",
+      "value": "Le serveur a renvoyé HTTP %d"
+    },
+    {
+      "name": "net_new_dir",
+      "value": "Nouveau dossier"
+    },
+    {
+      "name": "net_upload",
+      "value": "Téléverser"
+    },
+    {
+      "name": "net_uploading",
+      "value": "Téléversement de %s..."
+    },
+    {
+      "name": "net_renamed",
+      "value": "Renommé"
+    },
+    {
+      "name": "net_deleted_n",
+      "value": "%d élément(s) supprimé(s)"
+    },
+    {
+      "name": "net_err_auth",
+      "value": "Échec de l'authentification"
+    },
+    {
+      "name": "txt_charset",
+      "value": "Encodage du texte"
+    },
+    {
+      "name": "txt_charset_auto",
+      "value": "Détection automatique"
+    },
+    {
+      "name": "txt_reopen_encoding",
+      "value": "Rouvrir avec un autre encodage"
+    },
+    {
+      "name": "css_custom",
+      "value": "CSS personnalisé"
+    },
+    {
+      "name": "css_reflow_only",
+      "value": "S'applique uniquement aux livres à mise en page fluide"
+    },
+    {
+      "name": "css_reset",
+      "value": "Réinitialiser"
+    },
+    {
+      "name": "quality_page",
+      "value": "Qualité des pages"
+    },
+    {
+      "name": "quality_low",
+      "value": "Économie de mémoire"
+    },
+    {
+      "name": "quality_std",
+      "value": "Standard"
+    },
+    {
+      "name": "preload_pages",
+      "value": "Pages de préchargement"
+    },
+    {
+      "name": "bm_import_json",
+      "value": "Importer les signets (JSON)"
+    },
+    {
+      "name": "bm_export_json",
+      "value": "Exporter les signets (JSON)"
+    },
+    {
+      "name": "bm_import_done",
+      "value": "%d importé(s), %d ignoré(s)"
+    },
+    {
+      "name": "pl_batch_add",
+      "value": "Ajouter à la liste"
+    },
+    {
+      "name": "pl_batch_done",
+      "value": "%d ajouté(s) à la liste"
+    },
+    {
+      "name": "audio_title",
+      "value": "Livres audio"
+    },
+    {
+      "name": "audio_import",
+      "value": "Importer un audio"
+    },
+    {
+      "name": "audio_imported",
+      "value": "%s importé"
+    },
+    {
+      "name": "audio_import_fail",
+      "value": "Échec de l'importation"
+    },
+    {
+      "name": "audio_play_fail",
+      "value": "Impossible de lire ce fichier"
+    },
+    {
+      "name": "audio_deleted",
+      "value": "Supprimé"
+    },
+    {
+      "name": "audio_empty",
+      "value": "Aucun livre audio. Touchez « Importer un audio »."
+    },
+    {
+      "name": "audio_speed",
+      "value": "Vitesse"
+    },
+    {
+      "name": "audio_chapter",
+      "value": "Chapitres"
+    },
+    {
+      "name": "audio_no_chapters",
+      "value": "Aucun chapitre"
+    },
+    {
+      "name": "audio_sleep",
+      "value": "Minuteur de sommeil"
+    },
+    {
+      "name": "ann_polygon",
+      "value": "Polygone"
+    },
+    {
+      "name": "ann_polyline",
+      "value": "Polyligne"
+    },
+    {
+      "name": "ann_caret",
+      "value": "Caret"
+    },
+    {
+      "name": "rtl_hint",
+      "value": "Disposition de droite à gauche activée"
+    },
+    {
+      "name": "index_building",
+      "value": "Création de l'index..."
+    },
+    {
+      "name": "clip_lookup",
+      "value": "Rechercher le presse-papiers"
+    },
+    {
+      "name": "clip_empty",
+      "value": "Le presse-papiers est vide"
     }
   ]
 }
