@@ -52,6 +52,8 @@ export interface AnnotationInfo {
   y1: number;
   /** text content for text notes / popup text */
   contents: string;
+  /** A2: stroke color as '#rrggbb' (present when the annot carries one) */
+  color?: string;
 }
 
 /**
@@ -111,7 +113,8 @@ export function getAnnotations(handle: ESObject, pageNumber: number): Annotation
 export function addHighlight(handle: ESObject, pageNumber: number, x0: number, y0: number,
   x1: number, y1: number, color: string): void;
 /** Add an ink (freehand) annotation from a stroke of normalized points. */
-export function addInkStroke(handle: ESObject, pageNumber: number, points: TextRect[]): void;
+export function addInkStroke(handle: ESObject, pageNumber: number, points: TextRect[],
+  color?: string, width?: number): void;
 /**
  * Add a markup annotation (underline / strikeout / squiggly / highlight) from
  * a list of normalized rects — one quad per rect. type is one of
@@ -121,6 +124,14 @@ export function addMarkupAnnotation(handle: ESObject, pageNumber: number, rects:
   type: string, color: string): void;
 /** Add a text (sticky-note) annotation at a normalized point with contents. */
 export function addTextNote(handle: ESObject, pageNumber: number, x: number, y: number,
+  text: string, color: string): void;
+/** A2: add a shape annotation. type: 'square'|'circle'|'line'.
+ *  Coords normalized 0..1 (un-rotated page space); width in pt (0.5..16).
+ *  arrowEnd: 1 = closed-arrow end style (line only). */
+export function addShapeAnnotation(handle: ESObject, pageNumber: number, type: string,
+  x0: number, y0: number, x1: number, y1: number, color: string, width: number, arrowEnd: number): void;
+/** A2: standard stamp annotation (PDF /Name, e.g. 'Approved') at a normalized point. */
+export function addStampAnnotation(handle: ESObject, pageNumber: number, x: number, y: number,
   text: string, color: string): void;
 /** Delete the annotation at `index` on the page. */
 export function deleteAnnotation(handle: ESObject, pageNumber: number, index: number): void;
@@ -171,6 +182,8 @@ export function remoteReadDone(id: number, seq: number, data: ArrayBuffer | unde
  * 0.9.25: lazy=true defers the open-time count+layout for reflowable docs -
  * meta.pageCount then comes back -1 and the caller grows the count with
  * docOpAsync op15 (progressive), mirroring the local staged open.
+ * P2: op19 = set one PDF Info key (s = {"key":"info:Title","value":"..."}),
+ *     op20 = page HTML with inline images (a=page, b=font size).
  */
 export function openDocumentRemoteAsync(readerId: number, magic: string, size: number, doLayout: boolean,
   layoutW: number, layoutH: number, em: number, css: string, lazy?: boolean): Promise<ESObject>;

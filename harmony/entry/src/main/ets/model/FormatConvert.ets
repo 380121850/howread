@@ -77,6 +77,11 @@ type ProgressFn = (pct: number) => void;
 const CACHE_MAX_BYTES: number = 2 * 1024 * 1024 * 1024;
 const CACHE_MAX_AGE_MS: number = 30 * 24 * 3600 * 1000;
 
+/* 0.9.73: one conversion per output path at a time. The reader open and
+ * the cover generator both convert the same book right after a tap;
+ * sharing a single promise avoids duplicate work and tmp-path races. */
+const inflight: Map<string, Promise<string>> = new Map<string, Promise<string>>();
+
 class CacheEntry {
   name: string;
   size: number;
@@ -140,7 +145,7 @@ function cacheSafe(name: string): string {
 
 /** Shared runner: convert to out.tmp then atomically rename to out. */
 async function runConvert(src: string, out: string, kind: number, onProgress?: ProgressFn): Promise<void> {
-  const tmp: string = out + '.tmp';
+  const tmp: string = `${out}.tmp${Date.now()}${Math.floor(Math.random() * 1000)}`;
   try {
     fs.unlinkSync(tmp);
   } catch (e) { /* none */ }
@@ -166,9 +171,14 @@ async function runConvert(src: string, out: string, kind: number, onProgress?: P
     throw new Error(text);
   }
   try {
-    fs.unlinkSync(out);
-  } catch (e) { /* none */ }
-  fs.renameSync(tmp, out);
+    fs.renameSync(tmp, out);
+  } catch (e) {
+    /* some filesystems refuse to replace on rename: retry once */
+    try {
+      fs.unlinkSync(out);
+    } catch (e2) { /* none */ }
+    fs.renameSync(tmp, out);
+  }
 }
 
 /**
@@ -192,9 +202,25 @@ export async function convertForOpen(ctx: Context, src: string, ext: string,
     }
   } catch (e) { /* not cached yet */ }
 
+  const prev: Promise<string> | undefined = inflight.get(out);
+  if (prev !== undefined) {
+    return prev;
+  }
+  const job: Promise<string> = convertOnce(src, out, ext, onProgress);
+  inflight.set(out, job);
+  try {
+    return await job;
+  } finally {
+    inflight.delete(out);
+  }
+}
+
+/** Single conversion job shared by concurrent convertForOpen callers. */
+async function convertOnce(src: string, out: string, ext: string,
+  onProgress?: ProgressFn): Promise<string> {
   await runConvert(src, out, kindOf(ext), onProgress);
   console.info(`[FormatConvert] ${ext} -> ${out}`);
-  trimConvertCache(dir);
+  trimConvertCache(out.substring(0, out.lastIndexOf('/')));
   return out;
 }
 

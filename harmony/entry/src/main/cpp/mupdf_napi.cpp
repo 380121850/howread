@@ -606,24 +606,30 @@ static void RenderJobExecute(napi_env /*env*/, void *data)
          * into the catch below instead of throwing C++ bad_alloc
          * across the setjmp boundary */
         if (job->rotationDeg == 90 || job->rotationDeg == 270) {
-            outSize = static_cast<size_t>(ht) * static_cast<size_t>(w) * 4;
+            /* P2: correct 90/270 CW rotation. Destination is ht x w
+             * (width = src height, height = src width) and the pixel loop
+             * indexes the destination with that stride. The previous code
+             * only mirrored / used the source width for the destination. */
+            const int dstW = ht;
+            const int dstH = w;
+            outSize = static_cast<size_t>(dstW) * static_cast<size_t>(dstH) * 4;
             out = static_cast<uint8_t *>(fz_calloc(h->ctx, outSize, 1));
-            for (int y = 0; y < ht; y++) {
-                for (int x = 0; x < w; x++) {
+            for (int y = 0; y < dstH; y++) {
+                for (int x = 0; x < dstW; x++) {
                     const uint8_t *s;
                     if (job->rotationDeg == 90) {
-                        /* new(x',y') = old(y', w-1-x'); byte offset = y'*stride + (w-1-x')*4 */
-                        s = src + static_cast<size_t>(y) * stride + static_cast<size_t>(w - 1 - x) * 4;
+                        /* dst(x,y) = src(x=y, y=srcH-1-x) */
+                        s = src + static_cast<size_t>(ht - 1 - x) * stride + static_cast<size_t>(y) * 4;
                     } else {
-                        /* new(x',y') = old(ht-1-y', x'); byte offset = (ht-1-y')*stride + x'*4 */
-                        s = src + static_cast<size_t>(ht - 1 - y) * stride + static_cast<size_t>(x) * 4;
+                        /* dst(x,y) = src(x=srcW-1-y, y=x) */
+                        s = src + static_cast<size_t>(x) * stride + static_cast<size_t>(w - 1 - y) * 4;
                     }
-                    uint8_t *d = out + (static_cast<size_t>(y) * w + x) * 4;
+                    uint8_t *d = out + (static_cast<size_t>(y) * dstW + x) * 4;
                     d[0] = s[0]; d[1] = s[1]; d[2] = s[2]; d[3] = s[3];
                 }
             }
-            job->width = ht;
-            job->height = w;
+            job->width = dstW;
+            job->height = dstH;
         } else {
             outSize = static_cast<size_t>(stride) * ht;
             out = static_cast<uint8_t *>(fz_calloc(h->ctx, outSize, 1));
@@ -1616,6 +1622,10 @@ static const char *AnnotTypeName(enum pdf_annot_type t)
         case PDF_ANNOT_UNDERLINE: return "underline";
         case PDF_ANNOT_STRIKE_OUT: return "strikeout";
         case PDF_ANNOT_INK: return "ink";
+        case PDF_ANNOT_SQUARE: return "square";
+        case PDF_ANNOT_CIRCLE: return "circle";
+        case PDF_ANNOT_LINE: return "line";
+        case PDF_ANNOT_STAMP: return "stamp";
         default: return "unknown";
     }
 }
@@ -1688,6 +1698,19 @@ napi_value GetAnnotations(napi_env env, napi_callback_info info)
             napi_set_named_property(env, obj, "y1", v);
             napi_create_string_utf8(env, contents ? contents : "", NAPI_AUTO_LENGTH, &v);
             napi_set_named_property(env, obj, "contents", v);
+            /* A2: stroke color as '#rrggbb' when the annot carries one */
+            float ac[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            int acn = 0;
+            pdf_annot_color(h->ctx, annot, &acn, ac);
+            if (acn >= 3) {
+                char colbuf[8];
+                snprintf(colbuf, sizeof(colbuf), "#%02x%02x%02x",
+                         (int)(ac[0] * 255.0f + 0.5f),
+                         (int)(ac[1] * 255.0f + 0.5f),
+                         (int)(ac[2] * 255.0f + 0.5f));
+                napi_create_string_utf8(env, colbuf, NAPI_AUTO_LENGTH, &v);
+                napi_set_named_property(env, obj, "color", v);
+            }
             napi_set_element(env, arr, static_cast<size_t>(index), obj);
 
             index++;
@@ -1821,12 +1844,29 @@ napi_value AddHighlight(napi_env env, napi_callback_info info)
 /* ---- addInkStroke ---- */
 napi_value AddInkStroke(napi_env env, napi_callback_info info)
 {
-    size_t argc = 3;
-    napi_value args[3];
+    size_t argc = 5;
+    napi_value args[5];
     napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
     if (argc < 3) {
-        napi_throw_type_error(env, nullptr, "addInkStroke(handle, page, points) required");
+        napi_throw_type_error(env, nullptr, "addInkStroke(handle, page, points[, color, width]) required");
         return nullptr;
+    }
+    std::string inkColor;
+    double inkWidth = 2.0;
+    if (argc >= 4) {
+        napi_valuetype ct = napi_undefined;
+        napi_typeof(env, args[3], &ct);
+        if (ct == napi_string) {
+            size_t clen = 0;
+            napi_get_value_string_utf8(env, args[3], nullptr, 0, &clen);
+            inkColor.resize(clen);
+            if (clen > 0) {
+                napi_get_value_string_utf8(env, args[3], &inkColor[0], clen + 1, &clen);
+            }
+        }
+    }
+    if (argc >= 5) {
+        napi_get_value_double(env, args[4], &inkWidth);
     }
     auto *h = GetHandle(env, args[0]);
     if (h == nullptr) {
@@ -1847,7 +1887,7 @@ napi_value AddInkStroke(napi_env env, napi_callback_info info)
         napi_throw_type_error(env, nullptr, "points array required");
         return nullptr;
     }
-    std::vector<fz_point> pts;
+    std::vector<fz_point> npts;
     for (uint32_t i = 0; i < n; i++) {
         napi_value item;
         napi_get_element(env, args[2], i, &item);
@@ -1859,7 +1899,7 @@ napi_value AddInkStroke(napi_env env, napi_callback_info info)
         if (napi_get_named_property(env, item, "y0", &cy) == napi_ok) {
             napi_get_value_double(env, cy, &py);
         }
-        pts.push_back(fz_make_point(static_cast<float>(px), static_cast<float>(py)));
+        npts.push_back(fz_make_point(static_cast<float>(px), static_cast<float>(py)));
     }
 
     /* page size for normalization */
@@ -1891,11 +1931,26 @@ napi_value AddInkStroke(napi_env env, napi_callback_info info)
         return nullptr;
     }
 
+    /* 0.9.74: the JS side sends 0..1 normalized coordinates; the ink
+     * annotation must use page points (Android InkConversions parity). */
+    std::vector<fz_point> pts;
+    pts.reserve(npts.size());
+    for (size_t i = 0; i < npts.size(); i++) {
+        pts.push_back(fz_make_point(media.x0 + npts[i].x * pw,
+                                    media.y0 + npts[i].y * ph));
+    }
+
     pthread_mutex_lock(&g_mu);
     if (!fz_setjmp(*fz_push_try(h->ctx))) do {
         pdf_page *pg = pdf_load_page(h->ctx, pdf, pageNumber);
         pdf_annot *annot = pdf_create_annot(h->ctx, pg, PDF_ANNOT_INK);
-        pdf_set_annot_color(h->ctx, annot, 3, (const float[]){0.0f, 0.0f, 0.0f});
+        float rgb[3] = {0.0f, 0.0f, 0.0f};
+        if (!inkColor.empty()) {
+            ParseHexColor(inkColor.c_str(), rgb);
+        }
+        pdf_set_annot_color(h->ctx, annot, 3, rgb);
+        pdf_set_annot_border_width(h->ctx, annot,
+                                   static_cast<float>(inkWidth > 0.0 ? inkWidth : 2.0));
         pdf_add_annot_ink_list(h->ctx, annot, static_cast<int>(pts.size()), pts.data());
         pdf_update_annot(h->ctx, annot);
         fz_drop_page(h->ctx, (fz_page *)pg);
@@ -2125,6 +2180,233 @@ napi_value AddTextNote(napi_env env, napi_callback_info info)
     if (fz_do_catch(h->ctx)) {
         pthread_mutex_unlock(&g_mu);
         napi_throw_error(env, "ANNOT_FAILED", "cannot create text note");
+        return nullptr;
+    }
+    pthread_mutex_unlock(&g_mu);
+
+    napi_value result;
+    napi_get_undefined(env, &result);
+    return result;
+}
+
+/* ---- A2: addShapeAnnotation: square / circle / line (+arrow end) ---- */
+napi_value AddShapeAnnotation(napi_env env, napi_callback_info info)
+{
+    size_t argc = 10;
+    napi_value args[10];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 10) {
+        napi_throw_type_error(env, nullptr,
+            "addShapeAnnotation(handle, page, type, x0, y0, x1, y1, color, width, arrowEnd) required");
+        return nullptr;
+    }
+    auto *h = GetHandle(env, args[0]);
+    if (h == nullptr) {
+        return nullptr;
+    }
+    int32_t pageNumber = 0;
+    double x0 = 0, y0 = 0, x1 = 0, y1 = 0, width = 2.0;
+    int32_t arrowEnd = 0;
+    char type[16] = {0};
+    char color[16] = {0};
+    napi_get_value_int32(env, args[1], &pageNumber);
+    napi_get_value_string_utf8(env, args[2], type, sizeof(type), nullptr);
+    napi_get_value_double(env, args[3], &x0);
+    napi_get_value_double(env, args[4], &y0);
+    napi_get_value_double(env, args[5], &x1);
+    napi_get_value_double(env, args[6], &y1);
+    napi_get_value_string_utf8(env, args[7], color, sizeof(color), nullptr);
+    napi_get_value_double(env, args[8], &width);
+    napi_get_value_int32(env, args[9], &arrowEnd);
+
+    enum pdf_annot_type atype = PDF_ANNOT_SQUARE;
+    bool isLine = false;
+    if (strcmp(type, "square") == 0) {
+        atype = PDF_ANNOT_SQUARE;
+    } else if (strcmp(type, "circle") == 0) {
+        atype = PDF_ANNOT_CIRCLE;
+    } else if (strcmp(type, "line") == 0) {
+        atype = PDF_ANNOT_LINE;
+        isLine = true;
+    } else {
+        napi_throw_type_error(env, "BAD_TYPE", "type must be square|circle|line");
+        return nullptr;
+    }
+
+    pdf_document *pdf = GetPdfDoc(env, h);
+    if (pdf == nullptr) {
+        return nullptr;
+    }
+    /* page size in points for the normalized->pt conversion (addTextNote pattern) */
+    fz_rect media = fz_infinite_rect;
+    pdf_page *page = nullptr;
+    pthread_mutex_lock(&g_mu);
+    if (!fz_setjmp(*fz_push_try(h->ctx))) do {
+        page = pdf_load_page(h->ctx, pdf, pageNumber);
+        if (page != nullptr) {
+            media = fz_bound_page(h->ctx, (fz_page *)page);
+        }
+    } while (0);
+    if (fz_do_catch(h->ctx)) {
+        page = nullptr;
+    }
+    if (page != nullptr) {
+        fz_drop_page(h->ctx, (fz_page *)page);
+    }
+    pthread_mutex_unlock(&g_mu);
+    if (fz_is_infinite_rect(media)) {
+        napi_throw_error(env, "PAGE_FAILED", "cannot load page");
+        return nullptr;
+    }
+    float pw = media.x1 - media.x0;
+    float ph = media.y1 - media.y0;
+    if (pw <= 0.0f || ph <= 0.0f) {
+        napi_throw_error(env, "PAGE_FAILED", "bad page size");
+        return nullptr;
+    }
+    if (width < 0.5f) {
+        width = 0.5f;
+    }
+    if (width > 16.0f) {
+        width = 16.0f;
+    }
+
+    float ax = media.x0 + static_cast<float>(x0) * pw;
+    float ay = media.y0 + static_cast<float>(y0) * ph;
+    float bx = media.x0 + static_cast<float>(x1) * pw;
+    float by = media.y0 + static_cast<float>(y1) * ph;
+
+    float rgb[3];
+    ParseHexColor(color, rgb);
+
+    pthread_mutex_lock(&g_mu);
+    if (!fz_setjmp(*fz_push_try(h->ctx))) do {
+        pdf_page *pg = pdf_load_page(h->ctx, pdf, pageNumber);
+        pdf_annot *annot = pdf_create_annot(h->ctx, pg, atype);
+        if (isLine) {
+            fz_point a = fz_make_point(ax, ay);
+            fz_point b = fz_make_point(bx, by);
+            pdf_set_annot_line(h->ctx, annot, a, b);
+            if (arrowEnd != 0) {
+                pdf_set_annot_line_end_style(h->ctx, annot, PDF_ANNOT_LE_CLOSED_ARROW);
+            }
+            /* MuPDF derives the Line bound rect from the endpoints + line
+             * endings on update — setting Rect on a Line annot is not
+             * allowed (pdf-annot.c rect_subtypes excludes Line). */
+        } else {
+            float rx0 = ax < bx ? ax : bx;
+            float ry0 = ay < by ? ay : by;
+            float rx1 = ax > bx ? ax : bx;
+            float ry1 = ay > by ? ay : by;
+            if (rx1 - rx0 < 4.0f) {
+                rx1 = rx0 + 4.0f;
+            }
+            if (ry1 - ry0 < 4.0f) {
+                ry1 = ry0 + 4.0f;
+            }
+            fz_rect r = fz_make_rect(rx0, ry0, rx1, ry1);
+            pdf_set_annot_rect(h->ctx, annot, r);
+        }
+        pdf_set_annot_color(h->ctx, annot, 3, rgb);
+        pdf_set_annot_border_width(h->ctx, annot, width);
+        pdf_set_annot_opacity(h->ctx, annot, 1.0f);
+        pdf_update_annot(h->ctx, annot);
+        fz_drop_page(h->ctx, (fz_page *)pg);
+    } while (0);
+    if (fz_do_catch(h->ctx)) {
+        pthread_mutex_unlock(&g_mu);
+        napi_throw_error(env, "ANNOT_FAILED", "cannot create shape annotation");
+        return nullptr;
+    }
+    pthread_mutex_unlock(&g_mu);
+
+    napi_value result;
+    napi_get_undefined(env, &result);
+    return result;
+}
+
+/* ---- A2: addStampAnnotation: standard stamp (e.g. "Approved") ---- */
+napi_value AddStampAnnotation(napi_env env, napi_callback_info info)
+{
+    size_t argc = 6;
+    napi_value args[6];
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 6) {
+        napi_throw_type_error(env, nullptr, "addStampAnnotation(handle, page, x, y, text, color) required");
+        return nullptr;
+    }
+    auto *h = GetHandle(env, args[0]);
+    if (h == nullptr) {
+        return nullptr;
+    }
+    int32_t pageNumber = 0;
+    double x = 0, y = 0;
+    char text[64] = {0};
+    char color[16] = {0};
+    napi_get_value_int32(env, args[1], &pageNumber);
+    napi_get_value_double(env, args[2], &x);
+    napi_get_value_double(env, args[3], &y);
+    napi_get_value_string_utf8(env, args[4], text, sizeof(text) - 1, nullptr);
+    napi_get_value_string_utf8(env, args[5], color, sizeof(color), nullptr);
+    if (text[0] == '\0') {
+        snprintf(text, sizeof(text), "Approved");
+    }
+
+    pdf_document *pdf = GetPdfDoc(env, h);
+    if (pdf == nullptr) {
+        return nullptr;
+    }
+    fz_rect media = fz_infinite_rect;
+    pdf_page *page = nullptr;
+    pthread_mutex_lock(&g_mu);
+    if (!fz_setjmp(*fz_push_try(h->ctx))) do {
+        page = pdf_load_page(h->ctx, pdf, pageNumber);
+        if (page != nullptr) {
+            media = fz_bound_page(h->ctx, (fz_page *)page);
+        }
+    } while (0);
+    if (fz_do_catch(h->ctx)) {
+        page = nullptr;
+    }
+    if (page != nullptr) {
+        fz_drop_page(h->ctx, (fz_page *)page);
+    }
+    pthread_mutex_unlock(&g_mu);
+    if (fz_is_infinite_rect(media)) {
+        napi_throw_error(env, "PAGE_FAILED", "cannot load page");
+        return nullptr;
+    }
+    float pw = media.x1 - media.x0;
+    float ph = media.y1 - media.y0;
+    if (pw <= 0.0f || ph <= 0.0f) {
+        napi_throw_error(env, "PAGE_FAILED", "bad page size");
+        return nullptr;
+    }
+
+    float ux = media.x0 + static_cast<float>(x) * pw;
+    float uy = media.y0 + static_cast<float>(y) * ph;
+    fz_rect r = fz_make_rect(ux, uy - 36.0f, ux + 120.0f, uy);   /* standard stamp size */
+
+    float rgb[3];
+    ParseHexColor(color, rgb);
+
+    pthread_mutex_lock(&g_mu);
+    if (!fz_setjmp(*fz_push_try(h->ctx))) do {
+        pdf_page *pg = pdf_load_page(h->ctx, pdf, pageNumber);
+        pdf_annot *annot = pdf_create_annot(h->ctx, pg, PDF_ANNOT_STAMP);
+        pdf_set_annot_rect(h->ctx, annot, r);
+        pdf_set_annot_contents(h->ctx, annot, text);
+        pdf_set_annot_color(h->ctx, annot, 3, rgb);
+        /* 1.23.7 has no pdf_set_annot_name: write the /Name dict key — the
+         * appearance generator renders standard stamps from it */
+        pdf_dict_puts(h->ctx, pdf_annot_obj(h->ctx, annot), "Name",
+                      pdf_new_name(h->ctx, text));
+        pdf_update_annot(h->ctx, annot);
+        fz_drop_page(h->ctx, (fz_page *)pg);
+    } while (0);
+    if (fz_do_catch(h->ctx)) {
+        pthread_mutex_unlock(&g_mu);
+        napi_throw_error(env, "ANNOT_FAILED", "cannot create stamp annotation");
         return nullptr;
     }
     pthread_mutex_unlock(&g_mu);
@@ -3190,37 +3472,23 @@ static std::string OpSearchDocJson(fz_context *ctx, fz_document *doc, const char
 
 static std::string OpInfoJson(fz_context *ctx, fz_document *doc)
 {
-    static const char *kKeys[] = {"title", "author", "subject", "creator", "producer", "creationDate", "modDate"};
+    /* P2: fz_lookup_metadata goes through the document handler's own
+     * lookup, which normalises PDF Info key casing ("Title" vs "title")
+     * and also covers keywords. The old direct pdf_dict_gets("title")
+     * missed every key of a normally cased PDF. */
+    static const char *kKeys[] = {FZ_META_INFO_TITLE, FZ_META_INFO_AUTHOR,
+        FZ_META_INFO_SUBJECT, FZ_META_INFO_KEYWORDS, FZ_META_INFO_CREATOR,
+        FZ_META_INFO_PRODUCER, FZ_META_INFO_CREATIONDATE, FZ_META_INFO_MODIFICATIONDATE};
+    static const char *kNames[] = {"title", "author", "subject", "keywords",
+        "creator", "producer", "creationDate", "modDate"};
     std::vector<std::pair<std::string, std::string>> collected;
     if (!fz_setjmp(*fz_push_try(ctx))) do {
-        pdf_document *pdf = pdf_specifics(ctx, doc);
-        if (pdf != nullptr) {
-            pdf_obj *meta = pdf_metadata(ctx, pdf);
-            if (meta != nullptr) {
-                for (const char *key : kKeys) {
-                    pdf_obj *val = pdf_dict_gets(ctx, meta, key);
-                    if (val == nullptr || pdf_is_null(ctx, val)) {
-                        continue;
-                    }
-                    const char *str = pdf_to_name(ctx, val);
-                    if (str == nullptr || str[0] == '\0') {
-                        str = pdf_to_text_string(ctx, val);
-                    }
-                    if (str != nullptr && str[0] != '\0') {
-                        collected.emplace_back(key, str);
-                    }
-                }
-            }
-        } else {
-            const char *genKeys[] = {FZ_META_INFO_TITLE, FZ_META_INFO_AUTHOR};
-            const char *genNames[] = {"title", "author"};
-            for (int i = 0; i < 2; i++) {
-                char buf[512];
-                buf[0] = '\0';
-                int r = fz_lookup_metadata(ctx, doc, genKeys[i], buf, sizeof(buf));
-                if (r >= 0 && buf[0] != '\0') {
-                    collected.emplace_back(genNames[i], buf);
-                }
+        for (int i = 0; i < 8; i++) {
+            char buf[1024];
+            buf[0] = '\0';
+            int r = fz_lookup_metadata(ctx, doc, kKeys[i], buf, sizeof(buf));
+            if (r > 0 && buf[0] != '\0') {
+                collected.emplace_back(kNames[i], buf);
             }
         }
     } while (0);
@@ -3740,6 +4008,198 @@ static std::string OpPageXhtml(fz_context *ctx, fz_document *doc, int page)
     return out;
 }
 
+
+/* 0.9.76 P2: minimal JSON string extractor for trusted self-generated bodies
+ * like {"key":"info:Title","value":"..."} (handles \" \\ \n \r \t). */
+static bool HrJsonUnescape(const std::string &in, std::string &out)
+{
+    out.clear();
+    for (size_t i = 0; i < in.size(); i++) {
+        char c = in[i];
+        if (c != '\\') {
+            out.push_back(c);
+            continue;
+        }
+        if (++i >= in.size()) {
+            return false;
+        }
+        char e = in[i];
+        switch (e) {
+            case '"': out.push_back('"'); break;
+            case '\\': out.push_back('\\'); break;
+            case '/': out.push_back('/'); break;
+            case 'n': out.push_back('\n'); break;
+            case 'r': out.push_back('\r'); break;
+            case 't': out.push_back('\t'); break;
+            case 'b': out.push_back('\b'); break;
+            case 'f': out.push_back('\f'); break;
+            default: return false;
+        }
+    }
+    return true;
+}
+
+static bool HrExtractJsonString(const std::string &s, const char *key, std::string &out)
+{
+    std::string k = std::string("\"") + key + "\":\"";
+    size_t p = s.find(k);
+    if (p == std::string::npos) {
+        return false;
+    }
+    p += k.size();
+    std::string raw;
+    bool esc = false;
+    for (; p < s.size(); p++) {
+        char c = s[p];
+        if (esc) {
+            raw.push_back('\\');
+            raw.push_back(c);
+            esc = false;
+            continue;
+        }
+        if (c == '\\') {
+            esc = true;
+            continue;
+        }
+        if (c == '"') {
+            return HrJsonUnescape(raw, out);
+        }
+        raw.push_back(c);
+    }
+    return false;
+}
+
+static bool HrMetaKeyAllowed(const std::string &key)
+{
+    static const char *allowed[] = {
+        "info:Title", "info:Author", "info:Subject", "info:Keywords",
+        "info:Creator", "info:Producer", "info:CreationDate", "info:ModDate",
+        "info:Annotation"
+    };
+    for (size_t i = 0; i < sizeof(allowed) / sizeof(allowed[0]); i++) {
+        if (key == allowed[i]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void HrPrintEscaped(fz_context *ctx, fz_output *out, const char *s, int n)
+{
+    for (int i = 0; i < n; i++) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        switch (c) {
+            case '<': fz_write_string(ctx, out, "&lt;"); break;
+            case '>': fz_write_string(ctx, out, "&gt;"); break;
+            case '&': fz_write_string(ctx, out, "&amp;"); break;
+            case '"': fz_write_string(ctx, out, "&quot;"); break;
+            default: fz_write_byte(ctx, out, c); break;
+        }
+    }
+}
+
+static void HrPrintStImageHtml(fz_context *ctx, fz_output *out, fz_stext_block *block)
+{
+    if (block == nullptr || block->type != FZ_STEXT_BLOCK_IMAGE ||
+        block->u.i.image == nullptr) {
+        return;
+    }
+    fz_write_string(ctx, out, "<image-begin>");
+    fz_write_image_as_data_uri(ctx, out, block->u.i.image);
+    fz_write_string(ctx, out, "<image-end><br/>");
+}
+
+/* P2: text block -> <p>; lines separated by <br/>; characters escaped.
+ * Empty blocks / blocks without chars return immediately (scanned or damaged
+ * pages must never crash the conversion). */
+static void HrPrintStBlockHtml(fz_context *ctx, fz_output *out, fz_stext_block *block)
+{
+    if (block == nullptr || block->type != FZ_STEXT_BLOCK_TEXT) {
+        return;
+    }
+    fz_stext_line *first = block->u.t.first_line;
+    if (first == nullptr) {
+        return;
+    }
+    bool wrote = false;
+    fz_write_string(ctx, out, "<p>");
+    int lines = 0;
+    for (fz_stext_line *line = first; line != nullptr; line = line->next) {
+        if (line->first_char == nullptr) {
+            continue;
+        }
+        if (lines > 0) {
+            fz_write_string(ctx, out, "<br/>");
+        }
+        lines++;
+        for (fz_stext_char *ch = line->first_char; ch != nullptr; ch = ch->next) {
+            char buf[8];
+            int n = fz_runetochar(buf, ch->c);
+            HrPrintEscaped(ctx, out, buf, n);
+            wrote = true;
+        }
+    }
+    fz_write_string(ctx, out, "</p>");
+    if (!wrote) {
+        /* keep the paragraph marker only: callers still get a block */
+    }
+}
+
+/* P2 docOp 20: page HTML with inline images (Android
+ * getPageHTMLWithImages / fz_print_stext_page_as_html_my parity). */
+static std::string OpPageHtmlImages(fz_context *ctx, fz_document *doc, int page)
+{
+    std::string out;
+    fz_stext_page *stext = nullptr;
+    fz_buffer *buf = nullptr;
+    fz_output *w = nullptr;
+    fz_var(stext);
+    fz_var(buf);
+    fz_var(w);
+    fz_try(ctx)
+    {
+        fz_stext_options opts;
+        memset(&opts, 0, sizeof(opts));
+        opts.flags = FZ_STEXT_PRESERVE_IMAGES | FZ_STEXT_PRESERVE_WHITESPACE |
+            FZ_STEXT_MEDIABOX_CLIP;
+        stext = fz_new_stext_page_from_page_number(ctx, doc, page, &opts);
+        if (stext != nullptr) {
+            buf = fz_new_buffer(ctx, 64 * 1024);
+            w = fz_new_output_with_buffer(ctx, buf);
+            for (fz_stext_block *b = stext->first_block; b != nullptr; b = b->next) {
+                if (b->type == FZ_STEXT_BLOCK_IMAGE) {
+                    HrPrintStImageHtml(ctx, w, b);
+                } else if (b->type == FZ_STEXT_BLOCK_TEXT) {
+                    HrPrintStBlockHtml(ctx, w, b);
+                }
+            }
+            fz_close_output(ctx, w);
+            unsigned char *data = nullptr;
+            size_t len = fz_buffer_storage(ctx, buf, &data);
+            if (data != nullptr && len > 0) {
+                out.assign(reinterpret_cast<const char *>(data), len);
+            }
+        }
+    }
+    fz_always(ctx)
+    {
+        if (w != nullptr) {
+            fz_drop_output(ctx, w);
+        }
+        if (buf != nullptr) {
+            fz_drop_buffer(ctx, buf);
+        }
+        if (stext != nullptr) {
+            fz_drop_stext_page(ctx, stext);
+        }
+    }
+    fz_catch(ctx)
+    {
+        out.clear();
+    }
+    return out;
+}
+
 struct DocOpJob {
     DocumentHandle *h; /* holds a reference for the job lifetime */
     int op;
@@ -3901,6 +4361,30 @@ static void DocOpExecute(napi_env /*env*/, void *data)
             case 18:
                 job->json = OpPageXhtml(ctx, doc, static_cast<int>(job->a));
                 break;
+            case 20:
+                /* P2: page HTML with inline images (a = page, b = font size) */
+                job->json = OpPageHtmlImages(ctx, doc, static_cast<int>(job->a));
+                break;
+            case 19: {
+                /* P2: write one PDF Info key; s = {"key":"info:Title","value":"..."}.
+                 * The caller saves with op17 to a temp path and renames. */
+                pdf_document *pdf = pdf_specifics(ctx, doc);
+                if (pdf == nullptr) {
+                    job->failed = true;
+                    break;
+                }
+                std::string key;
+                std::string value;
+                if (!HrExtractJsonString(job->s, "key", key) ||
+                    !HrExtractJsonString(job->s, "value", value) ||
+                    !HrMetaKeyAllowed(key)) {
+                    job->failed = true;
+                    break;
+                }
+                fz_set_metadata(ctx, doc, key.c_str(), value.c_str());
+                job->json = "true";
+                break;
+            }
             case 17: {
                 /* FIX-4 (2026-12-03 recheck): save on the async worker. The
                  * caller passes documentPath + '.annot-tmp' and renames it
@@ -4324,6 +4808,8 @@ napi_value Init(napi_env env, napi_value exports)
         {"addInkStroke", nullptr, AddInkStroke, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"addMarkupAnnotation", nullptr, AddMarkupAnnotation, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"addTextNote", nullptr, AddTextNote, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"addShapeAnnotation", nullptr, AddShapeAnnotation, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"addStampAnnotation", nullptr, AddStampAnnotation, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"deleteAnnotation", nullptr, DeleteAnnotation, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"saveDocument", nullptr, SaveDocument, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"getText", nullptr, GetText, nullptr, nullptr, nullptr, napi_default, nullptr},

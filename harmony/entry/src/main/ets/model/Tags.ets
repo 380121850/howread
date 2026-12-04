@@ -60,3 +60,26 @@ export async function getSeriesList(ctx: Context): Promise<string[]> {
   }
   return list.sort();
 }
+
+/** A4: batch-add tags to many books with a single library read. */
+export async function addTagsToBooks(ctx: Context, paths: string[], tags: string[]): Promise<void> {
+  if (paths.length === 0 || tags.length === 0) {
+    return;
+  }
+  const books = await getRecentBooks(ctx);
+  for (let i = 0; i < books.length; i++) {
+    if (paths.indexOf(books[i].path) < 0) {
+      continue;
+    }
+    let changed: boolean = false;
+    for (let j = 0; j < tags.length; j++) {
+      if (!books[i].tags.includes(tags[j])) {
+        books[i].tags.push(tags[j]);
+        changed = true;
+      }
+    }
+    if (changed) {
+      await saveRecentBook(ctx, books[i]);
+    }
+  }
+}

@@ -1,0 +1,187 @@
+import http from '@ohos.net.http';
+import fs from '@ohos.file.fs';
+import util from '@ohos.util';
+import { hilog } from '@kit.PerformanceAnalysisKit';
+
+/**
+ * B2: WebDAV write operations for the remote browser.
+ *
+ * Sync.ets keeps its own davExec (fixed headers, sync-only semantics) and is
+ * NOT reused here: MOVE needs a Destination header plus Overwrite control,
+ * which davExec cannot send. This client accepts arbitrary methods and
+ * headers; the custom-verb trick mirrors davExec (Record + JSON round-trip,
+ * because ArkTS forbids `as unknown as` and the RequestMethod enum has no
+ * MOVE/MKCOL members).
+ */
+const TAG = 'DavWrite';
+
+export interface DavAuth {
+  /** server root, e.g. http://host:8765/ */
+  url: string;
+  user: string;
+  password: string;
+}
+
+export interface DavResult {
+  code: number;      /* -1 = transport failure */
+  body: string;
+}
+
+export interface DavUploadOutcome {
+  code: number;
+  size: number;
+}
+
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+
+function toBytes(s: string): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < s.length; i++) {
+    out.push(s.charCodeAt(i) & 0xff);
+  }
+  return out;
+}
+
+function authHeader(a: DavAuth): string {
+  if (a.user.length === 0) {
+    return '';
+  }
+  return 'Basic ' + new util.Base64Helper().encodeToStringSync(
+    new Uint8Array(toBytes(a.user + ':' + a.password)));
+}
+
+/** Generic request with optional custom headers (Destination/Overwrite/Depth). */
+export async function davRequest(a: DavAuth, method: string, url: string,
+  body?: string | ArrayBuffer, extra?: Record<string, string>,
+  onSend?: (sent: number, total: number) => void): Promise<DavResult> {
+  const client = http.createHttp();
+  try {
+    const header: Record<string, string> = {};
+    const auth: string = authHeader(a);
+    if (auth.length > 0) {
+      header['Authorization'] = auth;
+    }
+    if (extra !== undefined) {
+      const keys: string[] = Object.keys(extra);
+      for (let i = 0; i < keys.length; i++) {
+        header[keys[i]] = extra[keys[i]];
+      }
+    }
+    if (method === 'PROPFIND' && header['Depth'] === undefined) {
+      header['Depth'] = '1';
+    }
+    const rec: Record<string, Object> = {
+      'method': method,
+      'header': header,
+      'connectTimeout': 10000,
+      'readTimeout': 60000
+    };
+    if (body !== undefined) {
+      rec['extraData'] = body;
+    }
+    if (onSend !== undefined) {
+      client.on('dataSendProgress', (info: http.DataSendProgressInfo) => {
+        onSend(info.sendSize, info.totalSize);
+      });
+    }
+    const opts = JSON.parse(JSON.stringify(rec)) as http.HttpRequestOptions;
+    const resp = await client.request(url, opts);
+    let text = '';
+    try {
+      text = String(resp.result);
+    } catch (e) {
+      text = '';
+    }
+    const out: DavResult = { code: resp.responseCode, body: text };
+    return out;
+  } catch (e) {
+    hilog.warn(0x0000, TAG, method + ' fail: %{public}s', String(e));
+    const bad: DavResult = { code: -1, body: String(e) };
+    return bad;
+  } finally {
+    client.destroy();
+  }
+}
+
+/** MKCOL. 201 created; 301/405 = already exists; 409 = parent missing. */
+export async function davMkdir(a: DavAuth, dirUrl: string, name: string): Promise<number> {
+  const r = await davRequest(a, 'MKCOL', dirUrl + encodeURIComponent(name));
+  return r.code;
+}
+
+/** MOVE (rename). 201/204 ok; 412 target exists; 409 parent missing. */
+export async function davMove(a: DavAuth, srcUrl: string, dstUrl: string): Promise<number> {
+  const extra: Record<string, string> = { 'Destination': dstUrl, 'Overwrite': 'F' };
+  const r = await davRequest(a, 'MOVE', srcUrl, undefined, extra);
+  return r.code;
+}
+
+/** DELETE. 200/204 ok; 404 already gone (idempotent). */
+export async function davRemove(a: DavAuth, url: string): Promise<number> {
+  const r = await davRequest(a, 'DELETE', url);
+  return r.code;
+}
+
+/** PUT a local sandbox file (<=100MB). Progress via dataSendProgress. */
+export async function davPutFile(a: DavAuth, url: string, localPath: string,
+  onProgress?: (pct: number) => void): Promise<DavUploadOutcome> {
+  const st = fs.statSync(localPath);
+  if (st.size > MAX_UPLOAD_BYTES) {
+    const tooBig: DavUploadOutcome = { code: 413, size: st.size };
+    return tooBig;
+  }
+  const f = fs.openSync(localPath, fs.OpenMode.READ_ONLY);
+  let buf: ArrayBuffer;
+  try {
+    buf = new ArrayBuffer(st.size);
+    fs.readSync(f.fd, buf);
+  } finally {
+    fs.closeSync(f);
+  }
+  const extra: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
+  const r = await davRequest(a, 'PUT', url, buf, extra, (sent: number, total: number): void => {
+    if (onProgress !== undefined && total > 0) {
+      onProgress(Math.min(99, Math.round(sent * 100 / total)));
+    }
+  });
+  if (onProgress !== undefined && r.code >= 200 && r.code < 300) {
+    onProgress(100);
+  }
+  const out: DavUploadOutcome = { code: r.code, size: st.size };
+  return out;
+}
+
+/** Human-readable reason for a write failure (single place for the UI). */
+export function davErrorText(code: number): string {
+  if (code === -1) {
+    return '网络错误或超时';
+  }
+  if (code === 401) {
+    return '认证失败，请检查账号密码';
+  }
+  if (code === 403) {
+    return '没有权限执行此操作';
+  }
+  if (code === 404) {
+    return '目标不存在';
+  }
+  if (code === 405) {
+    return '服务器不支持该操作';
+  }
+  if (code === 409) {
+    return '父目录不存在或被锁定';
+  }
+  if (code === 412) {
+    return '同名文件/文件夹已存在';
+  }
+  if (code === 413) {
+    return '文件超过 100MB 上传上限';
+  }
+  if (code === 423) {
+    return '资源被锁定';
+  }
+  if (code === 507) {
+    return '服务器存储空间不足';
+  }
+  return '服务器返回 HTTP ' + code;
+}

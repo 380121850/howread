@@ -10,6 +10,12 @@ import { SecretRead, secureRead, securePut, secureDelete } from './SecureStore';
 export interface OpdsServer {
   url: string;
   name: string;
+  /** login name; '' = anonymous. The password lives in the Asset Store. */
+  user: string;
+  /** allow self-signed HTTPS (Android has no such switch) */
+  trusted: boolean;
+  /** transient: re-hydrated from SEC_OPDS, never written to JSON */
+  password?: string;
 }
 
 export interface DavServer {
@@ -73,6 +79,7 @@ const KEY_LEGACY = 'opds_legacy_purged';
 const SEC_DAV = 'howread.servers.webdav';
 const SEC_SMB = 'howread.servers.smb';
 const SEC_SFTP = 'howread.servers.sftp';
+const SEC_OPDS = 'howread.servers.opds';
 
 interface SftpSecret {
   password: string;
@@ -261,7 +268,10 @@ async function ensureSeeded(ctx: Context): Promise<void> {
     if (!seeded) {
       /* 2026-09-19: fresh installs seed Project Gutenberg only (user request) */
       const seeds: OpdsServer[] = [
-        { url: 'https://www.gutenberg.org/opds/', name: 'Project Gutenberg' }
+        {
+          url: 'https://www.gutenberg.org/opds/', name: 'Project Gutenberg',
+          user: '', trusted: false, password: ''
+        }
       ];
       await prefs.put(KEY_OPDS, JSON.stringify(seeds));
       await prefs.put(KEY_SEEDED, true);
@@ -286,10 +296,59 @@ async function ensureSeeded(ctx: Context): Promise<void> {
   }
 }
 
+/** host|port credential key (same shape as the service-card / DAV ids). */
+export function opdsKey(url: string): string {
+  const m = /^(https?):\/\/([^/:]+)(?::(\d+))?/i.exec(url);
+  if (m === null) {
+    return url;
+  }
+  const port: string = m[3] !== undefined ? m[3]
+    : (m[1].toLowerCase() === 'https' ? '443' : '80');
+  return m[2].toLowerCase() + '|' + port;
+}
+
+function sanitizeOpds(list: OpdsServer[]): OpdsServer[] {
+  const out: OpdsServer[] = [];
+  for (let i = 0; i < list.length; i++) {
+    out.push({
+      url: list[i].url,
+      name: list[i].name,
+      user: typeof list[i].user === 'string' ? list[i].user : '',
+      trusted: list[i].trusted === true,
+      password: ''
+    });
+  }
+  return out;
+}
+
 export async function getOpdsServers(ctx: Context): Promise<OpdsServer[]> {
   await ensureSeeded(ctx);
   const json: string = await readRaw(ctx, KEY_OPDS);
-  const list: OpdsServer[] = JSON.parse(json) as OpdsServer[];
+  const raw: OpdsServer[] = JSON.parse(json) as OpdsServer[];
+  const sec: SecretMapRead = await readSecretMap(SEC_OPDS);
+  let migrated = false;
+  const list: OpdsServer[] = [];
+  for (let i = 0; i < raw.length; i++) {
+    const key: string = opdsKey(raw[i].url);
+    let pw: string = mapValue(sec.map, key);
+    const rawPw: string = typeof raw[i].password === 'string' ? raw[i].password as string : '';
+    if (pw.length === 0 && rawPw.length > 0) {
+      pw = rawPw;
+      sec.map[key] = pw;
+      migrated = true;
+    }
+    list.push({
+      url: raw[i].url,
+      name: raw[i].name,
+      user: typeof raw[i].user === 'string' ? raw[i].user : '',
+      trusted: raw[i].trusted === true,
+      password: pw
+    });
+  }
+  if (migrated && sec.ok && await writeSecretMap(SEC_OPDS, sec.map)) {
+    await writeOpds(ctx, sanitizeOpds(list));
+    console.info('[Servers] opds secrets migrated to Asset Store');
+  }
   list.sort((a: OpdsServer, b: OpdsServer) => a.name.localeCompare(b.name));
   return list;
 }
@@ -317,8 +376,18 @@ export async function saveOpdsServer(ctx: Context, server: OpdsServer, originalU
   if (!replaced) {
     list.push(server);
   }
-  await writeOpds(ctx, list);
-  console.info('[Servers] opds saved: ' + server.name);
+  /* FIX/P2: password -> Asset Store; JSON keeps only the sanitized rows */
+  const sec: SecretMapRead = await readSecretMap(SEC_OPDS);
+  let secMap = sec.map;
+  const key: string = opdsKey(server.url);
+  const oldKey: string = originalUrl.length > 0 ? opdsKey(originalUrl) : '';
+  if (oldKey.length > 0 && oldKey !== key) {
+    secMap = mapSet(secMap, oldKey, '');
+  }
+  secMap = mapSet(secMap, key, server.password !== undefined ? server.password : '');
+  const stored = sec.ok ? await writeSecretMap(SEC_OPDS, secMap) : false;
+  await writeOpds(ctx, sanitizeOpds(list));
+  console.info('[Servers] opds saved: ' + server.name + ' secure=' + (stored ? '1' : '0'));
 }
 
 export async function removeOpdsServer(ctx: Context, url: string): Promise<void> {
@@ -331,6 +400,12 @@ export async function removeOpdsServer(ctx: Context, url: string): Promise<void>
     }
   }
   await writeOpds(ctx, kept);
+  try {
+    const sec: SecretMapRead = await readSecretMap(SEC_OPDS);
+    if (sec.ok) {
+      await writeSecretMap(SEC_OPDS, mapSet(sec.map, opdsKey(url), ''));
+    }
+  } catch (e) { /* best effort */ }
   console.info('[Servers] opds removed: ' + url);
 }
 

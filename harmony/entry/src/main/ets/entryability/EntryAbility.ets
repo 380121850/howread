@@ -38,6 +38,13 @@ export function stashWantUri(want: Want): void {
     AppStorage.setOrCreate('sharedText', text);
     hilog.info(0x0000, TAG, 'Shared text received (%{public}d chars)', text.length);
   }
+  /* P2: static home-screen shortcut action (continue/tts/search/settings) */
+  const shortcutAction: string | undefined = params !== undefined && params !== null
+    ? params['shortcutAction'] as string : undefined;
+  if (shortcutAction !== undefined && shortcutAction.length > 0) {
+    AppStorage.setOrCreate('shortcutAction', shortcutAction + '#' + Date.now());
+    hilog.info(0x0000, TAG, 'Shortcut action: %{public}s', shortcutAction);
+  }
   /* ci/autotest-hmos seed hook: aa start --ps hrSeedUrl <url>; Index.consumeSeedUrl downloads it */
   const seedUrl: string | undefined = params !== undefined && params !== null
     ? params['hrSeedUrl'] as string : undefined;

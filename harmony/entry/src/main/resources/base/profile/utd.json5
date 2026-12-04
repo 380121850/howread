@@ -1,0 +1,40 @@
+{
+  "UTD": [
+    {
+      "TypeId": "com.leestudio.howread.fb2",
+      "BelongingTo": "general.ebook",
+      "FilenameExtensions": [".fb2", ".fb2.zip"],
+      "Description": "FB2 e-book"
+    },
+    {
+      "TypeId": "com.leestudio.howread.kindle",
+      "BelongingTo": "general.ebook",
+      "FilenameExtensions": [".azw", ".azw3", ".prc"],
+      "Description": "Kindle e-book"
+    },
+    {
+      "TypeId": "com.leestudio.howread.cbz",
+      "BelongingTo": "general.archive",
+      "FilenameExtensions": [".cbz"],
+      "Description": "Comic book ZIP"
+    },
+    {
+      "TypeId": "com.leestudio.howread.cbr",
+      "BelongingTo": "general.archive",
+      "FilenameExtensions": [".cbr"],
+      "Description": "Comic book RAR"
+    },
+    {
+      "TypeId": "com.leestudio.howread.markdown",
+      "BelongingTo": "general.plain-text",
+      "FilenameExtensions": [".md", ".markdown"],
+      "Description": "Markdown text"
+    },
+    {
+      "TypeId": "com.leestudio.howread.oxps",
+      "BelongingTo": "general.xps",
+      "FilenameExtensions": [".oxps"],
+      "Description": "OpenXPS document"
+    }
+  ]
+}

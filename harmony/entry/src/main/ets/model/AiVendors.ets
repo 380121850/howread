@@ -510,3 +510,9 @@ export async function importAiPayload(ctx: Context, json: string): Promise<void>
     console.error('[AiVendors] import failed');
   }
 }
+
+/** 0.9.75 P1: a backup restore bypasses this device's deletion tombstones
+ *  (the user explicitly re-imports the whole configuration). */
+export async function clearAiDeleted(ctx: Context): Promise<void> {
+  await putString(ctx, K_DELETED, '[]');
+}

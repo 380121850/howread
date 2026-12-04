@@ -41,6 +41,8 @@ interface StatsStore {
   totalMs: number;
   daily: DayStat[];
   monthly: MonthStat[];
+  /** 0.9.75 P1: lifetime page total (android readPages; absent = derived) */
+  pagesTotal?: number;
 }
 
 const PREF_NAME = 'librera_stats';
@@ -88,7 +90,8 @@ async function loadStore(ctx: Context): Promise<StatsStore> {
     const store: StatsStore = {
       totalMs: typeof raw.totalMs === 'number' ? raw.totalMs : 0,
       daily: Array.isArray(raw.daily) ? raw.daily as DayStat[] : [],
-      monthly: Array.isArray(raw.monthly) ? raw.monthly as MonthStat[] : []
+      monthly: Array.isArray(raw.monthly) ? raw.monthly as MonthStat[] : [],
+      pagesTotal: typeof raw.pagesTotal === 'number' ? raw.pagesTotal : 0
     };
     return store;
   } catch (e) {
@@ -297,6 +300,10 @@ export async function exportStatsSyncPayload(ctx: Context): Promise<string> {
   for (let i = 0; i < store.monthly.length; i++) {
     monthly[store.monthly[i].month] = store.monthly[i].ms;
   }
+  const pagesTotal: number = typeof store.pagesTotal === 'number' ? store.pagesTotal : 0;
+  if (pagesTotal > pages) {
+    pages = pagesTotal;
+  }
   const o: Record<string, Object> = {
     'readTimeMs': store.totalMs,
     'readDayKey': tk,
@@ -316,6 +323,13 @@ export async function importStatsSyncPayload(ctx: Context,
     const rt = statsRecNum(o, 'readTimeMs');
     if (rt > store.totalMs) {
       store.totalMs = Math.round(rt);
+      changed = true;
+    }
+    /* 0.9.75 P1: lifetime page counter (never decreases on restore) */
+    const rp = statsRecNum(o, 'readPages');
+    const curPages = typeof store.pagesTotal === 'number' ? store.pagesTotal : 0;
+    if (rp > curPages) {
+      store.pagesTotal = Math.round(rp);
       changed = true;
     }
     const daily = parseBucket(statsRecStr(o, 'readDailyJson'));

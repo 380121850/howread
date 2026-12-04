@@ -1,0 +1,1204 @@
+{
+  "string": [
+    {
+      "name": "tab_home",
+      "value": "Домашняя страница"
+    },
+    {
+      "name": "tab_library",
+      "value": "Полка"
+    },
+    {
+      "name": "tab_prefs",
+      "value": "Настройки"
+    },
+    {
+      "name": "drawer_recent",
+      "value": "Недавнее"
+    },
+    {
+      "name": "drawer_bookmarks",
+      "value": "Закладки и заметки"
+    },
+    {
+      "name": "drawer_about",
+      "value": "О приложении"
+    },
+    {
+      "name": "drawer_night",
+      "value": "Режим ночи"
+    },
+    {
+      "name": "common_ok",
+      "value": "OK"
+    },
+    {
+      "name": "common_delete",
+      "value": "Удалить"
+    },
+    {
+      "name": "menu_contrast",
+      "value": "Контрастность"
+    },
+    {
+      "name": "ai_key",
+      "value": "Ключ API"
+    },
+    {
+      "name": "ai_max_tokens",
+      "value": "Макс. токены"
+    },
+    {
+      "name": "ai_openai_compat",
+      "value": "Совместим с OpenAI"
+    },
+    {
+      "name": "ai_protocol",
+      "value": "Протокол"
+    },
+    {
+      "name": "ai_test_hint",
+      "value": "Введите текст для тестирования модели"
+    },
+    {
+      "name": "ai_thinking",
+      "value": "Режим рассуждения (показывает рассуждения, выключен по умолчанию)"
+    },
+    {
+      "name": "aichat_answer",
+      "value": "Ответ AI"
+    },
+    {
+      "name": "aichat_question_hint",
+      "value": "Ваш вопрос (необязателен, пусто = объясните текст)"
+    },
+    {
+      "name": "aichat_send",
+      "value": "Отправить"
+    },
+    {
+      "name": "aichat_text_hint",
+      "value": "Выбранный текст (редактируемый)"
+    },
+    {
+      "name": "backup_migrate",
+      "value": "Перенос данных"
+    },
+    {
+      "name": "migrate_start",
+      "value": "Начать перенос данных"
+    },
+    {
+      "name": "set_audio_folder",
+      "value": "Папка для начит. голосом книг"
+    },
+    {
+      "name": "browse_delete",
+      "value": "Удалить"
+    },
+    {
+      "name": "browse_grid_btn",
+      "value": "Сетка"
+    },
+    {
+      "name": "browse_list_btn",
+      "value": "Список"
+    },
+    {
+      "name": "browse_opds",
+      "value": "Онлайн каталоги (OPDS)"
+    },
+    {
+      "name": "browse_rename",
+      "value": "Переименовать"
+    },
+    {
+      "name": "chip_all",
+      "value": "Все"
+    },
+    {
+      "name": "chip_playlist",
+      "value": "Плейлисты"
+    },
+    {
+      "name": "chip_reading",
+      "value": "Читаемые"
+    },
+    {
+      "name": "chip_unread",
+      "value": "Непрочитанные"
+    },
+    {
+      "name": "common_add",
+      "value": "Добавить"
+    },
+    {
+      "name": "common_apply",
+      "value": "Применить"
+    },
+    {
+      "name": "common_close",
+      "value": "Закрыть"
+    },
+    {
+      "name": "common_confirm",
+      "value": "OK"
+    },
+    {
+      "name": "common_default",
+      "value": "По умолчанию"
+    },
+    {
+      "name": "common_more",
+      "value": "Подробнее"
+    },
+    {
+      "name": "common_name",
+      "value": "Название"
+    },
+    {
+      "name": "common_password",
+      "value": "Пароль"
+    },
+    {
+      "name": "common_rename",
+      "value": "Переименовать"
+    },
+    {
+      "name": "common_reset",
+      "value": "Сброс"
+    },
+    {
+      "name": "dav_add",
+      "value": "Добавить сервер WebDAV"
+    },
+    {
+      "name": "dav_name_hint",
+      "value": "Название"
+    },
+    {
+      "name": "drawer_config",
+      "value": "Профиль"
+    },
+    {
+      "name": "jump_go",
+      "value": "Перейти"
+    },
+    {
+      "name": "lang_en",
+      "value": "Английский"
+    },
+    {
+      "name": "lang_ja",
+      "value": "Японский"
+    },
+    {
+      "name": "lang_zh",
+      "value": "Китайский"
+    },
+    {
+      "name": "lib_filter",
+      "value": "Фильтр"
+    },
+    {
+      "name": "lib_import",
+      "value": "Импорт книг"
+    },
+    {
+      "name": "lib_tags",
+      "value": "Теги"
+    },
+    {
+      "name": "menu_mark_reading",
+      "value": "Отметить как читаемые"
+    },
+    {
+      "name": "mode_horizontal",
+      "value": "Горизонтальная"
+    },
+    {
+      "name": "mode_vertical",
+      "value": "Вертикальная"
+    },
+    {
+      "name": "opds_back",
+      "value": "Назад"
+    },
+    {
+      "name": "orient_auto",
+      "value": "Автоматическая"
+    },
+    {
+      "name": "orient_landscape",
+      "value": "Альбомная"
+    },
+    {
+      "name": "orient_portrait",
+      "value": "Портретная"
+    },
+    {
+      "name": "pl_add",
+      "value": "Добавить в плейлист"
+    },
+    {
+      "name": "pl_title",
+      "value": "Плейлисты"
+    },
+    {
+      "name": "prof_title",
+      "value": "Корневая папка"
+    },
+    {
+      "name": "quick_bookmark",
+      "value": "Быстрая закладка"
+    },
+    {
+      "name": "range_month",
+      "value": "Месяц"
+    },
+    {
+      "name": "range_week",
+      "value": "Неделя"
+    },
+    {
+      "name": "reader_bgimage",
+      "value": "Фон"
+    },
+    {
+      "name": "reader_bgimage_on",
+      "value": "Фон"
+    },
+    {
+      "name": "reader_bookmark",
+      "value": "Добавить в закладки"
+    },
+    {
+      "name": "reader_brightness",
+      "value": "Яркость"
+    },
+    {
+      "name": "reader_brightness_n",
+      "value": "Яркость"
+    },
+    {
+      "name": "reader_contents",
+      "value": "Содержание"
+    },
+    {
+      "name": "reader_menu",
+      "value": "Меню"
+    },
+    {
+      "name": "reader_night",
+      "value": "Ночь"
+    },
+    {
+      "name": "reader_share",
+      "value": "Поделиться"
+    },
+    {
+      "name": "rsvp_pause",
+      "value": "Пауза"
+    },
+    {
+      "name": "rsvp_speed",
+      "value": "Скорость"
+    },
+    {
+      "name": "sec_bookmarks",
+      "value": "Закладки и заметки"
+    },
+    {
+      "name": "sec_favorites",
+      "value": "Мои любимые"
+    },
+    {
+      "name": "sec_recent",
+      "value": "Недавнее"
+    },
+    {
+      "name": "sec_stats",
+      "value": "Статистика чтения"
+    },
+    {
+      "name": "sel_copy",
+      "value": "Скопировать"
+    },
+    {
+      "name": "sel_text",
+      "value": "Текст"
+    },
+    {
+      "name": "sel_underline",
+      "value": "Подчеркивание текста"
+    },
+    {
+      "name": "sel_web_dict",
+      "value": "Веб-словарь (оксфорд, ...)"
+    },
+    {
+      "name": "sel_web_search",
+      "value": "Веб-поиск (Google, ...)"
+    },
+    {
+      "name": "set_app_lock",
+      "value": "Обезопасить вход в приложение с помощью пароля"
+    },
+    {
+      "name": "set_autoscan",
+      "value": "Сканируйте наличие новых книг при запуске."
+    },
+    {
+      "name": "set_cover_columns",
+      "value": "Количество столбцов"
+    },
+    {
+      "name": "set_not_configured",
+      "value": "Не настроено"
+    },
+    {
+      "name": "set_orientation",
+      "value": "Ориентация"
+    },
+    {
+      "name": "set_orientation2",
+      "value": "Ориентация"
+    },
+    {
+      "name": "set_profile",
+      "value": "Профиль"
+    },
+    {
+      "name": "set_reading",
+      "value": "Читаемые"
+    },
+    {
+      "name": "set_theme",
+      "value": "Тема"
+    },
+    {
+      "name": "sort_recent",
+      "value": "Недавнее"
+    },
+    {
+      "name": "stat_speed",
+      "value": "Скорость (страниц/мин)"
+    },
+    {
+      "name": "sync_addr_hint",
+      "value": "URL WebDAV"
+    },
+    {
+      "name": "sync_conflict",
+      "value": "Политика конфликта прогресса"
+    },
+    {
+      "name": "sync_independent",
+      "value": "Независимо от серверов WebDAV в \"Мои файлы\""
+    },
+    {
+      "name": "sync_log",
+      "value": "Журнал синхронизации"
+    },
+    {
+      "name": "sync_now",
+      "value": "Синхронизировать сейчас"
+    },
+    {
+      "name": "sync_path",
+      "value": "Путь синхронизации"
+    },
+    {
+      "name": "sync_running",
+      "value": "Синхронизация..."
+    },
+    {
+      "name": "sync_title",
+      "value": "Синхронизация WebDAV"
+    },
+    {
+      "name": "trans_dst",
+      "value": "Язык перевода"
+    },
+    {
+      "name": "trans_failed",
+      "value": "Перевод не удался"
+    },
+    {
+      "name": "trans_failed2",
+      "value": "Перевод не удался"
+    },
+    {
+      "name": "trans_src",
+      "value": "Язык источника"
+    },
+    {
+      "name": "trans_start",
+      "value": "Перевести"
+    },
+    {
+      "name": "tts_pitch",
+      "value": "Высота голоса"
+    },
+    {
+      "name": "typo_center",
+      "value": "По центру"
+    },
+    {
+      "name": "typo_hyphen_en",
+      "value": "Английский"
+    },
+    {
+      "name": "typo_indent",
+      "value": "Красная строка"
+    },
+    {
+      "name": "typo_indent_n",
+      "value": "Красная строка"
+    },
+    {
+      "name": "view_grid",
+      "value": "Сетка"
+    },
+    {
+      "name": "view_list",
+      "value": "Список"
+    },
+    {
+      "name": "set_library_group",
+      "value": "Настройки библиотеки"
+    },
+    {
+      "name": "set_formats_group",
+      "value": "Форматы"
+    },
+    {
+      "name": "set_covers",
+      "value": "Обложки книг"
+    },
+    {
+      "name": "set_reading_cfg",
+      "value": "Читаемые"
+    },
+    {
+      "name": "set_theme_cfg",
+      "value": "Тема"
+    },
+    {
+      "name": "set_tabs_cfg",
+      "value": "Вкладки"
+    },
+    {
+      "name": "set_theme_light",
+      "value": "Cветлая"
+    },
+    {
+      "name": "set_theme_dark",
+      "value": "Темная"
+    },
+    {
+      "name": "set_single_tap",
+      "value": "Однократное нажатие при чтении"
+    },
+    {
+      "name": "set_always_p1",
+      "value": "Открыть книги на странице 1"
+    },
+    {
+      "name": "set_show_desc",
+      "value": "Показывать аннотации к книгам в книжных карточках"
+    },
+    {
+      "name": "set_hide_read",
+      "value": "Скрывать прочитанные книги"
+    },
+    {
+      "name": "set_auto",
+      "value": "Автоматическая"
+    },
+    {
+      "name": "set_fullscreen",
+      "value": "Во весь экран"
+    },
+    {
+      "name": "set_prefs_in_drawer",
+      "value": "Показывать вкладку \"Настройки\" как боковое меню"
+    },
+    {
+      "name": "about_gpl",
+      "value": "Лицензия: GNU GPL v3.0"
+    },
+    {
+      "name": "about_homepage",
+      "value": "Веб-ссылка:"
+    },
+    {
+      "name": "about_developer",
+      "value": "Разработчик"
+    },
+    {
+      "name": "about_privacy",
+      "value": "Политика конфиденциальности"
+    },
+    {
+      "name": "about_privacy_link",
+      "value": "Политика конфиденциальности HowReadPro"
+    },
+    {
+      "name": "about_feedback",
+      "value": "Техническая поддержка:"
+    },
+    {
+      "name": "folder_remove_ok",
+      "value": "Удалить"
+    },
+    {
+      "name": "app_description",
+      "value": "Открытый-source читалку электронных книг, сосредоточенную на личном чтении"
+    },
+    {
+      "name": "menu_tags",
+      "value": "Теги"
+    },
+    {
+      "name": "view_genre",
+      "value": "Жанр"
+    },
+    {
+      "name": "dav_test_fail",
+      "value": "Не удалось подключиться к серверу. Проверьте адрес и сеть"
+    },
+    {
+      "name": "ai_profile_add",
+      "value": "Добавить поставщика модели..."
+    },
+    {
+      "name": "ai_profile_delete",
+      "value": "Удалить текущего поставщика"
+    },
+    {
+      "name": "ai_profile_name_hint",
+      "value": "Имя поставщика"
+    },
+    {
+      "name": "ai_profile_name_empty",
+      "value": "Пожалуйста, введите имя поставщика"
+    },
+    {
+      "name": "ai_reply_truncated",
+      "value": "(Ответ обрезан по ограничению длины вывода)"
+    },
+    {
+      "name": "ai_proto_openai",
+      "value": "Совместим с OpenAI"
+    },
+    {
+      "name": "ai_proto_anthropic",
+      "value": "Claude"
+    },
+    {
+      "name": "ai_proto_google",
+      "value": "Gemini"
+    },
+    {
+      "name": "lib_folder_seed",
+      "value": "Библиотека"
+    },
+    {
+      "name": "label_sort",
+      "value": "Сортировка"
+    },
+    {
+      "name": "label_add",
+      "value": "Добавить"
+    },
+    {
+      "name": "label_view",
+      "value": "Вид"
+    },
+    {
+      "name": "libsort_size",
+      "value": "Размер"
+    },
+    {
+      "name": "libsort_pages",
+      "value": "Число страниц"
+    },
+    {
+      "name": "libsort_pubdate",
+      "value": "Год издания"
+    },
+    {
+      "name": "libsort_publisher",
+      "value": "Издательство"
+    },
+    {
+      "name": "libsort_recent",
+      "value": "Недавнее"
+    },
+    {
+      "name": "vm_list",
+      "value": "Список"
+    },
+    {
+      "name": "vm_grid",
+      "value": "Сетка"
+    },
+    {
+      "name": "vm_keywords",
+      "value": "Ключевые слова"
+    },
+    {
+      "name": "vm_tags",
+      "value": "Теги"
+    },
+    {
+      "name": "vm_pubdate",
+      "value": "Год издания"
+    },
+    {
+      "name": "ms_subfolders",
+      "value": "Искать в подпапках"
+    },
+    {
+      "name": "ms_inlib",
+      "value": "Искать в библиотеке"
+    },
+    {
+      "name": "ms_bad_value",
+      "value": "Неверное значение"
+    },
+    {
+      "name": "about_pro_active",
+      "value": "Pro активен"
+    },
+    {
+      "name": "about_pro_restore",
+      "value": "Восстановить покупки"
+    },
+    {
+      "name": "about_pro_manage",
+      "value": "Управлять правами"
+    },
+    {
+      "name": "host_or_ip",
+      "value": "Хост или IP"
+    },
+    {
+      "name": "key_pass_hint",
+      "value": "Пароль частного ключа (опционально)"
+    },
+    {
+      "name": "dirpick_choose",
+      "value": "Выберите..."
+    },
+    {
+      "name": "set_use_filename",
+      "value": "Отображать оригинальные имена файлов (без обращения к метаданным)"
+    },
+    {
+      "name": "set_use_calibre_opf",
+      "value": "Использовать metadata.opf из \"Calibre\""
+    },
+    {
+      "name": "set_series_in_title",
+      "value": "Показывать номер серии в названии"
+    },
+    {
+      "name": "set_auto_add_lib",
+      "value": "Автоматически добавлять книги, открытые из других приложений, в библиотеку"
+    },
+    {
+      "name": "set_restore_search",
+      "value": "Восстанавливать поисковый запрос при запуске"
+    },
+    {
+      "name": "set_lock_books",
+      "value": "Блокировать книги по умолчанию"
+    },
+    {
+      "name": "set_accessibility_mode",
+      "value": "Режим для слабовидящих"
+    },
+    {
+      "name": "set_context_menu",
+      "value": "Интегрировать в контекстное меню"
+    },
+    {
+      "name": "set_reading_double",
+      "value": "Двукратное нажатие при чтении"
+    },
+    {
+      "name": "set_zoom_to_fit",
+      "value": "Увеличение до соответствия"
+    },
+    {
+      "name": "set_crop_borders",
+      "value": "Обрезка пустых полей"
+    },
+    {
+      "name": "set_select_mode",
+      "value": "Выбрать режим"
+    },
+    {
+      "name": "set_password",
+      "value": "Пароль"
+    },
+    {
+      "name": "screen_full",
+      "value": "Во весь экран"
+    },
+    {
+      "name": "set_grid",
+      "value": "Сетка"
+    },
+    {
+      "name": "set_layout_label",
+      "value": "Вид"
+    },
+    {
+      "name": "set_reset",
+      "value": "Сброс"
+    },
+    {
+      "name": "set_accent",
+      "value": "Цвет акцента"
+    },
+    {
+      "name": "set_apply",
+      "value": "Применить"
+    },
+    {
+      "name": "set_font_small",
+      "value": "Мелкий"
+    },
+    {
+      "name": "set_font_large",
+      "value": "Крупный"
+    },
+    {
+      "name": "tabs_position",
+      "value": "Вкладки"
+    },
+    {
+      "name": "remote_read_title",
+      "value": "Онлайн чтение"
+    },
+    {
+      "name": "remote_online_first_row",
+      "value": "Читать онлайн при нажатии на удаленную книгу"
+    },
+    {
+      "name": "remote_wifi_full",
+      "value": "Предварительная загрузка / кэш целой книги только по WiFi"
+    },
+    {
+      "name": "remote_threshold_label",
+      "value": "Порог целого кэша для маленьких книг (МБ, 0 = выкл.)"
+    },
+    {
+      "name": "remote_before_label",
+      "value": "Область кэша ДО позиции чтения (%)"
+    },
+    {
+      "name": "remote_after_label",
+      "value": "Область кэша ПОСЛЕ позиции чтения (%)"
+    },
+    {
+      "name": "remote_retry_count_label",
+      "value": "Повторные попытки сети"
+    },
+    {
+      "name": "remote_retry_interval_label",
+      "value": "Интервал базового повторения (мс, экспоненциальное отложение)"
+    },
+    {
+      "name": "remote_net_wifi",
+      "value": "Сеть: Wi-Fi (кэширование книги в фоновом режиме включено)"
+    },
+    {
+      "name": "remote_net_metered",
+      "value": "Сеть: ограниченный доступ (кэширование книги в фоновом режиме выключено)"
+    },
+    {
+      "name": "sync_last_never",
+      "value": "Никогда не синхронизировалось"
+    },
+    {
+      "name": "sync_iv_5",
+      "value": "Каждые 5 минут"
+    },
+    {
+      "name": "sync_iv_15",
+      "value": "Каждые 15 минут"
+    },
+    {
+      "name": "sync_iv_30",
+      "value": "Каждые 30 минут"
+    },
+    {
+      "name": "sync_iv_60",
+      "value": "Каждый час"
+    },
+    {
+      "name": "sync_iv_180",
+      "value": "Каждые 3 часа"
+    },
+    {
+      "name": "sync_iv_360",
+      "value": "Каждые 6 часов"
+    },
+    {
+      "name": "sync_iv_1440",
+      "value": "Каждый день"
+    },
+    {
+      "name": "sync_pick_title",
+      "value": "Выберите папку сервера"
+    },
+    {
+      "name": "sync_pick_select",
+      "value": "Выберите эту папку"
+    },
+    {
+      "name": "sync_pick_bad",
+      "value": "Неверное значение"
+    },
+    {
+      "name": "ai_config_url_hint",
+      "value": "URL сервиса (например, https://api.openai.com/v1)"
+    },
+    {
+      "name": "ai_config_key_hint",
+      "value": "Ключ API"
+    },
+    {
+      "name": "ai_config_model_hint",
+      "value": "Название модели (например, gpt-4o-mini)"
+    },
+    {
+      "name": "ai_profile_none",
+      "value": "Нет"
+    },
+    {
+      "name": "pf_layout",
+      "value": "Вид"
+    },
+    {
+      "name": "pf_status",
+      "value": "Контроль/прогресс чтения"
+    },
+    {
+      "name": "pf_orientation",
+      "value": "Ориентация экрана"
+    },
+    {
+      "name": "pf_text_bg_color",
+      "value": "Цвет текста и фона"
+    },
+    {
+      "name": "pf_day",
+      "value": "День"
+    },
+    {
+      "name": "pf_night",
+      "value": "Ночь"
+    },
+    {
+      "name": "pf_dict_lookup",
+      "value": "Открывать выделенный текст в..."
+    },
+    {
+      "name": "pf_text_align",
+      "value": "Выравнивать текст"
+    },
+    {
+      "name": "pf_align_center",
+      "value": "По центру"
+    },
+    {
+      "name": "pf_style",
+      "value": "Стили"
+    },
+    {
+      "name": "pf_style_user",
+      "value": "Пользовательские"
+    },
+    {
+      "name": "pf_default_value",
+      "value": "По умолчанию"
+    },
+    {
+      "name": "pf_lang_zh",
+      "value": "Китайский"
+    },
+    {
+      "name": "pf_none",
+      "value": "Нет"
+    },
+    {
+      "name": "pf_letter_spacing",
+      "value": "Интервал между буквами"
+    },
+    {
+      "name": "pf_para_spacing",
+      "value": "Интервал между абзацами"
+    },
+    {
+      "name": "pf_page_margin",
+      "value": "Ширина отступов"
+    },
+    {
+      "name": "pf_customize",
+      "value": "Свое значение"
+    },
+    {
+      "name": "pf_never",
+      "value": "Никогда"
+    },
+    {
+      "name": "pf_double_center",
+      "value": "Два тапа по центру экрана"
+    },
+    {
+      "name": "pf_fit_page",
+      "value": "Вписать в ширину экрана"
+    },
+    {
+      "name": "pf_antialias",
+      "value": "Уровень сглаживания"
+    },
+    {
+      "name": "pf_show_status",
+      "value": "Показывать строку состояния"
+    },
+    {
+      "name": "pf_show_bmbar",
+      "value": "Показать панель закладок"
+    },
+    {
+      "name": "pf_percent",
+      "value": "Процент прочитанного"
+    },
+    {
+      "name": "pf_progress_h",
+      "value": "Толщина полосы прогресса"
+    },
+    {
+      "name": "pf_status_color",
+      "value": "Цвет (день)"
+    },
+    {
+      "name": "pf_close_book",
+      "value": "Закрыть книгу"
+    },
+    {
+      "name": "bm_mode_book",
+      "value": "Режим \"Книга\""
+    },
+    {
+      "name": "bm_musician",
+      "value": "Режим \"Музыкант\""
+    },
+    {
+      "name": "bm_open_with",
+      "value": "Открыть с помощью..."
+    },
+    {
+      "name": "bm_send",
+      "value": "Поделиться файлом"
+    },
+    {
+      "name": "bm_playlist",
+      "value": "Добавить в плейлист"
+    },
+    {
+      "name": "bm_pl_title",
+      "value": "Добавить в плейлист"
+    },
+    {
+      "name": "note_edit_save",
+      "value": "Сохранить заметку"
+    },
+    {
+      "name": "note_saved",
+      "value": "Заметка сохранена"
+    },
+    {
+      "name": "incorrect_value",
+      "value": "Такого значения цвета не бывает"
+    },
+    {
+      "name": "ai_intro_save_note",
+      "value": "Сохранить как заметку"
+    },
+    {
+      "name": "fi_label_subject",
+      "value": "Тема"
+    },
+    {
+      "name": "fi_label_publisher",
+      "value": "Издательство"
+    },
+    {
+      "name": "fi_label_size",
+      "value": "Размер"
+    },
+    {
+      "name": "fi_label_pages",
+      "value": "Число страниц"
+    },
+    {
+      "name": "fi_label_tags",
+      "value": "Теги"
+    },
+    {
+      "name": "fast_bookmark",
+      "value": "Быстрая закладка"
+    },
+    {
+      "name": "pro_upgrade_btn",
+      "value": "Разблокировать функции Pro"
+    },
+    {
+      "name": "pro_hint_locked",
+      "value": "Pro заблокирован — разблокируйте, чтобы насладиться синхронизацией WebDAV, AI-заметками и другими функциями Pro"
+    },
+    {
+      "name": "pro_toast_locked",
+      "value": "Функция Pro — пожалуйста, обновите сначала"
+    },
+    {
+      "name": "pro_toast_purchased",
+      "value": "Покупка успешна (IAP stub) — Pro активирован"
+    },
+    {
+      "name": "pro_toast_restored",
+      "value": "Покупки восстановлены (IAP stub)"
+    },
+    {
+      "name": "pro_toast_purchased_real",
+      "value": "Покупка успешна — функции Pro активированы"
+    },
+    {
+      "name": "pro_toast_restored_real",
+      "value": "Возврат средств восстановлен — функции Pro активированы"
+    },
+    {
+      "name": "pro_toast_no_purchases",
+      "value": "Покупки не найдены"
+    },
+    {
+      "name": "pro_iap_unavailable",
+      "value": "Huawei IAP недоступен на этом устройстве"
+    },
+    {
+      "name": "pro_toast_refunded",
+      "value": "Возврат имитирован — Pro снова заблокирован"
+    },
+    {
+      "name": "pro_stub_buy",
+      "value": "Купить (тестовая версия)"
+    },
+    {
+      "name": "pro_refund_title",
+      "value": "Симулировать возврат средств (тестовая покупка IAP)"
+    },
+    {
+      "name": "pro_channel_local_key",
+      "value": "Локальный ключ"
+    },
+    {
+      "name": "pro_channel_huawei",
+      "value": "Huawei AppGallery"
+    },
+    {
+      "name": "recent_clear_confirm",
+      "value": "Очистить все недавние книги?"
+    },
+    {
+      "name": "star_date_added",
+      "value": "Дата добавления"
+    },
+    {
+      "name": "star_toolbar_filter",
+      "value": "Фильтр"
+    },
+    {
+      "name": "bm_cfg_quick",
+      "value": "Отображать быстрые закладки"
+    },
+    {
+      "name": "bm_cfg_share",
+      "value": "Поделиться"
+    },
+    {
+      "name": "page_double_cover",
+      "value": "Обложка, две страницы"
+    },
+    {
+      "name": "page_half",
+      "value": "Полстраницы"
+    },
+    {
+      "name": "page_rotate",
+      "value": "Повернуть"
+    },
+    {
+      "name": "reader_tts_voice",
+      "value": "Голосовой движок"
+    },
+    {
+      "name": "dict_add",
+      "value": "Добавить словарь"
+    },
+    {
+      "name": "dict_name",
+      "value": "Название"
+    },
+    {
+      "name": "dict_choose",
+      "value": "Запомнить словарь"
+    },
+    {
+      "name": "dict_open_browser",
+      "value": "Открыть в браузере"
+    },
+    {
+      "name": "dict_edit",
+      "value": "Редактировать"
+    },
+    {
+      "name": "dict_delete",
+      "value": "Удалить"
+    },
+    {
+      "name": "opds_login_pass",
+      "value": "Пароль"
+    },
+    {
+      "name": "opds_trust_cert",
+      "value": "Доверяйте сертификату с подписью"
+    },
+    {
+      "name": "meta_edit_subject",
+      "value": "Тема"
+    },
+    {
+      "name": "meta_edit_keywords",
+      "value": "Ключевые слова"
+    },
+    {
+      "name": "meta_edit_genre",
+      "value": "Жанр"
+    },
+    {
+      "name": "replace_rule_from",
+      "value": "Поиск"
+    },
+    {
+      "name": "replace_reset",
+      "value": "Сброс"
+    }
+  ]
+}

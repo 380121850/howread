@@ -1,0 +1,4092 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "HowRead-Einstiegsmodul"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "HowRead-Reader für HarmonyOS"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "HowRead"
+    },
+    {
+      "name": "tab_home",
+      "value": "Startseite"
+    },
+    {
+      "name": "tab_library",
+      "value": "Bücherschrank"
+    },
+    {
+      "name": "drawer_library",
+      "value": "Meine Dateien"
+    },
+    {
+      "name": "tab_my_files",
+      "value": "Meine Dateien"
+    },
+    {
+      "name": "tab_prefs",
+      "value": "Einstellungen"
+    },
+    {
+      "name": "form_recent_label",
+      "value": "Zuletzt gelesen"
+    },
+    {
+      "name": "form_recent_desc",
+      "value": "Vom Startbildschirm aus weiterlesen"
+    },
+    {
+      "name": "drawer_recent",
+      "value": "Verlauf"
+    },
+    {
+      "name": "drawer_opds",
+      "value": "Online-Bücher"
+    },
+    {
+      "name": "drawer_bookmarks",
+      "value": "Lesezeichen & Notizen"
+    },
+    {
+      "name": "drawer_settings",
+      "value": "Einstellungen"
+    },
+    {
+      "name": "drawer_about",
+      "value": "Über"
+    },
+    {
+      "name": "drawer_night",
+      "value": "Nachtmodus"
+    },
+    {
+      "name": "drawer_exit",
+      "value": "Anwendung verlassen"
+    },
+    {
+      "name": "common_cancel",
+      "value": "Abbrechen"
+    },
+    {
+      "name": "common_ok",
+      "value": "OK"
+    },
+    {
+      "name": "common_save",
+      "value": "Speichern"
+    },
+    {
+      "name": "common_delete",
+      "value": "Löschen"
+    },
+    {
+      "name": "ann_panel_title",
+      "value": "Anmerkungen"
+    },
+    {
+      "name": "ann_empty",
+      "value": "(Keine Anmerkungen in diesem Buch; Text auswählen, um Markierungen/Notizen hinzuzufügen)"
+    },
+    {
+      "name": "ann_scan",
+      "value": "Anmerkungen werden durchsucht..."
+    },
+    {
+      "name": "menu_annotations",
+      "value": "Anmerkungsliste"
+    },
+    {
+      "name": "menu_thumbs",
+      "value": "Seitenminiaturen"
+    },
+    {
+      "name": "menu_history",
+      "value": "Zurück zur letzten Position"
+    },
+    {
+      "name": "menu_history_empty",
+      "value": "Keine frühere Leseposition"
+    },
+    {
+      "name": "menu_split_on",
+      "value": "Seitenteilung: Ein"
+    },
+    {
+      "name": "menu_split_off",
+      "value": "Seitenteilung: Aus"
+    },
+    {
+      "name": "menu_contrast",
+      "value": "Kontrast"
+    },
+    {
+      "name": "thumb_title",
+      "value": "Seitenminiaturen"
+    },
+    {
+      "name": "thumb_rendering",
+      "value": "Miniaturansichten werden gerendert..."
+    },
+    {
+      "name": "thumb_empty",
+      "value": "(Keine Miniaturansichten)"
+    },
+    {
+      "name": "thumb_prev",
+      "value": "◀ Vorherige Gruppe"
+    },
+    {
+      "name": "thumb_next",
+      "value": "Nächste Gruppe ▶"
+    },
+    {
+      "name": "lock_biometric",
+      "value": "Mit Biometrie entsperren"
+    },
+    {
+      "name": "pref_tab_top",
+      "value": "Oben"
+    },
+    {
+      "name": "pref_tab_bottom",
+      "value": "Unten"
+    },
+    {
+      "name": "pref_topbar_info",
+      "value": "Uhr/Akku in der oberen Leiste:"
+    },
+    {
+      "name": "pref_biometric",
+      "value": "Biometrische Entsperrung:"
+    },
+    {
+      "name": "pref_biometric_na",
+      "value": "(Nicht unterstützt oder nicht eingerichtet)"
+    },
+    {
+      "name": "dav_up",
+      "value": "⬆ Übergeordnetes Verzeichnis"
+    },
+    {
+      "name": "shared_saved",
+      "value": "Geteilter Text als Buch gespeichert"
+    },
+    {
+      "name": "biom_title",
+      "value": "HowRead entsperren"
+    },
+    {
+      "name": "biom_na",
+      "value": "Biometrie nicht verfügbar"
+    },
+    {
+      "name": "form_tts_label",
+      "value": "TTS-Wiedergabe"
+    },
+    {
+      "name": "form_tts_desc",
+      "value": "Text-to-Speech-Wiedergabe steuern"
+    },
+    {
+      "name": "biom_fail",
+      "value": "Überprüfung fehlgeschlagen"
+    },
+    {
+      "name": "about_based",
+      "value": "Aus der Android-Version portiert"
+    },
+    {
+      "name": "about_brand",
+      "value": "HowRead"
+    },
+    {
+      "name": "about_engine",
+      "value": "MuPDF 1.23.7-Engine · Lesen vieler Formate"
+    },
+    {
+      "name": "about_version",
+      "value": "HarmonyOS-Portierung 1.0.0"
+    },
+    {
+      "name": "action_fullscreen",
+      "value": "Vollbild"
+    },
+    {
+      "name": "action_next_page",
+      "value": "Nächste Seite"
+    },
+    {
+      "name": "action_prev_page",
+      "value": "Vorherige Seite"
+    },
+    {
+      "name": "ai_config_title",
+      "value": "KI-Modell"
+    },
+    {
+      "name": "ai_intro_book",
+      "value": "KI-Bucheinführung"
+    },
+    {
+      "name": "ai_intro_generating",
+      "value": "Einführung wird erstellt…"
+    },
+    {
+      "name": "ai_intro_saved",
+      "value": "KI-Einführung in Notizen gespeichert"
+    },
+    {
+      "name": "ai_intro_title",
+      "value": "KI-Einführung"
+    },
+    {
+      "name": "ai_key",
+      "value": "API-Schlüssel"
+    },
+    {
+      "name": "ai_list_models",
+      "value": "Modelle auflisten"
+    },
+    {
+      "name": "ai_max_tokens",
+      "value": "Max. Tokens"
+    },
+    {
+      "name": "ai_model",
+      "value": "Modell"
+    },
+    {
+      "name": "ai_models_failed",
+      "value": "Modelle auflisten fehlgeschlagen"
+    },
+    {
+      "name": "ai_models_failed2",
+      "value": "Modelle auflisten fehlgeschlagen: "
+    },
+    {
+      "name": "ai_models_found",
+      "value": "Gefunden: "
+    },
+    {
+      "name": "ai_not_configured",
+      "value": "Zuerst ein KI-Modell in den Einstellungen konfigurieren"
+    },
+    {
+      "name": "ai_notes",
+      "value": "KI-Notizen"
+    },
+    {
+      "name": "ai_notes_empty",
+      "value": "(Noch keine; Text auswählen und an KI senden oder KI-Übersetzung nutzen)"
+    },
+    {
+      "name": "ai_openai_compat",
+      "value": "Kompatibel mit OpenAI"
+    },
+    {
+      "name": "ai_protocol",
+      "value": "Protokoll"
+    },
+    {
+      "name": "ai_provider",
+      "value": "Anbieter"
+    },
+    {
+      "name": "ai_request_failed",
+      "value": "Anfrage fehlgeschlagen: "
+    },
+    {
+      "name": "ai_requesting",
+      "value": "Modell wird angefragt…"
+    },
+    {
+      "name": "ai_saved",
+      "value": "KI-Konfiguration gespeichert"
+    },
+    {
+      "name": "ai_test_failed2",
+      "value": "Test fehlgeschlagen: "
+    },
+    {
+      "name": "ai_test_hint",
+      "value": "Geben Sie Text ein, um das Modell zu testen"
+    },
+    {
+      "name": "ai_thinking",
+      "value": "Denkmodus (zeigt Abstraktion, standardmäßig ausgeschaltet)"
+    },
+    {
+      "name": "ai_url",
+      "value": "API-URL"
+    },
+    {
+      "name": "aichat_answer",
+      "value": "AI-Antwort"
+    },
+    {
+      "name": "aichat_answer_hint",
+      "value": "(Die Antwort des Modells erscheint hier nach Tippen auf Senden)"
+    },
+    {
+      "name": "aichat_no_text",
+      "value": "Zuerst Text eingeben oder einfügen"
+    },
+    {
+      "name": "aichat_not_configured",
+      "value": "Zuerst ein KI-Modell unter Einstellungen – Allgemein konfigurieren"
+    },
+    {
+      "name": "aichat_not_configured2",
+      "value": "Kein KI-Modell konfiguriert; zuerst die API-Infos unter Einstellungen – Allgemein ausfüllen"
+    },
+    {
+      "name": "aichat_q",
+      "value": "F: "
+    },
+    {
+      "name": "aichat_question_example",
+      "value": "z. B. Was bedeutet diese Passage?"
+    },
+    {
+      "name": "aichat_question_hint",
+      "value": "Ihre Frage (optional, leer = Text erklären)"
+    },
+    {
+      "name": "aichat_saved",
+      "value": "In Notizen gespeichert"
+    },
+    {
+      "name": "aichat_send",
+      "value": "Senden"
+    },
+    {
+      "name": "aichat_text_hint",
+      "value": "Ausgewählter Text (bearbeitbar)"
+    },
+    {
+      "name": "aichat_text_placeholder",
+      "value": "Text eingeben oder einfügen…"
+    },
+    {
+      "name": "aichat_title",
+      "value": "KI-Fragen & Antworten"
+    },
+    {
+      "name": "anim_curl",
+      "value": "Blättern (Curl)"
+    },
+    {
+      "name": "anim_fade",
+      "value": "Überblenden"
+    },
+    {
+      "name": "anim_slide",
+      "value": "Schieben"
+    },
+    {
+      "name": "ann_highlight",
+      "value": "Markieren"
+    },
+    {
+      "name": "ann_ink",
+      "value": "Tinte"
+    },
+    {
+      "name": "app_cache_manage",
+      "value": "Cache-Verwaltung"
+    },
+    {
+      "name": "cache_calculating",
+      "value": "Cache-Nutzung wird berechnet..."
+    },
+    {
+      "name": "cache_usage_online",
+      "value": "Online-Lesecache: "
+    },
+    {
+      "name": "cache_usage_convert",
+      "value": "Konvertierungscache: "
+    },
+    {
+      "name": "cache_usage_temp",
+      "value": "Temporäre Dateien: "
+    },
+    {
+      "name": "cache_usage_runtime",
+      "value": "App-Laufzeitcache: "
+    },
+    {
+      "name": "cache_usage_total",
+      "value": "Gesamt: "
+    },
+    {
+      "name": "cache_size_limit",
+      "value": "Cache-Größenlimit (MB)"
+    },
+    {
+      "name": "cache_clear_all",
+      "value": "Alle Caches leeren"
+    },
+    {
+      "name": "cache_clear_warn",
+      "value": "Online-Lesecache, Konvertierungscache, temporäre Dateien und Laufzeitcache löschen?\nBuchdateien und Einstellungen sind nicht betroffen."
+    },
+    {
+      "name": "cache_save_limit",
+      "value": "Limit speichern"
+    },
+    {
+      "name": "cache_cleared",
+      "value": "Caches geleert"
+    },
+    {
+      "name": "cache_limit_invalid",
+      "value": "Ungültiger Grenzwert"
+    },
+    {
+      "name": "cache_limit_saved",
+      "value": "Cache-Limit gespeichert"
+    },
+    {
+      "name": "backup_import",
+      "value": "Importieren ..."
+    },
+    {
+      "name": "backup_migrate",
+      "value": "Migration"
+    },
+    {
+      "name": "msg_migration",
+      "value": "Übertragen Sie den HowRead-Ordner auf ein anderes Gerät, um Ihre Daten zu migrieren."
+    },
+    {
+      "name": "msg_backup_warn",
+      "value": "Vor der Migration wird ein Export (Backup) empfohlen."
+    },
+    {
+      "name": "migrate_start",
+      "value": "Migration starten"
+    },
+    {
+      "name": "migrate_from_hint",
+      "value": "Von Pfadpräfix"
+    },
+    {
+      "name": "migrate_to_hint",
+      "value": "Zu Pfadpräfix"
+    },
+    {
+      "name": "migrate_invalid",
+      "value": "Pfade müssen absolut und unterschiedlich sein"
+    },
+    {
+      "name": "migrate_done_fmt",
+      "value": "%d Einträge migriert"
+    },
+    {
+      "name": "backup_exported",
+      "value": "Exportiert: "
+    },
+    {
+      "name": "backup_import_warn",
+      "value": "Der Import ersetzt aktuelle Einstellungen, Regal und Lesezeichen. Fortfahren?"
+    },
+    {
+      "name": "backup_restored_fmt",
+      "value": "Wiederhergestellt: %d Bücher mit Lesezeichen"
+    },
+    {
+      "name": "set_audio_folder",
+      "value": "Audiodateien"
+    },
+    {
+      "name": "backup_export",
+      "value": "Exportieren ..."
+    },
+    {
+      "name": "backup_invalid",
+      "value": "Ungültige Backup-Datei"
+    },
+    {
+      "name": "backup_restore",
+      "value": "Backup wiederherstellen"
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "Wiederherstellung fehlgeschlagen (zuerst exportieren)"
+    },
+    {
+      "name": "bm_empty_index",
+      "value": "Noch keine Lesezeichen; im Reader auf 🔖 tippen"
+    },
+    {
+      "name": "bm_no_match",
+      "value": "Keine Treffer"
+    },
+    {
+      "name": "bm_search_placeholder",
+      "value": "Lesezeichen durchsuchen..."
+    },
+    {
+      "name": "bookmarks_empty",
+      "value": "Noch keine Lesezeichen"
+    },
+    {
+      "name": "bookmarks_empty_alt",
+      "value": "Noch keine Lesezeichen; im Reader auf \\u{1F516} tippen"
+    },
+    {
+      "name": "browse_books",
+      "value": "Lesbare Dateien"
+    },
+    {
+      "name": "browse_delete",
+      "value": "Löschen"
+    },
+    {
+      "name": "browse_empty",
+      "value": "Leerer Ordner"
+    },
+    {
+      "name": "browse_files",
+      "value": "Dateien / Ordner"
+    },
+    {
+      "name": "browse_folder_name",
+      "value": "Ordnername"
+    },
+    {
+      "name": "browse_grid_btn",
+      "value": "Gitter"
+    },
+    {
+      "name": "browse_imported",
+      "value": "Importierte Bücher (Bibliothek)"
+    },
+    {
+      "name": "browse_library_folder",
+      "value": "Bibliotheksordner"
+    },
+    {
+      "name": "browse_list_btn",
+      "value": "Liste"
+    },
+    {
+      "name": "browse_new_folder",
+      "value": "Neue Ordner"
+    },
+    {
+      "name": "browse_opds",
+      "value": "Online-Kataloge (OPDS)"
+    },
+    {
+      "name": "browse_open",
+      "value": "\\u{1F4C4} Öffnen"
+    },
+    {
+      "name": "browse_rename",
+      "value": "Umbenennen"
+    },
+    {
+      "name": "browse_search_docs",
+      "value": "Dokumentübergreifend suchen"
+    },
+    {
+      "name": "browser_unavailable",
+      "value": "Browser kann nicht geöffnet werden"
+    },
+    {
+      "name": "card_starred",
+      "value": "★ Favoriten"
+    },
+    {
+      "name": "chip_all",
+      "value": "Alle"
+    },
+    {
+      "name": "chip_finished",
+      "value": "Abgeschlossen"
+    },
+    {
+      "name": "chip_playlist",
+      "value": "Wiedergabelisten"
+    },
+    {
+      "name": "chip_reading",
+      "value": "Lesend"
+    },
+    {
+      "name": "chip_star_off",
+      "value": "☆ Favoriten"
+    },
+    {
+      "name": "chip_star_on",
+      "value": "★ Favoriten"
+    },
+    {
+      "name": "chip_unread",
+      "value": "Ungelesen"
+    },
+    {
+      "name": "common_account",
+      "value": "Konto"
+    },
+    {
+      "name": "common_add",
+      "value": "Hinzufügen"
+    },
+    {
+      "name": "common_apply",
+      "value": "Anwenden"
+    },
+    {
+      "name": "common_close",
+      "value": "Schließen"
+    },
+    {
+      "name": "common_confirm",
+      "value": "OK"
+    },
+    {
+      "name": "common_create",
+      "value": "Erstellen"
+    },
+    {
+      "name": "common_default",
+      "value": "Standardeinstellung"
+    },
+    {
+      "name": "common_done",
+      "value": "Fertig"
+    },
+    {
+      "name": "common_download",
+      "value": "Herunterladen"
+    },
+    {
+      "name": "common_empty",
+      "value": "Kein Inhalt"
+    },
+    {
+      "name": "common_exit",
+      "value": "Anwendung verlassen"
+    },
+    {
+      "name": "common_export_failed",
+      "value": "Export fehlgeschlagen"
+    },
+    {
+      "name": "common_load_failed",
+      "value": "Laden fehlgeschlagen"
+    },
+    {
+      "name": "common_loading",
+      "value": "Wird geladen…"
+    },
+    {
+      "name": "common_more",
+      "value": "Mehr"
+    },
+    {
+      "name": "common_name",
+      "value": "Name"
+    },
+    {
+      "name": "common_new",
+      "value": "Neu"
+    },
+    {
+      "name": "common_new_name",
+      "value": "Neuer Name"
+    },
+    {
+      "name": "common_off",
+      "value": "Aus"
+    },
+    {
+      "name": "common_on",
+      "value": "An"
+    },
+    {
+      "name": "common_open",
+      "value": "Öffnen"
+    },
+    {
+      "name": "common_password",
+      "value": "Passwort"
+    },
+    {
+      "name": "common_refresh",
+      "value": "Aktualisieren"
+    },
+    {
+      "name": "common_rename",
+      "value": "Umbenennen"
+    },
+    {
+      "name": "common_reset",
+      "value": "Zurücksetzen"
+    },
+    {
+      "name": "restore_default_config",
+      "value": "Standardkonfiguration wiederherstellen"
+    },
+    {
+      "name": "common_save_failed",
+      "value": "Speichern fehlgeschlagen"
+    },
+    {
+      "name": "common_search",
+      "value": "Suchen"
+    },
+    {
+      "name": "common_switch",
+      "value": "Wechseln"
+    },
+    {
+      "name": "common_test_connection",
+      "value": "Verbindung testen"
+    },
+    {
+      "name": "common_test_failed",
+      "value": "Test fehlgeschlagen"
+    },
+    {
+      "name": "common_unknown",
+      "value": "Unbekannt"
+    },
+    {
+      "name": "common_unlock",
+      "value": "Entsperren"
+    },
+    {
+      "name": "dash_empty",
+      "value": "Kein Inhalt oder Laden fehlgeschlagen"
+    },
+    {
+      "name": "dash_no_bookmarks",
+      "value": "Keine Lesezeichen oder Notizen"
+    },
+    {
+      "name": "dav_add",
+      "value": "WebDAV-Server hinzufügen"
+    },
+    {
+      "name": "dav_cloud_title",
+      "value": "☁ WebDAV-Laufwerk"
+    },
+    {
+      "name": "dav_deleted",
+      "value": "WebDAV-Server gelöscht"
+    },
+    {
+      "name": "dav_download_error",
+      "value": "Download-Fehler"
+    },
+    {
+      "name": "dav_download_failed",
+      "value": "Download fehlgeschlagen: "
+    },
+    {
+      "name": "dav_downloaded",
+      "value": "Heruntergeladen: "
+    },
+    {
+      "name": "dav_edit",
+      "value": "WebDAV-Server bearbeiten"
+    },
+    {
+      "name": "dav_name_hint",
+      "value": "Name"
+    },
+    {
+      "name": "dav_none",
+      "value": "Noch keine Server"
+    },
+    {
+      "name": "dav_saved",
+      "value": "WebDAV-Server gespeichert"
+    },
+    {
+      "name": "dav_up_dir",
+      "value": "⬆ Übergeordneter Ordner"
+    },
+    {
+      "name": "dav_url_required",
+      "value": "WebDAV-URL darf nicht leer sein"
+    },
+    {
+      "name": "drawer_config",
+      "value": "Profil"
+    },
+    {
+      "name": "drawer_exit_app",
+      "value": "App beenden"
+    },
+    {
+      "name": "drawer_tagline",
+      "value": "Lesenswert, lesen Sie gut"
+    },
+    {
+      "name": "export_hint",
+      "value": "Enthält Lesezeichen und KI-Notizen mit Position und Zeit"
+    },
+    {
+      "name": "export_title",
+      "value": "Notizen & Lesezeichen exportieren"
+    },
+    {
+      "name": "font_mono",
+      "value": "Mono"
+    },
+    {
+      "name": "font_sans",
+      "value": "Sans"
+    },
+    {
+      "name": "font_serif",
+      "value": "Serif"
+    },
+    {
+      "name": "info_failed",
+      "value": "Dokumentinformationen konnten nicht abgerufen werden"
+    },
+    {
+      "name": "jump_go",
+      "value": "Anwenden"
+    },
+    {
+      "name": "jump_title",
+      "value": "Gehe zur Seite"
+    },
+    {
+      "name": "lang_auto",
+      "value": "Automatisch erkennen"
+    },
+    {
+      "name": "lang_de",
+      "value": "Deutsch"
+    },
+    {
+      "name": "lang_en",
+      "value": "Englisch"
+    },
+    {
+      "name": "lang_es",
+      "value": "Spanisch"
+    },
+    {
+      "name": "lang_fr",
+      "value": "Französisch"
+    },
+    {
+      "name": "lang_ja",
+      "value": "Japanisch"
+    },
+    {
+      "name": "lang_ru",
+      "value": "Russisch"
+    },
+    {
+      "name": "lang_zh",
+      "value": "Chinesisch"
+    },
+    {
+      "name": "lib_empty",
+      "value": "Noch kein Leseverlauf"
+    },
+    {
+      "name": "lib_empty_import",
+      "value": "Noch kein Leseverlauf; ＋ antippen, um Bücher zu importieren"
+    },
+    {
+      "name": "lib_filter",
+      "value": "Filter"
+    },
+    {
+      "name": "lib_import",
+      "value": "Bücher importieren"
+    },
+    {
+      "name": "lib_select_all",
+      "value": "Alles auswählen"
+    },
+    {
+      "name": "lib_tags",
+      "value": "Tags"
+    },
+    {
+      "name": "lock_placeholder",
+      "value": "Passcode"
+    },
+    {
+      "name": "lock_title",
+      "value": "App gesperrt; Passcode eingeben"
+    },
+    {
+      "name": "menu_mark_finished",
+      "value": "Als gelesen markieren"
+    },
+    {
+      "name": "menu_mark_reading",
+      "value": "Als lesend markieren"
+    },
+    {
+      "name": "menu_mark_unread",
+      "value": "Als ungelesen markieren (Fortschritt löschen)"
+    },
+    {
+      "name": "menu_rsvp",
+      "value": "⚡ Schnelllesen"
+    },
+    {
+      "name": "menu_settings",
+      "value": "⚙ Einstellungen"
+    },
+    {
+      "name": "menu_star",
+      "value": "Stern"
+    },
+    {
+      "name": "menu_tts",
+      "value": "🔊 TTS"
+    },
+    {
+      "name": "menu_unstar",
+      "value": "Stern entfernen"
+    },
+    {
+      "name": "mode_horizontal",
+      "value": "Horizontal"
+    },
+    {
+      "name": "mode_vertical",
+      "value": "Vertikal"
+    },
+    {
+      "name": "opds_add",
+      "value": "OPDS-Katalog hinzufügen"
+    },
+    {
+      "name": "opds_back",
+      "value": "Zurück"
+    },
+    {
+      "name": "opds_custom",
+      "value": "Benutzerdefinierte OPDS-URL"
+    },
+    {
+      "name": "opds_deleted",
+      "value": "OPDS-Katalog gelöscht"
+    },
+    {
+      "name": "opds_edit",
+      "value": "OPDS-Katalog bearbeiten"
+    },
+    {
+      "name": "opds_name_hint",
+      "value": "Name (z. B. Project Gutenberg)"
+    },
+    {
+      "name": "opds_none",
+      "value": "Noch keine Kataloge"
+    },
+    {
+      "name": "opds_saved",
+      "value": "OPDS-Katalog gespeichert"
+    },
+    {
+      "name": "opds_star_title",
+      "value": "★ OPDS-Kataloge"
+    },
+    {
+      "name": "opds_title",
+      "value": "OPDS-Kataloge"
+    },
+    {
+      "name": "opds_url_required",
+      "value": "OPDS-URL darf nicht leer sein"
+    },
+    {
+      "name": "orient_auto",
+      "value": "Automatisch"
+    },
+    {
+      "name": "orient_landscape",
+      "value": "Querformat"
+    },
+    {
+      "name": "orient_portrait",
+      "value": "Hochformat"
+    },
+    {
+      "name": "page_double",
+      "value": "Doppelt"
+    },
+    {
+      "name": "page_music",
+      "value": "Musik"
+    },
+    {
+      "name": "page_single",
+      "value": "Einzeln"
+    },
+    {
+      "name": "pl_add",
+      "value": "Zur Wiedergabeliste hinzufügen"
+    },
+    {
+      "name": "pl_already",
+      "value": "Bereits in dieser Wiedergabeliste"
+    },
+    {
+      "name": "pl_created_added",
+      "value": "Erstellt und hinzugefügt"
+    },
+    {
+      "name": "pl_delete",
+      "value": "Wiedergabeliste löschen"
+    },
+    {
+      "name": "pl_empty",
+      "value": "Noch keine Wiedergabelisten; unten eine erstellen"
+    },
+    {
+      "name": "pl_new_add",
+      "value": "Neue Wiedergabeliste & hinzufügen"
+    },
+    {
+      "name": "pl_new_name",
+      "value": "Name der neuen Wiedergabeliste"
+    },
+    {
+      "name": "pl_no_items",
+      "value": "Keine Bücher in dieser Wiedergabeliste"
+    },
+    {
+      "name": "pl_not_in_library",
+      "value": "Dieses Buch ist nicht in der Bibliothek"
+    },
+    {
+      "name": "pl_play_first",
+      "value": "Zuerst abspielen"
+    },
+    {
+      "name": "pl_title",
+      "value": "Wiedergabelisten"
+    },
+    {
+      "name": "prof_created",
+      "value": "Profil erstellt; zum Verwenden auf Wechseln tippen"
+    },
+    {
+      "name": "prof_hint",
+      "value": "Jedes Profil hat eigene Bibliothek, Lesezeichen, Notizen und Leseeinstellungen"
+    },
+    {
+      "name": "prof_hint2",
+      "value": "(Mehrere Profile, wie Android-Profile)"
+    },
+    {
+      "name": "prof_invalid",
+      "value": "Ungültiger oder doppelter Profilname"
+    },
+    {
+      "name": "prof_new_name",
+      "value": "Name des neuen Profils"
+    },
+    {
+      "name": "prof_nodelete",
+      "value": "Das Standardprofil kann nicht gelöscht werden"
+    },
+    {
+      "name": "prof_title",
+      "value": "Profile"
+    },
+    {
+      "name": "pwd_dialog_hint",
+      "value": "Passwort eingeben, um dieses Dokument zu lesen"
+    },
+    {
+      "name": "pwd_dialog_title",
+      "value": "🔒 Verschlüsseltes Dokument"
+    },
+    {
+      "name": "pwd_unlock_failed",
+      "value": "Entsperren fehlgeschlagen"
+    },
+    {
+      "name": "pwd_wrong",
+      "value": "Falsches Passwort, bitte erneut versuchen"
+    },
+    {
+      "name": "quality_balanced",
+      "value": "Ausgewogen"
+    },
+    {
+      "name": "quality_fast",
+      "value": "Schnell"
+    },
+    {
+      "name": "quality_high",
+      "value": "Hoch"
+    },
+    {
+      "name": "quick_bookmark",
+      "value": "Schnell-Lesezeichen"
+    },
+    {
+      "name": "range_month",
+      "value": "Monat"
+    },
+    {
+      "name": "range_week",
+      "value": "Woche"
+    },
+    {
+      "name": "range_year",
+      "value": "Jahr"
+    },
+    {
+      "name": "reader_autoflip",
+      "value": "Automatisch umblättern:"
+    },
+    {
+      "name": "reader_autoscroll",
+      "value": "Automatisch scrollen:"
+    },
+    {
+      "name": "reader_bgimage",
+      "value": "Hintergrund"
+    },
+    {
+      "name": "reader_bgimage_on",
+      "value": "Hintergrund"
+    },
+    {
+      "name": "reader_bluelight",
+      "value": "Blaulicht:"
+    },
+    {
+      "name": "reader_bookmark",
+      "value": "Lesezeichen hinzufügen"
+    },
+    {
+      "name": "reader_brightness",
+      "value": "Helligkeit"
+    },
+    {
+      "name": "reader_brightness_n",
+      "value": "Helligkeit"
+    },
+    {
+      "name": "reader_contents",
+      "value": "Inhaltsverzeichnis"
+    },
+    {
+      "name": "reader_crop",
+      "value": "Zuschneiden:"
+    },
+    {
+      "name": "reader_del_first",
+      "value": "Regel 1 löschen"
+    },
+    {
+      "name": "reader_export",
+      "value": "Exportieren ..."
+    },
+    {
+      "name": "reader_file_info",
+      "value": "📄 Dateiinfo"
+    },
+    {
+      "name": "reader_fs_enter",
+      "value": "An"
+    },
+    {
+      "name": "reader_fullscreen",
+      "value": "Vollbild:"
+    },
+    {
+      "name": "reader_gestures",
+      "value": "Gestenkonfiguration"
+    },
+    {
+      "name": "reader_menu",
+      "value": "Menü"
+    },
+    {
+      "name": "reader_mode",
+      "value": "Modus:"
+    },
+    {
+      "name": "reader_night",
+      "value": "Nacht"
+    },
+    {
+      "name": "reader_page",
+      "value": "Seite:"
+    },
+    {
+      "name": "reader_settings",
+      "value": "Leseeinstellungen"
+    },
+    {
+      "name": "reader_share",
+      "value": "Teilen"
+    },
+    {
+      "name": "reader_text_replace",
+      "value": "Text ersetzen"
+    },
+    {
+      "name": "reader_toc",
+      "value": "Inhalt (TOC)"
+    },
+    {
+      "name": "reader_toc_empty",
+      "value": "(Kein Inhaltsverzeichnis)"
+    },
+    {
+      "name": "reader_typography",
+      "value": "Typografie"
+    },
+    {
+      "name": "reader_zone_center",
+      "value": "Mittlerer Bereich:"
+    },
+    {
+      "name": "reader_zone_left",
+      "value": "Linker Bereich:"
+    },
+    {
+      "name": "reader_zone_right",
+      "value": "Rechter Bereich:"
+    },
+    {
+      "name": "reminder_prefix",
+      "value": "Lesezeit: "
+    },
+    {
+      "name": "repl_export",
+      "value": "📥 Text exportieren"
+    },
+    {
+      "name": "repl_find_placeholder",
+      "value": "Text suchen..."
+    },
+    {
+      "name": "repl_hint",
+      "value": "Hinweis: nur für umbrechende Dokumente (EPUB/HTML)"
+    },
+    {
+      "name": "repl_replace",
+      "value": "Ersetzen durch..."
+    },
+    {
+      "name": "repl_title",
+      "value": "Text ersetzen (Umbrechen)"
+    },
+    {
+      "name": "rsvp_hint",
+      "value": "Geht am Ende automatisch zur nächsten Seite · manuelles Umblättern setzt zurück"
+    },
+    {
+      "name": "rsvp_pause",
+      "value": "Pause"
+    },
+    {
+      "name": "rsvp_resume",
+      "value": "▶ Fortsetzen"
+    },
+    {
+      "name": "rsvp_speed",
+      "value": "Speed"
+    },
+    {
+      "name": "rsvp_start",
+      "value": "▶ Start"
+    },
+    {
+      "name": "rsvp_stop",
+      "value": "⏹ Stopp"
+    },
+    {
+      "name": "rsvp_switch_tts",
+      "value": "🔊 Zu TTS"
+    },
+    {
+      "name": "rsvp_title",
+      "value": "Schnelllesen (RSVP)"
+    },
+    {
+      "name": "search_placeholder",
+      "value": "Suchen..."
+    },
+    {
+      "name": "sec_bookmarks",
+      "value": "Lesezeichen & Notizen"
+    },
+    {
+      "name": "sec_favorites",
+      "value": "Meine Favoriten"
+    },
+    {
+      "name": "sec_online",
+      "value": "Online-Kataloge"
+    },
+    {
+      "name": "sec_recent",
+      "value": "Verlauf"
+    },
+    {
+      "name": "sec_stats",
+      "value": "Lesestatistiken"
+    },
+    {
+      "name": "sel_add_bookmark",
+      "value": "Lesezeichen hinzufügen"
+    },
+    {
+      "name": "sel_ai_todo",
+      "value": "KI-Funktionen folgen in einer späteren Version"
+    },
+    {
+      "name": "sel_copied_fallback",
+      "value": "In die Zwischenablage kopiert (Systemfreigabe nicht verfügbar)"
+    },
+    {
+      "name": "sel_copy",
+      "value": "Kopieren"
+    },
+    {
+      "name": "sel_inbook_search",
+      "value": "Im Buch suchen"
+    },
+    {
+      "name": "sel_none",
+      "value": "Kein Text ausgewählt"
+    },
+    {
+      "name": "sel_note",
+      "value": "Lesezeichen mit Text"
+    },
+    {
+      "name": "sel_note_hint",
+      "value": "Notizinhalt"
+    },
+    {
+      "name": "sel_pick",
+      "value": "Text auswählen"
+    },
+    {
+      "name": "sel_send_ai",
+      "value": "An AI senden"
+    },
+    {
+      "name": "sel_squiggly",
+      "value": "Wellenlinie"
+    },
+    {
+      "name": "sel_text",
+      "value": "Text"
+    },
+    {
+      "name": "sel_underline",
+      "value": "Unterstreichen"
+    },
+    {
+      "name": "sel_web_dict",
+      "value": "Webwörterbuch (Oxford, ...)"
+    },
+    {
+      "name": "sel_web_search",
+      "value": "Websuche (Google, ...)"
+    },
+    {
+      "name": "set_ai_model",
+      "value": "KI-Modell"
+    },
+    {
+      "name": "set_app_lock",
+      "value": "Beim Start der App Passwort erfordern"
+    },
+    {
+      "name": "set_app_lock_hint",
+      "value": "(Fingerabdruck / Passcode)"
+    },
+    {
+      "name": "set_autoscan",
+      "value": "Scannen Sie bei der Veröffentlichung nach neuen Büchern."
+    },
+    {
+      "name": "set_autoscan_hint",
+      "value": "(Geräteordner beim Start nach Büchern durchsuchen)"
+    },
+    {
+      "name": "set_biometric_hint",
+      "value": "(Fingerabdruck / Gesicht; sonst Passcode)"
+    },
+    {
+      "name": "set_cover_columns",
+      "value": "Anzahl der Spalten"
+    },
+    {
+      "name": "set_cover_columns_hint",
+      "value": "(2–4 Spalten für Raster/Cover/Regal)"
+    },
+    {
+      "name": "set_disabled",
+      "value": "Aus"
+    },
+    {
+      "name": "set_enabled",
+      "value": "Aktiviert"
+    },
+    {
+      "name": "set_flip_anim",
+      "value": "Umblätteranimation:"
+    },
+    {
+      "name": "set_font_size",
+      "value": "Textgröße"
+    },
+    {
+      "name": "set_general",
+      "value": "Allgemein"
+    },
+    {
+      "name": "set_integration",
+      "value": "Systemsprache"
+    },
+    {
+      "name": "set_lang_system",
+      "value": "Systemstandard"
+    },
+    {
+      "name": "set_language",
+      "value": "Sprache"
+    },
+    {
+      "name": "set_last_read",
+      "value": "Zuletzt: "
+    },
+    {
+      "name": "set_line_height",
+      "value": "Zeilenhöhe:"
+    },
+    {
+      "name": "set_lock_pass",
+      "value": "Passcode:"
+    },
+    {
+      "name": "set_lock_pass_hint",
+      "value": "Standard 1234"
+    },
+    {
+      "name": "set_margin",
+      "value": "Rand:"
+    },
+    {
+      "name": "set_not_configured",
+      "value": "Nicht konfiguriert"
+    },
+    {
+      "name": "set_orientation",
+      "value": "Orientierung"
+    },
+    {
+      "name": "set_orientation2",
+      "value": "Orientierung"
+    },
+    {
+      "name": "set_orientation_hint",
+      "value": "(Auto / Hochformat / Querformat)"
+    },
+    {
+      "name": "set_pdf_fixed_hint",
+      "value": "PDF hat festes Layout: Schrift/Zeile/Rand sind fest; zum Zoomen A-/A+ verwenden"
+    },
+    {
+      "name": "set_profile",
+      "value": "Profil"
+    },
+    {
+      "name": "set_proxy",
+      "value": "Proxy:"
+    },
+    {
+      "name": "set_quality",
+      "value": "Renderqualität:"
+    },
+    {
+      "name": "set_reading",
+      "value": "Lesend"
+    },
+    {
+      "name": "set_reflow_typography",
+      "value": "Typografie beim Umbrechen (EPUB/HTML):"
+    },
+    {
+      "name": "set_reminder",
+      "value": "Leseerinnerung:"
+    },
+    {
+      "name": "set_reminder_hint",
+      "value": "(Erinnerung beim fortlaufenden Lesen)"
+    },
+    {
+      "name": "set_rsvp",
+      "value": "Schnelllesen:"
+    },
+    {
+      "name": "set_screen",
+      "value": "Bildschirmweise"
+    },
+    {
+      "name": "set_screen_normal",
+      "value": "Normal"
+    },
+    {
+      "name": "set_system",
+      "value": "Systemsprache"
+    },
+    {
+      "name": "set_theme",
+      "value": "Thema"
+    },
+    {
+      "name": "set_theme_hint",
+      "value": "Design gilt sofort: Dunkel/OLED kehren Farben um, Tinte ist warmes Papier"
+    },
+    {
+      "name": "set_topbar_hint",
+      "value": "(Uhr/Akku in der Titelleiste des Readers anzeigen)"
+    },
+    {
+      "name": "set_tts_pitch",
+      "value": "TTS-Tonhöhe:"
+    },
+    {
+      "name": "set_tts_rate",
+      "value": "TTS-Geschwindigkeit:"
+    },
+    {
+      "name": "set_ui",
+      "value": "Oberfläche"
+    },
+    {
+      "name": "sort_author",
+      "value": "Autor"
+    },
+    {
+      "name": "sort_date",
+      "value": "Datum"
+    },
+    {
+      "name": "sort_recent",
+      "value": "Verlauf"
+    },
+    {
+      "name": "sort_series",
+      "value": "Reihe"
+    },
+    {
+      "name": "star_empty",
+      "value": "Noch keine Favoriten; ☆ in einer Zeile antippen, um ein Buch zu markieren"
+    },
+    {
+      "name": "stat_books",
+      "value": "Bücher"
+    },
+    {
+      "name": "stat_finished",
+      "value": "Abgeschlossen"
+    },
+    {
+      "name": "stat_speed",
+      "value": "Lesegeschwindigkeit (Seiten/min)"
+    },
+    {
+      "name": "stat_time",
+      "value": "Gesamtzeit"
+    },
+    {
+      "name": "stat_today",
+      "value": "Heute"
+    },
+    {
+      "name": "sync_addr_hint",
+      "value": "WebDAV-URL"
+    },
+    {
+      "name": "sync_auto",
+      "value": "Geplante Synchronisierung"
+    },
+    {
+      "name": "sync_conflict",
+      "value": "Konfliktverhaltenspolitik"
+    },
+    {
+      "name": "sync_done",
+      "value": "WebDAV-Sync abgeschlossen"
+    },
+    {
+      "name": "sync_enable",
+      "value": "Sync aktivieren (Fortschritt & Lesezeichen)"
+    },
+    {
+      "name": "sync_failed",
+      "value": "Sync fehlgeschlagen: "
+    },
+    {
+      "name": "sync_independent",
+      "value": "Unabhängig von den WebDAV-Servern in Meine Dateien"
+    },
+    {
+      "name": "sync_interval",
+      "value": "Intervall (Minuten)"
+    },
+    {
+      "name": "sync_log",
+      "value": "Synchronisationsprotokoll"
+    },
+    {
+      "name": "sync_log_empty",
+      "value": "(Noch kein Sync-Protokoll; auf Jetzt synchronisieren tippen)"
+    },
+    {
+      "name": "sync_now",
+      "value": "Jetzt synchronisieren"
+    },
+    {
+      "name": "sync_path",
+      "value": "Synchronisationspfad"
+    },
+    {
+      "name": "sync_running",
+      "value": "Synchronisieren…"
+    },
+    {
+      "name": "sync_saved",
+      "value": "Sync-Konfiguration gespeichert"
+    },
+    {
+      "name": "sync_title",
+      "value": "WebDAV-Synchronisierung"
+    },
+    {
+      "name": "sync_trust_selfsigned",
+      "value": "Selbstsignierten Zertifikaten vertrauen"
+    },
+    {
+      "name": "tag_none",
+      "value": "Ohne Tags"
+    },
+    {
+      "name": "trans_bi_done",
+      "value": "Zweisprachige Kopie bereit; Übersetzung in Blau"
+    },
+    {
+      "name": "trans_bi_failed",
+      "value": "Zweisprachig anwenden fehlgeschlagen: "
+    },
+    {
+      "name": "trans_bi_ok",
+      "value": "Für dieses Buch unterstützt"
+    },
+    {
+      "name": "trans_bi_open_failed",
+      "value": "Zweisprachige Kopie konnte nicht geöffnet werden; Original beibehalten"
+    },
+    {
+      "name": "trans_bilingual",
+      "value": "Übersetzung auf der Seite anzeigen (zweisprachig)"
+    },
+    {
+      "name": "trans_dst",
+      "value": "ZielSprache"
+    },
+    {
+      "name": "trans_failed",
+      "value": "Übersetzung fehlgeschlagen"
+    },
+    {
+      "name": "trans_failed2",
+      "value": "Übersetzung fehlgeschlagen"
+    },
+    {
+      "name": "trans_no_text",
+      "value": "Kein extrahierbarer Text auf dieser Seite"
+    },
+    {
+      "name": "trans_panel_mode",
+      "value": "Panelmodus"
+    },
+    {
+      "name": "trans_restored",
+      "value": "Original wiederhergestellt"
+    },
+    {
+      "name": "trans_restoring",
+      "value": "Original wird wiederhergestellt…"
+    },
+    {
+      "name": "trans_result",
+      "value": "KI-Übersetzung"
+    },
+    {
+      "name": "trans_result_save",
+      "value": "KI-Übersetzung gespeichert"
+    },
+    {
+      "name": "trans_save_note",
+      "value": "In Notizen speichern"
+    },
+    {
+      "name": "trans_saved",
+      "value": "Übersetzung in Notizen gespeichert"
+    },
+    {
+      "name": "trans_src",
+      "value": "QuellSprache"
+    },
+    {
+      "name": "trans_start",
+      "value": "Übersetzen"
+    },
+    {
+      "name": "trans_title",
+      "value": "KI-Übersetzung"
+    },
+    {
+      "name": "tts_engine_unavailable",
+      "value": "Sprachausgabe nicht verfügbar"
+    },
+    {
+      "name": "tts_finished",
+      "value": "Abgeschlossen"
+    },
+    {
+      "name": "tts_next_sentence",
+      "value": "Nächster Satz"
+    },
+    {
+      "name": "tts_no_engine_hint",
+      "value": "Keine Sprachausgabe auf diesem Gerät; stattdessen Schnelllesen versuchen."
+    },
+    {
+      "name": "tts_no_text",
+      "value": "(Kein Text auf dieser Seite)"
+    },
+    {
+      "name": "tts_no_voice",
+      "value": "Kein Sprachpaket gefunden"
+    },
+    {
+      "name": "tts_panel_title",
+      "value": "Vorlesen (TTS)"
+    },
+    {
+      "name": "tts_paused",
+      "value": "Pausiert"
+    },
+    {
+      "name": "tts_pitch",
+      "value": "Tonhöhe"
+    },
+    {
+      "name": "tts_preparing",
+      "value": "Wird vorbereitet..."
+    },
+    {
+      "name": "tts_preparing2",
+      "value": "Wird vorbereitet…"
+    },
+    {
+      "name": "tts_prev_sentence",
+      "value": "Vorheriger Satz"
+    },
+    {
+      "name": "tts_rate",
+      "value": "Geschwindigkeit:"
+    },
+    {
+      "name": "tts_ready",
+      "value": "Bereit"
+    },
+    {
+      "name": "tts_speaking",
+      "value": "Spricht"
+    },
+    {
+      "name": "tts_stopped",
+      "value": "Gestoppt"
+    },
+    {
+      "name": "tts_switch_rsvp",
+      "value": "⚡ Zum Schnelllesen"
+    },
+    {
+      "name": "tts_web_unavailable",
+      "value": "Web-Engine nicht verfügbar"
+    },
+    {
+      "name": "typo_align",
+      "value": "Ausrichtung:"
+    },
+    {
+      "name": "typo_center",
+      "value": "Mitte"
+    },
+    {
+      "name": "typo_dropcap",
+      "value": "Initialbuchstabe"
+    },
+    {
+      "name": "typo_font",
+      "value": "Schriftart"
+    },
+    {
+      "name": "typo_hyphen",
+      "value": "Trennstriche:"
+    },
+    {
+      "name": "typo_hyphen_en",
+      "value": "Englisch"
+    },
+    {
+      "name": "typo_indent",
+      "value": "Einzug"
+    },
+    {
+      "name": "typo_indent_n",
+      "value": "Einzug"
+    },
+    {
+      "name": "typo_justify",
+      "value": "Blocksatz"
+    },
+    {
+      "name": "typo_left",
+      "value": "Linke Seite"
+    },
+    {
+      "name": "typo_right",
+      "value": "Rechte Seite"
+    },
+    {
+      "name": "typo_title",
+      "value": "Typografie (EPUB/HTML)"
+    },
+    {
+      "name": "view_compact",
+      "value": "Kompakt"
+    },
+    {
+      "name": "view_cover",
+      "value": "Cover"
+    },
+    {
+      "name": "view_grid",
+      "value": "Gitter"
+    },
+    {
+      "name": "view_list",
+      "value": "Liste"
+    },
+    {
+      "name": "view_shelf",
+      "value": "Regal"
+    },
+    {
+      "name": "set_library_group",
+      "value": "Auswahl angezeigter Dokumententypen"
+    },
+    {
+      "name": "set_formats_group",
+      "value": "Formate"
+    },
+    {
+      "name": "set_lib_display",
+      "value": "Bibliotheksanzeige"
+    },
+    {
+      "name": "set_covers",
+      "value": "Titelbilder"
+    },
+    {
+      "name": "set_reading_cfg",
+      "value": "Lesend"
+    },
+    {
+      "name": "set_backup",
+      "value": "Importieren oder Exportieren von Einstellungen per JSON-Datei"
+    },
+    {
+      "name": "set_theme_cfg",
+      "value": "Thema"
+    },
+    {
+      "name": "set_tabs_cfg",
+      "value": "Sortierung der Tabs"
+    },
+    {
+      "name": "set_theme_light",
+      "value": "Hell"
+    },
+    {
+      "name": "set_theme_dark",
+      "value": "Dunkel"
+    },
+    {
+      "name": "set_theme_oled",
+      "value": "OLED"
+    },
+    {
+      "name": "set_theme_ink",
+      "value": "Tinte"
+    },
+    {
+      "name": "set_theme_color",
+      "value": "Designfarbe"
+    },
+    {
+      "name": "set_accent_color",
+      "value": "Akzentfarbe"
+    },
+    {
+      "name": "set_font_scale",
+      "value": "Schriftgröße"
+    },
+    {
+      "name": "set_color_hex_hint",
+      "value": "#RRGGBB"
+    },
+    {
+      "name": "set_color_invalid",
+      "value": "Ungültige Farbe (#RRGGBB verwenden)"
+    },
+    {
+      "name": "set_single_tap",
+      "value": "Einzelner Klick beim Lesen"
+    },
+    {
+      "name": "set_action_none",
+      "value": "Keine Aktion"
+    },
+    {
+      "name": "set_open_last",
+      "value": "Beim Start das letzte Buch öffnen"
+    },
+    {
+      "name": "set_always_p1",
+      "value": "Bücher auf Seite 1 öffnen"
+    },
+    {
+      "name": "set_exit_confirm",
+      "value": "Beim Zurück den Beenden-Dialog anzeigen"
+    },
+    {
+      "name": "set_show_desc",
+      "value": "Buchbeschreibung in Karte anzeigen"
+    },
+    {
+      "name": "set_reserved",
+      "value": "reserviert"
+    },
+    {
+      "name": "set_surname_first",
+      "value": "Autor mit Nachnamen zuerst"
+    },
+    {
+      "name": "set_skip_nomedia",
+      "value": "Ordner mit .nomedia-Datei ignorieren"
+    },
+    {
+      "name": "set_hide_read",
+      "value": "Gelesene Bücher verstecken"
+    },
+    {
+      "name": "set_list_cover_size",
+      "value": "Listen-Covergröße"
+    },
+    {
+      "name": "set_grid_cover_size",
+      "value": "Raster-Covergröße"
+    },
+    {
+      "name": "set_auto",
+      "value": "Automatisch"
+    },
+    {
+      "name": "set_show_covers",
+      "value": "Buchcover anzeigen"
+    },
+    {
+      "name": "set_cover_shadow",
+      "value": "Cover-Schatteneffekt"
+    },
+    {
+      "name": "set_cover_crop",
+      "value": "Cover zuschneiden"
+    },
+    {
+      "name": "set_cover_border",
+      "value": "Cover-Rahmen & Schatten"
+    },
+    {
+      "name": "set_fullscreen",
+      "value": "Vollbild"
+    },
+    {
+      "name": "set_root_folder",
+      "value": "Profilordner"
+    },
+    {
+      "name": "set_fonts_folder",
+      "value": "Schriftpfad"
+    },
+    {
+      "name": "set_dl_folder",
+      "value": "Downloads"
+    },
+    {
+      "name": "set_folder_hint",
+      "value": "Pfad eingeben; leer = Standard"
+    },
+    {
+      "name": "set_prefs_in_drawer",
+      "value": "Einstellungen-Tab im Slide-Out-Menü anzeigen (von linksaußen nach rechts wischen)"
+    },
+    {
+      "name": "set_lang_restart",
+      "value": "Sprache gilt nach Neustart"
+    },
+    {
+      "name": "exit_confirm_title",
+      "value": "Anwendung verlassen"
+    },
+    {
+      "name": "exit_confirm_msg",
+      "value": "HowRead jetzt beenden?"
+    },
+    {
+      "name": "about_whatnew",
+      "value": "Neuerungen"
+    },
+    {
+      "name": "about_gpl",
+      "value": "Lizenz: GNU GPL v3.0"
+    },
+    {
+      "name": "about_licenses",
+      "value": "Lizenzen für Bibliotheken"
+    },
+    {
+      "name": "about_support",
+      "value": "Support:"
+    },
+    {
+      "name": "about_homepage",
+      "value": "Internet"
+    },
+    {
+      "name": "about_developer",
+      "value": "Entwickler"
+    },
+    {
+      "name": "about_privacy",
+      "value": "Datenschutzbestimmungen"
+    },
+    {
+      "name": "about_privacy_link",
+      "value": "HowReadPro Datenschutzbestimmungen"
+    },
+    {
+      "name": "about_feedback",
+      "value": "Unterstützen"
+    },
+    {
+      "name": "about_feedback_link",
+      "value": "HowReadPro-Probleme (GitHub)"
+    },
+    {
+      "name": "about_mail",
+      "value": "E-Mail"
+    },
+    {
+      "name": "about_web",
+      "value": "Website"
+    },
+    {
+      "name": "folder_scan_wait",
+      "value": "Scannen läuft, bitte warten…"
+    },
+    {
+      "name": "folder_scan_added",
+      "value": "%d Buch/Bücher zur Bibliothek hinzugefügt"
+    },
+    {
+      "name": "folder_remove_confirm",
+      "value": "Diesen Ordner aus der Bibliotheksliste entfernen? Ordner und Dateien auf dem Datenträger bleiben erhalten."
+    },
+    {
+      "name": "folder_remove_ok",
+      "value": "Entfernen"
+    },
+    {
+      "name": "app_description",
+      "value": "Ein Open-Source-eBook-Reader, der sich auf das persönliche Lesevergnügen konzentriert"
+    },
+    {
+      "name": "fork_of_librera",
+      "value": "Dies ist eine HarmonyOS-Portierung auf Basis von HowReadPro"
+    },
+    {
+      "name": "menu_tags",
+      "value": "Tags"
+    },
+    {
+      "name": "tag_new_hint",
+      "value": "Name des neuen Tags"
+    },
+    {
+      "name": "tag_create",
+      "value": "Erstellen"
+    },
+    {
+      "name": "tag_empty",
+      "value": "Noch keine Tags"
+    },
+    {
+      "name": "tag_filter_all",
+      "value": "Alle Tags"
+    },
+    {
+      "name": "view_genre",
+      "value": "Genre"
+    },
+    {
+      "name": "group_off",
+      "value": "Gruppe"
+    },
+    {
+      "name": "dav_start_hint",
+      "value": "Startverzeichnis (optional)"
+    },
+    {
+      "name": "dav_test",
+      "value": "Testen"
+    },
+    {
+      "name": "dav_browse_dirs",
+      "value": "Ordner durchsuchen"
+    },
+    {
+      "name": "dav_test_ok",
+      "value": "Verbindung OK"
+    },
+    {
+      "name": "dav_test_auth",
+      "value": "Anmeldung fehlgeschlagen: Benutzer/Passwort prüfen"
+    },
+    {
+      "name": "dav_test_fail",
+      "value": "Verbindung zum Server nicht möglich. Überprüfen Sie die Adresse und das Netzwerk"
+    },
+    {
+      "name": "dav_empty_hint",
+      "value": "Verzeichnis ist leer oder Zugriff verweigert"
+    },
+    {
+      "name": "dav_dir_up",
+      "value": "Nach oben"
+    },
+    {
+      "name": "dav_pick_here",
+      "value": "Diesen Ordner verwenden"
+    },
+    {
+      "name": "dav_dir_empty",
+      "value": "Keine Unterordner"
+    },
+    {
+      "name": "ai_profile_add",
+      "value": "Modellanbieter hinzufügen…"
+    },
+    {
+      "name": "ai_profile_delete",
+      "value": "Aktuellen Anbieter löschen"
+    },
+    {
+      "name": "ai_profile_name_hint",
+      "value": "Anbietername"
+    },
+    {
+      "name": "ai_profile_name_empty",
+      "value": "Bitte geben Sie einen Anbietername ein"
+    },
+    {
+      "name": "ai_profile_deleted",
+      "value": "Profil gelöscht"
+    },
+    {
+      "name": "ai_key_show",
+      "value": "Show"
+    },
+    {
+      "name": "ai_key_hide",
+      "value": "Ausblenden"
+    },
+    {
+      "name": "ai_reply_truncated",
+      "value": "(Antwort wurde auf die Ausgabelenklänge begrenzt)"
+    },
+    {
+      "name": "ai_proto_openai",
+      "value": "Kompatibel mit OpenAI"
+    },
+    {
+      "name": "ai_proto_anthropic",
+      "value": "Claude"
+    },
+    {
+      "name": "ai_proto_google",
+      "value": "Gemini"
+    },
+    {
+      "name": "trans_mode",
+      "value": "Modus"
+    },
+    {
+      "name": "trans_mode_panel",
+      "value": "Panel"
+    },
+    {
+      "name": "trans_mode_float",
+      "value": "Abzeichen"
+    },
+    {
+      "name": "trans_mode_reflow",
+      "value": "Zweisprachig"
+    },
+    {
+      "name": "trans_mode_replace",
+      "value": "Ersetzen"
+    },
+    {
+      "name": "lib_folder_seed",
+      "value": "Bibliothek"
+    },
+    {
+      "name": "label_sort",
+      "value": "Sortieren"
+    },
+    {
+      "name": "label_add",
+      "value": "Hinzufügen"
+    },
+    {
+      "name": "label_view",
+      "value": "Ansicht"
+    },
+    {
+      "name": "libsort_folder",
+      "value": "Ordner"
+    },
+    {
+      "name": "libsort_filename",
+      "value": "Dateiname"
+    },
+    {
+      "name": "libsort_size",
+      "value": "Größe"
+    },
+    {
+      "name": "libsort_date",
+      "value": "Datum"
+    },
+    {
+      "name": "libsort_title",
+      "value": "Titel"
+    },
+    {
+      "name": "libsort_author",
+      "value": "Autor"
+    },
+    {
+      "name": "libsort_series",
+      "value": "Reihe"
+    },
+    {
+      "name": "libsort_series_no",
+      "value": "Nr. in der Reihe"
+    },
+    {
+      "name": "libsort_pages",
+      "value": "Seiten"
+    },
+    {
+      "name": "libsort_ext",
+      "value": "Format"
+    },
+    {
+      "name": "libsort_language",
+      "value": "Sprache"
+    },
+    {
+      "name": "libsort_pubdate",
+      "value": "Veröffentlichungsdatum"
+    },
+    {
+      "name": "libsort_publisher",
+      "value": "Herausgeber"
+    },
+    {
+      "name": "libsort_recent",
+      "value": "Verlauf"
+    },
+    {
+      "name": "vm_list",
+      "value": "Liste"
+    },
+    {
+      "name": "vm_compact",
+      "value": "Kompakt"
+    },
+    {
+      "name": "vm_grid",
+      "value": "Gitter"
+    },
+    {
+      "name": "vm_cover",
+      "value": "Cover"
+    },
+    {
+      "name": "vm_shelf",
+      "value": "Regal"
+    },
+    {
+      "name": "vm_author",
+      "value": "Autoren"
+    },
+    {
+      "name": "vm_genre",
+      "value": "Genres"
+    },
+    {
+      "name": "vm_series",
+      "value": "Reihe"
+    },
+    {
+      "name": "vm_keywords",
+      "value": "Schlüsselwörter"
+    },
+    {
+      "name": "vm_language",
+      "value": "Sprachen"
+    },
+    {
+      "name": "vm_tags",
+      "value": "Tags"
+    },
+    {
+      "name": "vm_publisher",
+      "value": "Verlage"
+    },
+    {
+      "name": "vm_pubdate",
+      "value": "Veröffentlichungsdatum"
+    },
+    {
+      "name": "ms_subfolders",
+      "value": "Auch Unterordner durchsuchen"
+    },
+    {
+      "name": "ms_inlib",
+      "value": "Suche in der Bibliothek"
+    },
+    {
+      "name": "ms_stop",
+      "value": "Halt"
+    },
+    {
+      "name": "ms_bad_value",
+      "value": "Falscher Wert"
+    },
+    {
+      "name": "about_pro",
+      "value": "Pro-Funktionen"
+    },
+    {
+      "name": "about_pro_active",
+      "value": "Pro aktiv"
+    },
+    {
+      "name": "about_pro_info",
+      "value": "Entsperrt über: lokaler Schlüssel\nKaufzeit:\nBestellnr. (letzte 4):"
+    },
+    {
+      "name": "about_pro_restore",
+      "value": "Käufe wiederherstellen"
+    },
+    {
+      "name": "about_pro_manage",
+      "value": "Berechtigungen verwalten"
+    },
+    {
+      "name": "host_or_ip",
+      "value": "Host oder IP"
+    },
+    {
+      "name": "smb_share_hint",
+      "value": "SMB-Freigabe"
+    },
+    {
+      "name": "smb_domain_hint",
+      "value": "Domäne oder Arbeitsgruppe (optional)"
+    },
+    {
+      "name": "key_path_hint",
+      "value": "Pfad zum privaten Schlüssel (optional)"
+    },
+    {
+      "name": "key_pass_hint",
+      "value": "Passwort für Private Key (optional)"
+    },
+    {
+      "name": "smb_sftp_trust",
+      "value": "Allen Zertifikaten vertrauen (keine Hostprüfung)"
+    },
+    {
+      "name": "dirpick_choose",
+      "value": "Wählen..."
+    },
+    {
+      "name": "start_dir_optional",
+      "value": "Startverzeichnis (optional)"
+    },
+    {
+      "name": "set_pdf_meta_title",
+      "value": "Autor und Titel aus PDF-Metadaten übernehmen"
+    },
+    {
+      "name": "set_use_filename",
+      "value": "Originaldateinamen anzeigen (ohne Metadaten)"
+    },
+    {
+      "name": "set_use_calibre_opf",
+      "value": "Calibre metadata.opf verwenden"
+    },
+    {
+      "name": "set_series_in_title",
+      "value": "Seriennummer im Titel anzeigen"
+    },
+    {
+      "name": "set_auto_add_lib",
+      "value": "Bücher, die in anderen Apps geöffnet werden, automatisch zur Bibliothek hinzufügen"
+    },
+    {
+      "name": "set_restore_search",
+      "value": "Suchabfrage beim Start wiederherstellen"
+    },
+    {
+      "name": "set_lock_books",
+      "value": "Bücher standardmäßig sperren"
+    },
+    {
+      "name": "set_accessibility_mode",
+      "value": "Eingabehilfenmodus"
+    },
+    {
+      "name": "set_context_menu",
+      "value": "Integration in das Kontextmenü"
+    },
+    {
+      "name": "set_reading_double",
+      "value": "Doppelklick während des Lesens"
+    },
+    {
+      "name": "set_zoom_to_fit",
+      "value": "Zoom auf Lesefenster einpassen"
+    },
+    {
+      "name": "set_crop_borders",
+      "value": "Leerraum beschneiden"
+    },
+    {
+      "name": "set_select_mode",
+      "value": "Modus auswählen"
+    },
+    {
+      "name": "set_reading_scroll",
+      "value": "\\„Vertikales Blättern\\“"
+    },
+    {
+      "name": "set_reading_horiz",
+      "value": "Seitenmodus"
+    },
+    {
+      "name": "set_password",
+      "value": "Passwort"
+    },
+    {
+      "name": "screen_normal",
+      "value": "Normal"
+    },
+    {
+      "name": "screen_full",
+      "value": "Vollbild"
+    },
+    {
+      "name": "orient_system",
+      "value": "Systemsprache"
+    },
+    {
+      "name": "set_grid",
+      "value": "Gitter"
+    },
+    {
+      "name": "set_show_label",
+      "value": "Show"
+    },
+    {
+      "name": "set_layout_label",
+      "value": "Layout"
+    },
+    {
+      "name": "set_books_count",
+      "value": "Bücher"
+    },
+    {
+      "name": "remote_state_on",
+      "value": "An"
+    },
+    {
+      "name": "remote_state_off",
+      "value": "Aus"
+    },
+    {
+      "name": "set_reset",
+      "value": "Zurücksetzen"
+    },
+    {
+      "name": "set_starred",
+      "value": "Favoriten"
+    },
+    {
+      "name": "reader_locked",
+      "value": "Buch ist gesperrt"
+    },
+    {
+      "name": "reader_unlocked",
+      "value": "Buch ist entsperrt"
+    },
+    {
+      "name": "set_accent",
+      "value": "Akzent"
+    },
+    {
+      "name": "set_apply",
+      "value": "Anwenden"
+    },
+    {
+      "name": "set_applied",
+      "value": "Angewendet"
+    },
+    {
+      "name": "set_visible",
+      "value": "Show"
+    },
+    {
+      "name": "set_font_small",
+      "value": "Klein"
+    },
+    {
+      "name": "set_font_large",
+      "value": "Groß"
+    },
+    {
+      "name": "tabs_position",
+      "value": "Sortierung der Tabs"
+    },
+    {
+      "name": "tabpos_top",
+      "value": "Oben"
+    },
+    {
+      "name": "tabpos_bottom",
+      "value": "Unten"
+    },
+    {
+      "name": "tabpos_top_icons",
+      "value": "Oben (nur Symbole)"
+    },
+    {
+      "name": "tabpos_bottom_icons",
+      "value": "Unten (nur Symbole)"
+    },
+    {
+      "name": "remote_read_title",
+      "value": "Online Lesen"
+    },
+    {
+      "name": "remote_online_first_row",
+      "value": "Online lesen, wenn ein entferntes Buch angeklickt wird"
+    },
+    {
+      "name": "remote_wifi_full",
+      "value": "Vorauffüllen / gesamten Buchcache nur über WiFi"
+    },
+    {
+      "name": "remote_threshold_label",
+      "value": "Schwellenwert für kleinen Buchcache (MB, 0 = aus)"
+    },
+    {
+      "name": "remote_before_label",
+      "value": "Cachegruppe VOR dem Lesepunkt (%)"
+    },
+    {
+      "name": "remote_after_label",
+      "value": "Cachegruppe NACH dem Lesepunkt (%)"
+    },
+    {
+      "name": "remote_retry_count_label",
+      "value": "Netzwerkneustarts"
+    },
+    {
+      "name": "remote_retry_interval_label",
+      "value": "Grundintervall für Neustarts (ms, exponentieller Rückgang)"
+    },
+    {
+      "name": "remote_net_wifi",
+      "value": "Netzwerk: Wi-Fi (Hintergrundbuchcaching aktiv)"
+    },
+    {
+      "name": "remote_net_metered",
+      "value": "Netzwerk: Datenverbrauch (Hintergrundbuchcaching deaktiviert)"
+    },
+    {
+      "name": "sync_last_never",
+      "value": "Nie synchronisiert"
+    },
+    {
+      "name": "sync_iv_off",
+      "value": "Aus"
+    },
+    {
+      "name": "sync_iv_5",
+      "value": "Alle 5 Minuten"
+    },
+    {
+      "name": "sync_iv_15",
+      "value": "Alle 15 Minuten"
+    },
+    {
+      "name": "sync_iv_30",
+      "value": "Alle 30 Minuten"
+    },
+    {
+      "name": "sync_iv_60",
+      "value": "Jede Stunde"
+    },
+    {
+      "name": "sync_iv_180",
+      "value": "Alle 3 Stunden"
+    },
+    {
+      "name": "sync_iv_360",
+      "value": "Alle 6 Stunden"
+    },
+    {
+      "name": "sync_iv_1440",
+      "value": "Jeden Tag"
+    },
+    {
+      "name": "sync_iv_fmt",
+      "value": "Alle %d Min."
+    },
+    {
+      "name": "sync_pick_title",
+      "value": "Wähle Server-Ordner"
+    },
+    {
+      "name": "sync_pick_new",
+      "value": "Neue Ordner"
+    },
+    {
+      "name": "sync_pick_select",
+      "value": "Wählen Sie diesen Ordner aus"
+    },
+    {
+      "name": "sync_pick_bad",
+      "value": "Falscher Wert"
+    },
+    {
+      "name": "ai_config_url_hint",
+      "value": "Dienst-URL (z.B. https://api.openai.com/v1)"
+    },
+    {
+      "name": "ai_config_key_hint",
+      "value": "API-Schlüssel"
+    },
+    {
+      "name": "ai_config_model_hint",
+      "value": "Modellname (z.B. gpt-4o-mini)"
+    },
+    {
+      "name": "ai_profile_none",
+      "value": "Keine"
+    },
+    {
+      "name": "pf_visual",
+      "value": "Darstellung"
+    },
+    {
+      "name": "pf_layout",
+      "value": "Layout"
+    },
+    {
+      "name": "pf_status",
+      "value": "Statusleiste"
+    },
+    {
+      "name": "pf_controls",
+      "value": "Bedienung"
+    },
+    {
+      "name": "pf_a_bars",
+      "value": "Leisten ein-/ausblenden"
+    },
+    {
+      "name": "pf_orientation",
+      "value": "Bildschirmausrichtung"
+    },
+    {
+      "name": "pf_font_name",
+      "value": "Schriftname"
+    },
+    {
+      "name": "pf_text_bg_color",
+      "value": "Text- und Hintergrundfarbe"
+    },
+    {
+      "name": "pf_day",
+      "value": "Tag"
+    },
+    {
+      "name": "pf_night",
+      "value": "Nacht"
+    },
+    {
+      "name": "pf_system_brightness",
+      "value": "Systemhelligkeit"
+    },
+    {
+      "name": "pf_dict_lookup",
+      "value": "Auswahl im Wörterbuch öffnen"
+    },
+    {
+      "name": "pf_bluelight_f",
+      "value": "Blaufilter"
+    },
+    {
+      "name": "pf_select_off",
+      "value": "Textauswahl ist aus"
+    },
+    {
+      "name": "pf_text_align",
+      "value": "Textausrichtung"
+    },
+    {
+      "name": "pf_align_left",
+      "value": "Linke Seite"
+    },
+    {
+      "name": "pf_align_center",
+      "value": "Mitte"
+    },
+    {
+      "name": "pf_align_right",
+      "value": "Rechte Seite"
+    },
+    {
+      "name": "pf_align_justify",
+      "value": "Blocksatz"
+    },
+    {
+      "name": "pf_style",
+      "value": "Stile"
+    },
+    {
+      "name": "pf_style_doc",
+      "value": "Dokumentstile"
+    },
+    {
+      "name": "pf_style_user",
+      "value": "Benutzer-Stile"
+    },
+    {
+      "name": "pf_style_doc_user",
+      "value": "Dokument- + Benutzerstile"
+    },
+    {
+      "name": "pf_hyphen",
+      "value": "Automatische Silbentrennung"
+    },
+    {
+      "name": "pf_hyphen_lang",
+      "value": "Silbentrennungssprache"
+    },
+    {
+      "name": "pf_default_value",
+      "value": "Standardeinstellung"
+    },
+    {
+      "name": "pf_lang_zh",
+      "value": "Chinesisch"
+    },
+    {
+      "name": "pf_inline_notes",
+      "value": "Notizen im Text anzeigen (keine Fußnoten)"
+    },
+    {
+      "name": "pf_image_zoom",
+      "value": "Bildzoom aktivieren"
+    },
+    {
+      "name": "pf_image_scale",
+      "value": "Bildzoom-Stufe"
+    },
+    {
+      "name": "pf_fonts_hint",
+      "value": "Den Schriftordner in den Start-Einstellungen bearbeiten"
+    },
+    {
+      "name": "pf_none",
+      "value": "Keine"
+    },
+    {
+      "name": "pf_letter_spacing",
+      "value": "Zeilenabstand"
+    },
+    {
+      "name": "pf_para_spacing",
+      "value": "Absatzabstand"
+    },
+    {
+      "name": "pf_indent",
+      "value": "Erstzeileneinzug"
+    },
+    {
+      "name": "pf_page_margin",
+      "value": "Randbreite"
+    },
+    {
+      "name": "pf_side_top",
+      "value": "Oben"
+    },
+    {
+      "name": "pf_side_bottom",
+      "value": "Unten"
+    },
+    {
+      "name": "pf_side_left",
+      "value": "Linke Seite"
+    },
+    {
+      "name": "pf_side_right",
+      "value": "Rechte Seite"
+    },
+    {
+      "name": "pf_link_day",
+      "value": "Linkfarbe (Tag)"
+    },
+    {
+      "name": "pf_link_night",
+      "value": "Linkfarbe (Nacht)"
+    },
+    {
+      "name": "pf_tap_zone",
+      "value": "Tippbereich (Rand)"
+    },
+    {
+      "name": "pf_customize",
+      "value": "Benutzerdefinierter Wert"
+    },
+    {
+      "name": "pf_rest_remind",
+      "value": "Pausenerinnerung"
+    },
+    {
+      "name": "pf_never",
+      "value": "Nie"
+    },
+    {
+      "name": "pf_double_center",
+      "value": "Aktion bei Doppeltippen"
+    },
+    {
+      "name": "pf_fit_page",
+      "value": "Automatische Ausrichtung"
+    },
+    {
+      "name": "pf_crop_borders",
+      "value": "Weiße Ränder zuschneiden"
+    },
+    {
+      "name": "pf_scroll_speed",
+      "value": "Scrollgeschwindigkeit"
+    },
+    {
+      "name": "pf_auto_off",
+      "value": "Automatisch ausschalten (Min.)"
+    },
+    {
+      "name": "pf_antialias",
+      "value": "Anti-Aliasing-Stufe"
+    },
+    {
+      "name": "pf_dropcap",
+      "value": "Initialbuchstaben hervorheben"
+    },
+    {
+      "name": "pf_mirror",
+      "value": "Spiegelmodus (Teleprompter)"
+    },
+    {
+      "name": "pf_allow_select",
+      "value": "Textauswahl erlauben"
+    },
+    {
+      "name": "pf_perchar",
+      "value": "Nach Buchstaben auswählen (asiatisch)"
+    },
+    {
+      "name": "pf_edge_bright",
+      "value": "Helligkeit am linken Rand anpassen"
+    },
+    {
+      "name": "pf_zero_bright",
+      "value": "Helligkeit 0 erlauben"
+    },
+    {
+      "name": "pf_day_replace",
+      "value": "Bildweiß durch Hintergrund ersetzen (Tag)"
+    },
+    {
+      "name": "pf_amoled",
+      "value": "AMOLED-Nachtverbesserung"
+    },
+    {
+      "name": "pf_loop",
+      "value": "Zyklisches Blättern"
+    },
+    {
+      "name": "pf_vol_zoom",
+      "value": "Zoom mit Lautstärketasten"
+    },
+    {
+      "name": "pf_zoom_locked",
+      "value": "Gesperrte Seiten zoomen"
+    },
+    {
+      "name": "pf_back_confirm",
+      "value": "Schließen bei Zurück-Geste bestätigen"
+    },
+    {
+      "name": "pf_vibrate",
+      "value": "Bei Auswahlaktionen vibrieren"
+    },
+    {
+      "name": "pf_decode_thr",
+      "value": "Dekodierungs-Threads"
+    },
+    {
+      "name": "pf_draw_thr",
+      "value": "Zeichen-Threads"
+    },
+    {
+      "name": "pf_show_status",
+      "value": "Zeige Statusleiste"
+    },
+    {
+      "name": "pf_show_title",
+      "value": "Buchtitel oben anzeigen"
+    },
+    {
+      "name": "pf_show_progress",
+      "value": "Fortschrittslinie anzeigen"
+    },
+    {
+      "name": "pf_chapter_ticks",
+      "value": "Kapitelmarkierungen"
+    },
+    {
+      "name": "pf_sub_ticks",
+      "value": "Unterkapitelmarkierungen"
+    },
+    {
+      "name": "pf_show_time",
+      "value": "Uhrzeit anzeigen"
+    },
+    {
+      "name": "pf_show_battery",
+      "value": "Akku anzeigen"
+    },
+    {
+      "name": "pf_seek_nav",
+      "value": "Über Fortschrittsregler springen"
+    },
+    {
+      "name": "pf_show_bmbar",
+      "value": "Lesezeichenleiste anzeigen"
+    },
+    {
+      "name": "pf_musician",
+      "value": "Musikermodus"
+    },
+    {
+      "name": "pf_vert_flip",
+      "value": "Vertikal blättern"
+    },
+    {
+      "name": "pf_horz_flip",
+      "value": "Horizontal blättern"
+    },
+    {
+      "name": "pf_scale",
+      "value": "Fortschrittsskala"
+    },
+    {
+      "name": "pf_number",
+      "value": "Nummer"
+    },
+    {
+      "name": "pf_percent",
+      "value": "Prozent"
+    },
+    {
+      "name": "pf_chapter_fmt",
+      "value": "Kapitelformat"
+    },
+    {
+      "name": "pf_progress_h",
+      "value": "Zeilenhöhe"
+    },
+    {
+      "name": "pf_left_side",
+      "value": "Linke Seite"
+    },
+    {
+      "name": "pf_right_side",
+      "value": "Rechte Seite"
+    },
+    {
+      "name": "pf_top_side",
+      "value": "Oberseite"
+    },
+    {
+      "name": "pf_bottom_side",
+      "value": "Unterseite"
+    },
+    {
+      "name": "pf_vol_keys",
+      "value": "Lautstärketasten zum Blättern"
+    },
+    {
+      "name": "pf_invert_keys",
+      "value": "Tasten invertieren"
+    },
+    {
+      "name": "pf_enabled",
+      "value": "Aktiviert"
+    },
+    {
+      "name": "pf_disabled",
+      "value": "Deaktiviert"
+    },
+    {
+      "name": "pf_status_color",
+      "value": "Farbe (Tag)"
+    },
+    {
+      "name": "pf_font_default",
+      "value": "Standardschrift"
+    },
+    {
+      "name": "pf_font_serif",
+      "value": "Serif"
+    },
+    {
+      "name": "pf_font_sans",
+      "value": "Serifenlos"
+    },
+    {
+      "name": "pf_font_mono",
+      "value": "Monospace"
+    },
+    {
+      "name": "pf_confirm",
+      "value": "Bestätigen"
+    },
+    {
+      "name": "pf_close_book",
+      "value": "Dokument schließen"
+    },
+    {
+      "name": "reader_bm_panel",
+      "value": "Lesezeichen-Leiste"
+    },
+    {
+      "name": "bm_mode_book",
+      "value": "\\„Horizontales Blättern\\“ (Buch)"
+    },
+    {
+      "name": "bm_mode_scroll",
+      "value": "\\„Vertikales Blättern\\“"
+    },
+    {
+      "name": "bm_musician",
+      "value": "\\„Musiker\\“"
+    },
+    {
+      "name": "bm_rsvp",
+      "value": "▶▶ Schnelles Lesen (RSVP)"
+    },
+    {
+      "name": "bm_open_with",
+      "value": "Öffnen mit"
+    },
+    {
+      "name": "bm_open_with_unsupported",
+      "value": "„Öffnen mit“ wird unter HarmonyOS noch nicht unterstützt"
+    },
+    {
+      "name": "bm_send",
+      "value": "Datei senden"
+    },
+    {
+      "name": "bm_playlist",
+      "value": "Zur Wiedergabeliste hinzufügen"
+    },
+    {
+      "name": "bm_ai_intro",
+      "value": "✨ KI-Bucheinführung (Pro)"
+    },
+    {
+      "name": "bm_file_info",
+      "value": "ⓘ Dateiinfo"
+    },
+    {
+      "name": "bm_more_settings",
+      "value": "⋯ Weitere Einstellungen"
+    },
+    {
+      "name": "bm_pl_title",
+      "value": "Zur Wiedergabeliste hinzufügen"
+    },
+    {
+      "name": "bm_pl_empty",
+      "value": "Noch keine Wiedergabelisten"
+    },
+    {
+      "name": "bm_pl_new_hint",
+      "value": "Name der neuen Wiedergabeliste"
+    },
+    {
+      "name": "bm_pl_create",
+      "value": "Erstellen & hinzufügen"
+    },
+    {
+      "name": "bm_pl_added",
+      "value": "Zur Wiedergabeliste hinzugefügt"
+    },
+    {
+      "name": "bm_pl_exists",
+      "value": "Bereits in der Wiedergabeliste"
+    },
+    {
+      "name": "reading_note",
+      "value": "Lesezeichen mit Text"
+    },
+    {
+      "name": "note_edit_hint",
+      "value": "Notiz eingeben…"
+    },
+    {
+      "name": "note_edit_save",
+      "value": "Notiz speichern"
+    },
+    {
+      "name": "note_saved",
+      "value": "Notiz gespeichert"
+    },
+    {
+      "name": "incorrect_value",
+      "value": "Ungültiger Farbwert"
+    },
+    {
+      "name": "ai_intro_saving",
+      "value": "Einführung wird erstellt…"
+    },
+    {
+      "name": "ai_intro_save_note",
+      "value": "Als Notiz speichern"
+    },
+    {
+      "name": "bm_added",
+      "value": "Lesezeichen hinzugefügt"
+    },
+    {
+      "name": "bm_removed",
+      "value": "Lesezeichen entfernt"
+    },
+    {
+      "name": "fi_label_title",
+      "value": "Titel"
+    },
+    {
+      "name": "fi_label_author",
+      "value": "Autor"
+    },
+    {
+      "name": "fi_label_subject",
+      "value": "Thema"
+    },
+    {
+      "name": "fi_label_year",
+      "value": "Jahr"
+    },
+    {
+      "name": "fi_label_publisher",
+      "value": "Herausgeber"
+    },
+    {
+      "name": "fi_label_isbn",
+      "value": "ISBN"
+    },
+    {
+      "name": "fi_label_size",
+      "value": "Größe"
+    },
+    {
+      "name": "fi_label_format",
+      "value": "Format"
+    },
+    {
+      "name": "fi_label_pages",
+      "value": "Seiten"
+    },
+    {
+      "name": "fi_label_tags",
+      "value": "Tags"
+    },
+    {
+      "name": "fi_create_tag",
+      "value": "Tag erstellen"
+    },
+    {
+      "name": "fi_read",
+      "value": "Lesen!"
+    },
+    {
+      "name": "fi_tag_unsupported",
+      "value": "Tags werden noch nicht unterstützt"
+    },
+    {
+      "name": "fi_remote_source",
+      "value": "Quelle"
+    },
+    {
+      "name": "fast_bookmark",
+      "value": "Schnell-Lesezeichen"
+    },
+    {
+      "name": "bm_name_hint",
+      "value": "Name des Lesezeichens"
+    },
+    {
+      "name": "bm_share_bms",
+      "value": "Lesezeichen teilen"
+    },
+    {
+      "name": "bm_sort_pasc",
+      "value": "Nach Seite, aufsteigend"
+    },
+    {
+      "name": "bm_sort_pdesc",
+      "value": "Nach Seite, absteigend"
+    },
+    {
+      "name": "bm_sort_new",
+      "value": "Nach Zeit, neueste zuerst"
+    },
+    {
+      "name": "bm_sort_old",
+      "value": "Nach Zeit, älteste zuerst"
+    },
+    {
+      "name": "zoom_reflow_hint",
+      "value": "Das Layout dieses Buchs richtet sich nach der Schriftgröße – in den Lese-Einstellungen anpassen"
+    },
+    {
+      "name": "zoom_pdf_todo",
+      "value": "Der PDF-Zoom-Viewer folgt in einer späteren Version"
+    },
+    {
+      "name": "pro_upgrade_btn",
+      "value": "Pro-Funktionen freischalten"
+    },
+    {
+      "name": "pro_hint_locked",
+      "value": "Pro gesperrt — entsperren, um WebDAV-Synchronisierung, AI-Notizen und andere Pro-Funktionen zu genießen"
+    },
+    {
+      "name": "pro_toast_locked",
+      "value": "Pro-Funktion — bitte aktualisieren Sie zuerst"
+    },
+    {
+      "name": "pro_toast_purchased",
+      "value": "Kauf erfolgreich (IAP Stub) — Pro aktiviert"
+    },
+    {
+      "name": "pro_toast_restored",
+      "value": "Käufe wiederhergestellt (IAP Stub)"
+    },
+    {
+      "name": "pro_toast_purchased_real",
+      "value": "Kauf erfolgreich — Pro aktiviert"
+    },
+    {
+      "name": "pro_toast_restored_real",
+      "value": "Käufe wiederhergestellt — Pro aktiviert"
+    },
+    {
+      "name": "pro_toast_no_purchases",
+      "value": "Keine Käufe gefunden"
+    },
+    {
+      "name": "pro_iap_unavailable",
+      "value": "Huawei IAP ist auf diesem Gerät nicht verfügbar"
+    },
+    {
+      "name": "pro_toast_refunded",
+      "value": "Rückerstattung simuliert — Pro wieder gesperrt"
+    },
+    {
+      "name": "pro_stub_purchase_title",
+      "value": "Simulierter Kauf (IAP-Stub)"
+    },
+    {
+      "name": "pro_stub_purchase_msg",
+      "value": "Die Abrechnung ist in Debug-Builds NICHT integriert — dies ist ein STUB-Kauf.\n\nProdukt: Pro-Freischaltung (WebDAV-Sync, KI-Notizen, KI-Übersetzung, Online-Lesen, Notizexport, Lesestatistik)\nPreis: kostenlos (Stub)\n\nKauf bestätigen?"
+    },
+    {
+      "name": "pro_stub_buy",
+      "value": "Kaufen (Probegebot)"
+    },
+    {
+      "name": "pro_refund_title",
+      "value": "Rückerstattung simulieren (IAP-Probegebot)"
+    },
+    {
+      "name": "pro_refund_msg",
+      "value": "Dadurch wird Pro auf diesem Gerät erneut gesperrt (nur Debug). Fortfahren?"
+    },
+    {
+      "name": "pro_channel_local_key",
+      "value": "Lokaler Schlüssel"
+    },
+    {
+      "name": "pro_channel_huawei",
+      "value": "Huawei AppGallery"
+    },
+    {
+      "name": "pro_info_channel",
+      "value": "Entsperrt über: "
+    },
+    {
+      "name": "pro_info_time",
+      "value": "Gekauft: "
+    },
+    {
+      "name": "pro_info_order",
+      "value": "Bestellnr. (letzte 4): "
+    },
+    {
+      "name": "pro_manage_hint_hmos",
+      "value": "Käufe unter HUAWEI ID > Zahlungen und Käufe verwalten"
+    },
+    {
+      "name": "reader_reward_ad",
+      "value": "🎁 Video ansehen: 2 Std. werbefrei"
+    },
+    {
+      "name": "ads_reward_earned",
+      "value": "2 Stunden werbefrei"
+    },
+    {
+      "name": "ads_reward_unavailable",
+      "value": "Anzeige derzeit nicht verfügbar"
+    },
+    {
+      "name": "perm_tracking_consent",
+      "value": "Werbe-ID zur Anzeige relevanter Anzeigen"
+    },
+    {
+      "name": "recent_clear_all",
+      "value": "Alles löschen"
+    },
+    {
+      "name": "recent_clear_confirm",
+      "value": "Dokumenten-Verlauf löschen?"
+    },
+    {
+      "name": "star_date_added",
+      "value": "Datum hinzugefügt"
+    },
+    {
+      "name": "star_toolbar_filter",
+      "value": "Filter"
+    },
+    {
+      "name": "star_section_books",
+      "value": "Bücher"
+    },
+    {
+      "name": "bm_view_time",
+      "value": "Nach Zeit"
+    },
+    {
+      "name": "bm_view_book",
+      "value": "Nach Buch"
+    },
+    {
+      "name": "bm_cfg_quick",
+      "value": "Schnell-Lesezeichen anzeigen"
+    },
+    {
+      "name": "bm_cfg_exist",
+      "value": "Nur vorhandene Bücher"
+    },
+    {
+      "name": "bm_cfg_share",
+      "value": "Teilen"
+    },
+    {
+      "name": "page_mode_title",
+      "value": "Seitenlayout"
+    },
+    {
+      "name": "page_double_cover",
+      "value": "Cover, zwei Seiten"
+    },
+    {
+      "name": "page_half",
+      "value": "Halbe Seite"
+    },
+    {
+      "name": "page_rotate",
+      "value": "Drehen"
+    },
+    {
+      "name": "reader_tools",
+      "value": "Lesewerkzeuge"
+    },
+    {
+      "name": "reader_save_annotation",
+      "value": "Anmerkungen speichern"
+    },
+    {
+      "name": "reader_tts",
+      "value": "Vorlesen"
+    },
+    {
+      "name": "reader_tts_voice",
+      "value": "Stimme"
+    },
+    {
+      "name": "reader_tts_lang",
+      "value": "Sprache"
+    },
+    {
+      "name": "reader_keep_screen",
+      "value": "Bildschirm beim Lesen anlassen"
+    },
+    {
+      "name": "reader_bg_clear",
+      "value": "Hintergrund löschen"
+    },
+    {
+      "name": "reader_bg_alpha",
+      "value": "Hintergrunddeckkraft"
+    },
+    {
+      "name": "perm_download_reason",
+      "value": "Speichert heruntergeladene Bücher im öffentlichen Downloads-Ordner"
+    },
+    {
+      "name": "set_download_location",
+      "value": "Download-Speicherort"
+    },
+    {
+      "name": "set_dl_private",
+      "value": "Privater App-Ordner"
+    },
+    {
+      "name": "set_dl_public",
+      "value": "Öffentliche Downloads (nur Tablet/PC)"
+    },
+    {
+      "name": "set_dl_ask",
+      "value": "Nach jedem Download fragen"
+    },
+    {
+      "name": "set_dl_public_unsupported",
+      "value": "Dieses Gerät kann nicht in den öffentlichen Downloads-Ordner schreiben; „Auf Telefonspeicher exportieren“ verwenden"
+    },
+    {
+      "name": "set_dl_current_path",
+      "value": "Aktueller Pfad"
+    },
+    {
+      "name": "export_to_storage",
+      "value": "Auf Telefonspeicher exportieren"
+    },
+    {
+      "name": "export_remote_unavailable",
+      "value": "Dieses Buch zuerst lokal herunterladen"
+    },
+    {
+      "name": "export_done_fmt",
+      "value": "Gespeichert unter: %s"
+    },
+    {
+      "name": "export_library_zip",
+      "value": "Bibliothek als ZIP exportieren"
+    },
+    {
+      "name": "export_library_empty",
+      "value": "Die Bibliothek enthält noch keine heruntergeladenen Buchdateien"
+    },
+    {
+      "name": "storage_migrating",
+      "value": "Bibliothek wird organisiert…"
+    },
+    {
+      "name": "storage_migrate_done_fmt",
+      "value": "%d Bücher in die dauerhafte Bibliothek verschoben"
+    },
+    {
+      "name": "backup_include_secrets",
+      "value": "API-Schlüssel und Server-Passwörter einschließen (Klartext)"
+    },
+    {
+      "name": "backup_secrets_warn",
+      "value": "API-Schlüssel sowie Server- und Sync-Passwörter liegen im Backup im Klartext vor. Bewahren Sie die Datei an einem sicheren Ort auf."
+    },
+    {
+      "name": "backup_contents",
+      "value": "Backup-Inhalt: Einstellungen / Bibliothek & Tags / Lesezeichen & Notizen / Wiedergabelisten / Lesestatistik / KI-Konfiguration / Server / Sync-Konfiguration"
+    },
+    {
+      "name": "backup_restored_items_fmt",
+      "value": "Wiederhergestellt: %d Bücher, %d Lesezeichen, %d Notizen, %d Wiedergabelisten"
+    },
+    {
+      "name": "backup_too_new",
+      "value": "Dieses Backup stammt von einer neueren Version. Bitte zuerst die App aktualisieren."
+    },
+    {
+      "name": "set_webdict",
+      "value": "Web-Wörterbuch"
+    },
+    {
+      "name": "dict_default",
+      "value": "Standardwörterbuch"
+    },
+    {
+      "name": "dict_remember",
+      "value": "Letztes Wörterbuch merken (ohne Nachfragen direkt öffnen)"
+    },
+    {
+      "name": "dict_from_lang",
+      "value": "Ausgangssprache"
+    },
+    {
+      "name": "dict_to_lang",
+      "value": "Zielsprache"
+    },
+    {
+      "name": "dict_add",
+      "value": "Wörterbuch hinzufügen"
+    },
+    {
+      "name": "dict_add_search",
+      "value": "Suchmaschine hinzufügen"
+    },
+    {
+      "name": "dict_list",
+      "value": "Wörterbücher"
+    },
+    {
+      "name": "dict_search_list",
+      "value": "Suchmaschinen"
+    },
+    {
+      "name": "dict_name",
+      "value": "Name"
+    },
+    {
+      "name": "dict_url",
+      "value": "URL (%s = ausgewählter Text)"
+    },
+    {
+      "name": "dict_url_rule",
+      "value": "%s für den ausgewählten Text verwenden: 1 = Text, 2 = Ausgangssprache + Text, 3 = Ausgangssprache + Zielsprache + Text"
+    },
+    {
+      "name": "dict_invalid_url",
+      "value": "Die URL muss mit http(s):// beginnen und 1–3 %s-Platzhalter enthalten"
+    },
+    {
+      "name": "dict_name_empty",
+      "value": "Bitte einen Namen eingeben"
+    },
+    {
+      "name": "dict_duplicate_name",
+      "value": "Ein Eintrag mit diesem Namen existiert bereits"
+    },
+    {
+      "name": "dict_choose",
+      "value": "Wörterbuch auswählen"
+    },
+    {
+      "name": "dict_choose_search",
+      "value": "Suchmaschine wählen"
+    },
+    {
+      "name": "dict_manage",
+      "value": "Wörterbücher verwalten…"
+    },
+    {
+      "name": "dict_manage_hint",
+      "value": "Wörterbücher unter Einstellungen -> Allgemein -> Web-Wörterbuch verwalten"
+    },
+    {
+      "name": "dict_load_failed",
+      "value": "Seite konnte nicht geladen werden. Netzwerk oder URL prüfen."
+    },
+    {
+      "name": "dict_open_browser",
+      "value": "Im Browser öffnen"
+    },
+    {
+      "name": "dict_none_selected",
+      "value": "Zuerst etwas Text auswählen"
+    },
+    {
+      "name": "dict_restore_default",
+      "value": "Standard wiederherstellen"
+    },
+    {
+      "name": "dict_empty",
+      "value": "Kein Wörterbuch aktiviert. Unter Einstellungen -> Allgemein -> Web-Wörterbuch hinzufügen."
+    },
+    {
+      "name": "dict_edit",
+      "value": "Bearbeiten"
+    },
+    {
+      "name": "dict_delete",
+      "value": "Löschen"
+    },
+    {
+      "name": "dict_builtin",
+      "value": "Integriert"
+    },
+    {
+      "name": "dict_saved",
+      "value": "Gespeichert"
+    },
+    {
+      "name": "import_failed",
+      "value": "Import fehlgeschlagen"
+    },
+    {
+      "name": "opds_search_hint",
+      "value": "Katalog durchsuchen"
+    },
+    {
+      "name": "opds_search_title",
+      "value": "Suchen"
+    },
+    {
+      "name": "opds_next_page",
+      "value": "Nächste Seite"
+    },
+    {
+      "name": "opds_login_title",
+      "value": "Beim Katalog anmelden"
+    },
+    {
+      "name": "opds_login_user",
+      "value": "Benutzername"
+    },
+    {
+      "name": "opds_login_pass",
+      "value": "Passwort"
+    },
+    {
+      "name": "opds_login_remember",
+      "value": "Auf diesem Gerät merken"
+    },
+    {
+      "name": "opds_auth_failed",
+      "value": "Authentifizierung fehlgeschlagen"
+    },
+    {
+      "name": "opds_conn_failed",
+      "value": "Verbindung fehlgeschlagen. Netzwerk prüfen."
+    },
+    {
+      "name": "opds_trust_cert",
+      "value": "Vertraue selbstsigniertem Zertifikat"
+    },
+    {
+      "name": "opds_no_permission",
+      "value": "Keine Berechtigung (403)"
+    },
+    {
+      "name": "opds_not_found",
+      "value": "Katalog nicht gefunden (404)"
+    },
+    {
+      "name": "opds_http_failed",
+      "value": "Serverfehler: %d"
+    },
+    {
+      "name": "opds_download_failed",
+      "value": "Download fehlgeschlagen: %d"
+    },
+    {
+      "name": "opds_downloaded",
+      "value": "Heruntergeladen: %s"
+    },
+    {
+      "name": "opds_items_fmt",
+      "value": "%d Elemente"
+    },
+    {
+      "name": "opds_downloading_fmt",
+      "value": "%s wird heruntergeladen…"
+    },
+    {
+      "name": "reflow_progress",
+      "value": "Seite %d/%d wird umgebrochen…"
+    },
+    {
+      "name": "reflow_packing",
+      "value": "EPUB wird gepackt…"
+    },
+    {
+      "name": "reflow_cancel",
+      "value": "Abbrechen"
+    },
+    {
+      "name": "reflow_cancelled",
+      "value": "Umbrechen abgebrochen"
+    },
+    {
+      "name": "reflow_truncated",
+      "value": "Nur die ersten %d Seiten wurden umgebrochen"
+    },
+    {
+      "name": "reflow_failed",
+      "value": "Umbrechen fehlgeschlagen: %s"
+    },
+    {
+      "name": "reflow_done",
+      "value": "Umgebrochenes EPUB geöffnet"
+    },
+    {
+      "name": "reflow_scan_hint",
+      "value": "Gescannte Seiten haben keine Textebene; beim Umbrechen bleiben sie als Bilder erhalten"
+    },
+    {
+      "name": "page_rotate_content",
+      "value": "Seitendrehung"
+    },
+    {
+      "name": "page_rotate_unsupported",
+      "value": "Seitendrehung nur für Festlayout-Bücher im Einzelseitenmodus"
+    },
+    {
+      "name": "meta_edit_title",
+      "value": "Buchinformationen bearbeiten"
+    },
+    {
+      "name": "meta_edit_author",
+      "value": "Autor"
+    },
+    {
+      "name": "meta_edit_subject",
+      "value": "Thema"
+    },
+    {
+      "name": "meta_edit_keywords",
+      "value": "Schlüsselwörter"
+    },
+    {
+      "name": "meta_edit_series",
+      "value": "Reihe"
+    },
+    {
+      "name": "meta_edit_tags",
+      "value": "Tags (kommagetrennt)"
+    },
+    {
+      "name": "meta_edit_genre",
+      "value": "Genre"
+    },
+    {
+      "name": "meta_edit_hint",
+      "value": "Nur Regal-Anzeige; die Buchdatei wird nicht verändert"
+    },
+    {
+      "name": "meta_saved",
+      "value": "Gespeichert"
+    },
+    {
+      "name": "meta_save_failed",
+      "value": "Speichern fehlgeschlagen; die Originaldatei ist unverändert"
+    },
+    {
+      "name": "replace_tts_tab",
+      "value": "Lese-Ersetzung"
+    },
+    {
+      "name": "replace_rule_from",
+      "value": "Suche"
+    },
+    {
+      "name": "replace_rule_to",
+      "value": "Ersetzen durch"
+    },
+    {
+      "name": "replace_rule_regex",
+      "value": "Regulärer Ausdruck"
+    },
+    {
+      "name": "replace_rule_invalid",
+      "value": "Ungültige Regel (leer oder fehlerhafter Regex)"
+    },
+    {
+      "name": "replace_add_rule",
+      "value": "+ Regel hinzufügen"
+    },
+    {
+      "name": "replace_edit_rule",
+      "value": "Regel bearbeiten"
+    },
+    {
+      "name": "replace_import",
+      "value": "Importieren ..."
+    },
+    {
+      "name": "replace_export",
+      "value": "Exportieren ..."
+    },
+    {
+      "name": "replace_reset",
+      "value": "Zurücksetzen"
+    },
+    {
+      "name": "replace_rule_hint",
+      "value": "Regeln werden vor dem Lesen auf gesprochenen/geteilten Text angewendet."
+    },
+    {
+      "name": "replace_exported",
+      "value": "Regeln exportiert"
+    },
+    {
+      "name": "replace_imported",
+      "value": "%d Regeln importiert (%d übersprungen)"
+    },
+    {
+      "name": "shortcut_continue",
+      "value": "Weiterlesen"
+    },
+    {
+      "name": "shortcut_tts",
+      "value": "Letztes Buch vorlesen"
+    },
+    {
+      "name": "shortcut_search",
+      "value": "Bibliothek durchsuchen"
+    },
+    {
+      "name": "shortcut_settings",
+      "value": "Leseeinstellungen"
+    },
+    {
+      "name": "shortcut_no_recent",
+      "value": "Noch kein zuletzt gelesenes Buch"
+    },
+    {
+      "name": "tts_sleep",
+      "value": "Einschlaftimer"
+    },
+    {
+      "name": "tts_sleep_off",
+      "value": "Aus"
+    },
+    {
+      "name": "tts_sleep_done",
+      "value": "Einschlaftimer beendet, Vorlesen gestoppt"
+    },
+    {
+      "name": "lib_batch_tag",
+      "value": "Stapel-Tags"
+    },
+    {
+      "name": "batch_delete_confirm_fmt",
+      "value": "%1$d Buch/Bücher und deren Dateien löschen? Dies kann nicht rückgängig gemacht werden."
+    },
+    {
+      "name": "batch_delete_done_fmt",
+      "value": "Gelöscht: %1$d (Dateien %2$d, fehlgeschlagen %3$d)"
+    },
+    {
+      "name": "batch_tag_done_fmt",
+      "value": "%2$d Tag(s) zu %1$d Buch/Büchern hinzugefügt"
+    },
+    {
+      "name": "batch_tag_target_fmt",
+      "value": "%1$d ausgewählt"
+    },
+    {
+      "name": "batch_tag_apply_fmt",
+      "value": "%1$d Tag(s) anwenden"
+    },
+    {
+      "name": "ann_square",
+      "value": "Rahmen"
+    },
+    {
+      "name": "ann_circle",
+      "value": "Kreis"
+    },
+    {
+      "name": "ann_line",
+      "value": "Linie"
+    },
+    {
+      "name": "ann_stamp",
+      "value": "Stempel"
+    },
+    {
+      "name": "ann_shape",
+      "value": "Formen"
+    },
+    {
+      "name": "ann_stamp_name",
+      "value": "Stempeltext"
+    },
+    {
+      "name": "shape_not_pdf",
+      "value": "Formen erfordern ein PDF-Dokument"
+    },
+    {
+      "name": "shape_failed",
+      "value": "Anmerkung konnte nicht hinzugefügt werden"
+    },
+    {
+      "name": "shape_rot_hint",
+      "value": "Vor dem Zeichnen von Formen die Seitendrehung ausschalten"
+    },
+    {
+      "name": "zoom_mode_hint",
+      "value": "Zoom nur im horizontalen Einzelseitenmodus"
+    },
+    {
+      "name": "dav_new_dir",
+      "value": "Neue Ordner"
+    },
+    {
+      "name": "dav_upload",
+      "value": "Hochladen"
+    },
+    {
+      "name": "dav_refresh",
+      "value": "Aktualisieren"
+    },
+    {
+      "name": "dav_working",
+      "value": "Wird ausgeführt…"
+    },
+    {
+      "name": "dav_uploading",
+      "value": "%s wird hochgeladen…"
+    },
+    {
+      "name": "dav_uploaded",
+      "value": "%s hochgeladen"
+    },
+    {
+      "name": "dav_upload_failed",
+      "value": "Hochladen fehlgeschlagen"
+    },
+    {
+      "name": "dav_bad_name",
+      "value": "Name darf / oder \\ nicht enthalten"
+    },
+    {
+      "name": "dav_dir_created",
+      "value": "Ordner erstellt"
+    },
+    {
+      "name": "dav_renamed",
+      "value": "Umbenannt"
+    },
+    {
+      "name": "dav_deleted_n",
+      "value": "%d Element(e) gelöscht"
+    },
+    {
+      "name": "dav_confirm_delete",
+      "value": "%d Element(e) löschen? Dateien in einem Ordner werden ebenfalls gelöscht."
+    },
+    {
+      "name": "dav_delete_dir",
+      "value": "Diesen Ordner löschen"
+    },
+    {
+      "name": "share_title",
+      "value": "Teilen"
+    },
+    {
+      "name": "share_page_image",
+      "value": "Seite als Bild"
+    },
+    {
+      "name": "share_book_file",
+      "value": "Buchdatei"
+    },
+    {
+      "name": "share_text",
+      "value": "Titel und Fortschritt"
+    },
+    {
+      "name": "share_failed",
+      "value": "Teilen fehlgeschlagen, bitte erneut versuchen"
+    }
+  ]
+}

@@ -130,6 +130,30 @@ export async function unhideRecentBook(ctx: Context, path: string): Promise<void
   }
 }
 
+/** 0.9.75 P1: restore un-hides every path present in the backup. */
+export async function unhideRecentBooks(ctx: Context, paths: string[]): Promise<void> {
+  if (paths.length === 0) {
+    return;
+  }
+  try {
+    const prefs = await getPrefs(ctx);
+    const h = await getHiddenList(ctx);
+    const out: string[] = [];
+    for (let i = 0; i < h.length; i++) {
+      if (paths.indexOf(h[i]) < 0) {
+        out.push(h[i]);
+      }
+    }
+    if (out.length === h.length) {
+      return;
+    }
+    await prefs.put(KEY_HIDDEN, JSON.stringify(out));
+    await prefs.flush();
+  } catch (e) {
+    console.error('[Progress] unhideRecentBooks failed');
+  }
+}
+
 /** 清空: hide every book currently in the store (progress preserved); dead
  * hidden paths (books already gone) are pruned. Returns the list size. */
 export async function clearRecentBooks(ctx: Context): Promise<number> {

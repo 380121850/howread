@@ -1,0 +1,4092 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "HowRead エントリーモジュール"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "HarmonyOS 用 HowRead リーダー"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "HowRead"
+    },
+    {
+      "name": "tab_home",
+      "value": "ホーム"
+    },
+    {
+      "name": "tab_library",
+      "value": "本棚"
+    },
+    {
+      "name": "drawer_library",
+      "value": "ファイル"
+    },
+    {
+      "name": "tab_my_files",
+      "value": "ファイル"
+    },
+    {
+      "name": "tab_prefs",
+      "value": "設定"
+    },
+    {
+      "name": "form_recent_label",
+      "value": "最近の本"
+    },
+    {
+      "name": "form_recent_desc",
+      "value": "ホーム画面から続きを読む"
+    },
+    {
+      "name": "drawer_recent",
+      "value": "最近開いたファイル"
+    },
+    {
+      "name": "drawer_opds",
+      "value": "オンラインの本"
+    },
+    {
+      "name": "drawer_bookmarks",
+      "value": "ブックマーク & ノート"
+    },
+    {
+      "name": "drawer_settings",
+      "value": "設定"
+    },
+    {
+      "name": "drawer_about",
+      "value": "について"
+    },
+    {
+      "name": "drawer_night",
+      "value": "夜間モード"
+    },
+    {
+      "name": "drawer_exit",
+      "value": "アプリ終了"
+    },
+    {
+      "name": "common_cancel",
+      "value": "キャンセル"
+    },
+    {
+      "name": "common_ok",
+      "value": "OK"
+    },
+    {
+      "name": "common_save",
+      "value": "保存"
+    },
+    {
+      "name": "common_delete",
+      "value": "削除"
+    },
+    {
+      "name": "ann_panel_title",
+      "value": "注釈"
+    },
+    {
+      "name": "ann_empty",
+      "value": "(この本には注釈がありません。テキストを選択してハイライト/ノートを追加)"
+    },
+    {
+      "name": "ann_scan",
+      "value": "注釈をスキャン中..."
+    },
+    {
+      "name": "menu_annotations",
+      "value": "注釈リスト"
+    },
+    {
+      "name": "menu_thumbs",
+      "value": "ページサムネイル"
+    },
+    {
+      "name": "menu_history",
+      "value": "最後の位置に戻る"
+    },
+    {
+      "name": "menu_history_empty",
+      "value": "以前の読書位置はありません"
+    },
+    {
+      "name": "menu_split_on",
+      "value": "ページ分割: オン"
+    },
+    {
+      "name": "menu_split_off",
+      "value": "ページ分割: オフ"
+    },
+    {
+      "name": "menu_contrast",
+      "value": "コントラスト"
+    },
+    {
+      "name": "thumb_title",
+      "value": "ページサムネイル"
+    },
+    {
+      "name": "thumb_rendering",
+      "value": "サムネイルを描画中..."
+    },
+    {
+      "name": "thumb_empty",
+      "value": "(サムネイルなし)"
+    },
+    {
+      "name": "thumb_prev",
+      "value": "◀ 前のグループ"
+    },
+    {
+      "name": "thumb_next",
+      "value": "次のグループ ▶"
+    },
+    {
+      "name": "lock_biometric",
+      "value": "生体認証でロック解除"
+    },
+    {
+      "name": "pref_tab_top",
+      "value": "上部"
+    },
+    {
+      "name": "pref_tab_bottom",
+      "value": "下部"
+    },
+    {
+      "name": "pref_topbar_info",
+      "value": "上部バーの時計/バッテリー:"
+    },
+    {
+      "name": "pref_biometric",
+      "value": "生体認証ロック解除:"
+    },
+    {
+      "name": "pref_biometric_na",
+      "value": "(未対応または未登録)"
+    },
+    {
+      "name": "dav_up",
+      "value": "⬆ 親ディレクトリ"
+    },
+    {
+      "name": "shared_saved",
+      "value": "共有テキストを本として保存しました"
+    },
+    {
+      "name": "biom_title",
+      "value": "HowRead のロックを解除"
+    },
+    {
+      "name": "biom_na",
+      "value": "生体認証を利用できません"
+    },
+    {
+      "name": "form_tts_label",
+      "value": "TTS 再生"
+    },
+    {
+      "name": "form_tts_desc",
+      "value": "音声読み上げの再生を制御"
+    },
+    {
+      "name": "biom_fail",
+      "value": "検証に失敗しました"
+    },
+    {
+      "name": "about_based",
+      "value": "Android 版から移植"
+    },
+    {
+      "name": "about_brand",
+      "value": "HowRead"
+    },
+    {
+      "name": "about_engine",
+      "value": "MuPDF 1.23.7 エンジン · マルチフォーマット読書"
+    },
+    {
+      "name": "about_version",
+      "value": "HarmonyOS 版 1.0.0"
+    },
+    {
+      "name": "action_fullscreen",
+      "value": "全画面"
+    },
+    {
+      "name": "action_next_page",
+      "value": "次のページ"
+    },
+    {
+      "name": "action_prev_page",
+      "value": "前のページ"
+    },
+    {
+      "name": "ai_config_title",
+      "value": "AI モデル"
+    },
+    {
+      "name": "ai_intro_book",
+      "value": "AI による本の紹介"
+    },
+    {
+      "name": "ai_intro_generating",
+      "value": "紹介を生成中…"
+    },
+    {
+      "name": "ai_intro_saved",
+      "value": "AI 紹介をノートに保存しました"
+    },
+    {
+      "name": "ai_intro_title",
+      "value": "AI 紹介"
+    },
+    {
+      "name": "ai_key",
+      "value": "APIキー"
+    },
+    {
+      "name": "ai_list_models",
+      "value": "モデルを一覧表示"
+    },
+    {
+      "name": "ai_max_tokens",
+      "value": "最大トークン数"
+    },
+    {
+      "name": "ai_model",
+      "value": "モデル"
+    },
+    {
+      "name": "ai_models_failed",
+      "value": "モデルの一覧取得に失敗しました"
+    },
+    {
+      "name": "ai_models_failed2",
+      "value": "モデルの一覧取得に失敗: "
+    },
+    {
+      "name": "ai_models_found",
+      "value": "見つかりました: "
+    },
+    {
+      "name": "ai_not_configured",
+      "value": "先に設定で AI モデルを設定してください"
+    },
+    {
+      "name": "ai_notes",
+      "value": "AI ノート"
+    },
+    {
+      "name": "ai_notes_empty",
+      "value": "(まだありません。テキストを選択して AI に送信するか、AI 翻訳を使用)"
+    },
+    {
+      "name": "ai_openai_compat",
+      "value": "OpenAI互換"
+    },
+    {
+      "name": "ai_protocol",
+      "value": "プロトコル"
+    },
+    {
+      "name": "ai_provider",
+      "value": "プロバイダー"
+    },
+    {
+      "name": "ai_request_failed",
+      "value": "リクエスト失敗: "
+    },
+    {
+      "name": "ai_requesting",
+      "value": "モデルを要求中…"
+    },
+    {
+      "name": "ai_saved",
+      "value": "AI 設定を保存しました"
+    },
+    {
+      "name": "ai_test_failed2",
+      "value": "テスト失敗: "
+    },
+    {
+      "name": "ai_test_hint",
+      "value": "テスト用のテキストを入力してください"
+    },
+    {
+      "name": "ai_thinking",
+      "value": "思考モード（推論を表示、デフォルトでオフ）"
+    },
+    {
+      "name": "ai_url",
+      "value": "API URL"
+    },
+    {
+      "name": "aichat_answer",
+      "value": "AIの答え"
+    },
+    {
+      "name": "aichat_answer_hint",
+      "value": "(「送信」をタップするとモデルの回答がここに表示されます)"
+    },
+    {
+      "name": "aichat_no_text",
+      "value": "先にテキストを入力または貼り付けてください"
+    },
+    {
+      "name": "aichat_not_configured",
+      "value": "先に「設定 - 一般」で AI モデルを設定してください"
+    },
+    {
+      "name": "aichat_not_configured2",
+      "value": "AI モデルが設定されていません。先に「設定 - 一般」で API 情報を入力してください"
+    },
+    {
+      "name": "aichat_q",
+      "value": "Q: "
+    },
+    {
+      "name": "aichat_question_example",
+      "value": "例: この文章はどういう意味ですか？"
+    },
+    {
+      "name": "aichat_question_hint",
+      "value": "あなたの質問（任意、空 = テキストの説明）"
+    },
+    {
+      "name": "aichat_saved",
+      "value": "ノートに保存しました"
+    },
+    {
+      "name": "aichat_send",
+      "value": "送信"
+    },
+    {
+      "name": "aichat_text_hint",
+      "value": "選択したテキスト（編集可能）"
+    },
+    {
+      "name": "aichat_text_placeholder",
+      "value": "テキストを入力または貼り付け…"
+    },
+    {
+      "name": "aichat_title",
+      "value": "AI 質問応答"
+    },
+    {
+      "name": "anim_curl",
+      "value": "めくり（カール）"
+    },
+    {
+      "name": "anim_fade",
+      "value": "フェード"
+    },
+    {
+      "name": "anim_slide",
+      "value": "スライド"
+    },
+    {
+      "name": "ann_highlight",
+      "value": "ハイライト"
+    },
+    {
+      "name": "ann_ink",
+      "value": "インク"
+    },
+    {
+      "name": "app_cache_manage",
+      "value": "キャッシュ管理"
+    },
+    {
+      "name": "cache_calculating",
+      "value": "キャッシュ使用量を計算中..."
+    },
+    {
+      "name": "cache_usage_online",
+      "value": "オンライン読書キャッシュ: "
+    },
+    {
+      "name": "cache_usage_convert",
+      "value": "変換キャッシュ: "
+    },
+    {
+      "name": "cache_usage_temp",
+      "value": "一時ファイル: "
+    },
+    {
+      "name": "cache_usage_runtime",
+      "value": "アプリ実行キャッシュ: "
+    },
+    {
+      "name": "cache_usage_total",
+      "value": "合計: "
+    },
+    {
+      "name": "cache_size_limit",
+      "value": "キャッシュサイズ上限 (MB)"
+    },
+    {
+      "name": "cache_clear_all",
+      "value": "すべてのキャッシュを消去"
+    },
+    {
+      "name": "cache_clear_warn",
+      "value": "オンライン読書キャッシュ、変換キャッシュ、一時ファイル、実行キャッシュを削除しますか？\n本のファイルと設定は影響を受けません。"
+    },
+    {
+      "name": "cache_save_limit",
+      "value": "上限を保存"
+    },
+    {
+      "name": "cache_cleared",
+      "value": "キャッシュを消去しました"
+    },
+    {
+      "name": "cache_limit_invalid",
+      "value": "無効な上限値"
+    },
+    {
+      "name": "cache_limit_saved",
+      "value": "キャッシュ上限を保存しました"
+    },
+    {
+      "name": "backup_import",
+      "value": "インポート"
+    },
+    {
+      "name": "backup_migrate",
+      "value": "移行"
+    },
+    {
+      "name": "msg_migration",
+      "value": "データを移行するには、HowRead フォルダを別の端末に転送してください。"
+    },
+    {
+      "name": "msg_backup_warn",
+      "value": "移行の前にエクスポート（バックアップ）をおすすめします。"
+    },
+    {
+      "name": "migrate_start",
+      "value": "移行を開始"
+    },
+    {
+      "name": "migrate_from_hint",
+      "value": "元パスのプレフィックス"
+    },
+    {
+      "name": "migrate_to_hint",
+      "value": "対象パスのプレフィックス"
+    },
+    {
+      "name": "migrate_invalid",
+      "value": "パスは絶対パスで、互いに異なる必要があります"
+    },
+    {
+      "name": "migrate_done_fmt",
+      "value": "%d 件を移行しました"
+    },
+    {
+      "name": "backup_exported",
+      "value": "エクスポート済み: "
+    },
+    {
+      "name": "backup_import_warn",
+      "value": "インポートすると現在の設定、本棚、ブックマークが置き換えられます。続行しますか？"
+    },
+    {
+      "name": "backup_restored_fmt",
+      "value": "復元: %d 冊（ブックマーク付き）"
+    },
+    {
+      "name": "set_audio_folder",
+      "value": "オーディオブックフォルダ"
+    },
+    {
+      "name": "backup_export",
+      "value": "エクスポート"
+    },
+    {
+      "name": "backup_invalid",
+      "value": "無効なバックアップファイル"
+    },
+    {
+      "name": "backup_restore",
+      "value": "バックアップを復元"
+    },
+    {
+      "name": "backup_restore_failed",
+      "value": "復元に失敗しました（先にエクスポートしてください）"
+    },
+    {
+      "name": "bm_empty_index",
+      "value": "ブックマークはまだありません。リーダーで 🔖 をタップして追加"
+    },
+    {
+      "name": "bm_no_match",
+      "value": "一致なし"
+    },
+    {
+      "name": "bm_search_placeholder",
+      "value": "ブックマークを検索..."
+    },
+    {
+      "name": "bookmarks_empty",
+      "value": "ブックマークはまだありません"
+    },
+    {
+      "name": "bookmarks_empty_alt",
+      "value": "ブックマークはまだありません。リーダーで \\u{1F516} をタップして追加"
+    },
+    {
+      "name": "browse_books",
+      "value": "読み取り可能なファイル"
+    },
+    {
+      "name": "browse_delete",
+      "value": "削除"
+    },
+    {
+      "name": "browse_empty",
+      "value": "空のフォルダ"
+    },
+    {
+      "name": "browse_files",
+      "value": "ファイル / フォルダ"
+    },
+    {
+      "name": "browse_folder_name",
+      "value": "フォルダ名"
+    },
+    {
+      "name": "browse_grid_btn",
+      "value": "グリッド"
+    },
+    {
+      "name": "browse_imported",
+      "value": "インポートした本（ライブラリ）"
+    },
+    {
+      "name": "browse_library_folder",
+      "value": "ライブラリフォルダ"
+    },
+    {
+      "name": "browse_list_btn",
+      "value": "リスト"
+    },
+    {
+      "name": "browse_new_folder",
+      "value": "新しいフォルダー"
+    },
+    {
+      "name": "browse_opds",
+      "value": "オンラインカタログ（OPDS）"
+    },
+    {
+      "name": "browse_open",
+      "value": "\\u{1F4C4} 開く"
+    },
+    {
+      "name": "browse_rename",
+      "value": "名前の変更"
+    },
+    {
+      "name": "browse_search_docs",
+      "value": "すべての文書を検索"
+    },
+    {
+      "name": "browser_unavailable",
+      "value": "ブラウザを開けません"
+    },
+    {
+      "name": "card_starred",
+      "value": "★ お気に入り"
+    },
+    {
+      "name": "chip_all",
+      "value": "すべて"
+    },
+    {
+      "name": "chip_finished",
+      "value": "完了"
+    },
+    {
+      "name": "chip_playlist",
+      "value": "プレイリスト"
+    },
+    {
+      "name": "chip_reading",
+      "value": "読書中"
+    },
+    {
+      "name": "chip_star_off",
+      "value": "☆ お気に入り"
+    },
+    {
+      "name": "chip_star_on",
+      "value": "★ お気に入り"
+    },
+    {
+      "name": "chip_unread",
+      "value": "未読"
+    },
+    {
+      "name": "common_account",
+      "value": "アカウント"
+    },
+    {
+      "name": "common_add",
+      "value": "追加する"
+    },
+    {
+      "name": "common_apply",
+      "value": "適用"
+    },
+    {
+      "name": "common_close",
+      "value": "閉じる"
+    },
+    {
+      "name": "common_confirm",
+      "value": "OK"
+    },
+    {
+      "name": "common_create",
+      "value": "作成"
+    },
+    {
+      "name": "common_default",
+      "value": "デフォルト"
+    },
+    {
+      "name": "common_done",
+      "value": "完了"
+    },
+    {
+      "name": "common_download",
+      "value": "ダウンロード"
+    },
+    {
+      "name": "common_empty",
+      "value": "内容なし"
+    },
+    {
+      "name": "common_exit",
+      "value": "アプリ終了"
+    },
+    {
+      "name": "common_export_failed",
+      "value": "エクスポートに失敗しました"
+    },
+    {
+      "name": "common_load_failed",
+      "value": "読み込みに失敗しました"
+    },
+    {
+      "name": "common_loading",
+      "value": "読み込み中…"
+    },
+    {
+      "name": "common_more",
+      "value": "さらに"
+    },
+    {
+      "name": "common_name",
+      "value": "名前"
+    },
+    {
+      "name": "common_new",
+      "value": "新規"
+    },
+    {
+      "name": "common_new_name",
+      "value": "新しい名前"
+    },
+    {
+      "name": "common_off",
+      "value": "オフ"
+    },
+    {
+      "name": "common_on",
+      "value": "オン"
+    },
+    {
+      "name": "common_open",
+      "value": "開く"
+    },
+    {
+      "name": "common_password",
+      "value": "パスワード"
+    },
+    {
+      "name": "common_refresh",
+      "value": "更新"
+    },
+    {
+      "name": "common_rename",
+      "value": "名前の変更"
+    },
+    {
+      "name": "common_reset",
+      "value": "リセット"
+    },
+    {
+      "name": "restore_default_config",
+      "value": "デフォルト設定を復元"
+    },
+    {
+      "name": "common_save_failed",
+      "value": "保存に失敗しました"
+    },
+    {
+      "name": "common_search",
+      "value": "検索"
+    },
+    {
+      "name": "common_switch",
+      "value": "切替"
+    },
+    {
+      "name": "common_test_connection",
+      "value": "接続テスト"
+    },
+    {
+      "name": "common_test_failed",
+      "value": "テストに失敗しました"
+    },
+    {
+      "name": "common_unknown",
+      "value": "不明"
+    },
+    {
+      "name": "common_unlock",
+      "value": "ロック解除"
+    },
+    {
+      "name": "dash_empty",
+      "value": "内容なし、または読み込みに失敗しました"
+    },
+    {
+      "name": "dash_no_bookmarks",
+      "value": "ブックマークもノートもありません"
+    },
+    {
+      "name": "dav_add",
+      "value": "WebDAV サーバーを追加"
+    },
+    {
+      "name": "dav_cloud_title",
+      "value": "☁ WebDAV ドライブ"
+    },
+    {
+      "name": "dav_deleted",
+      "value": "WebDAV サーバーを削除しました"
+    },
+    {
+      "name": "dav_download_error",
+      "value": "ダウンロードエラー"
+    },
+    {
+      "name": "dav_download_failed",
+      "value": "ダウンロード失敗: "
+    },
+    {
+      "name": "dav_downloaded",
+      "value": "ダウンロード済み: "
+    },
+    {
+      "name": "dav_edit",
+      "value": "WebDAV サーバーを編集"
+    },
+    {
+      "name": "dav_name_hint",
+      "value": "名前"
+    },
+    {
+      "name": "dav_none",
+      "value": "サーバーはまだありません"
+    },
+    {
+      "name": "dav_saved",
+      "value": "WebDAV サーバーを保存しました"
+    },
+    {
+      "name": "dav_up_dir",
+      "value": "⬆ 親フォルダ"
+    },
+    {
+      "name": "dav_url_required",
+      "value": "WebDAV URL は空にできません"
+    },
+    {
+      "name": "drawer_config",
+      "value": "プロファイル"
+    },
+    {
+      "name": "drawer_exit_app",
+      "value": "アプリを終了"
+    },
+    {
+      "name": "drawer_tagline",
+      "value": "読む価値あり、よく読みましょう"
+    },
+    {
+      "name": "export_hint",
+      "value": "ブックマークと AI ノートを位置と日時付きで含む"
+    },
+    {
+      "name": "export_title",
+      "value": "ノートとブックマークをエクスポート"
+    },
+    {
+      "name": "font_mono",
+      "value": "モノ"
+    },
+    {
+      "name": "font_sans",
+      "value": "サンセリフ"
+    },
+    {
+      "name": "font_serif",
+      "value": "セリフ"
+    },
+    {
+      "name": "info_failed",
+      "value": "文書情報を取得できませんでした"
+    },
+    {
+      "name": "jump_go",
+      "value": "Go"
+    },
+    {
+      "name": "jump_title",
+      "value": "ページに移動"
+    },
+    {
+      "name": "lang_auto",
+      "value": "自動検出"
+    },
+    {
+      "name": "lang_de",
+      "value": "ドイツ語"
+    },
+    {
+      "name": "lang_en",
+      "value": "英語"
+    },
+    {
+      "name": "lang_es",
+      "value": "スペイン語"
+    },
+    {
+      "name": "lang_fr",
+      "value": "フランス語"
+    },
+    {
+      "name": "lang_ja",
+      "value": "日本語"
+    },
+    {
+      "name": "lang_ru",
+      "value": "ロシア語"
+    },
+    {
+      "name": "lang_zh",
+      "value": "中国語"
+    },
+    {
+      "name": "lib_empty",
+      "value": "読書履歴はまだありません"
+    },
+    {
+      "name": "lib_empty_import",
+      "value": "読書履歴はまだありません。＋ をタップして本をインポート"
+    },
+    {
+      "name": "lib_filter",
+      "value": "フィルタ"
+    },
+    {
+      "name": "lib_import",
+      "value": "書籍をインポート"
+    },
+    {
+      "name": "lib_select_all",
+      "value": "全て選択"
+    },
+    {
+      "name": "lib_tags",
+      "value": "タグ"
+    },
+    {
+      "name": "lock_placeholder",
+      "value": "パスコード"
+    },
+    {
+      "name": "lock_title",
+      "value": "アプリはロックされています。パスコードを入力"
+    },
+    {
+      "name": "menu_mark_finished",
+      "value": "読了にする"
+    },
+    {
+      "name": "menu_mark_reading",
+      "value": "読書中にマーク"
+    },
+    {
+      "name": "menu_mark_unread",
+      "value": "未読にする（進捗を消去）"
+    },
+    {
+      "name": "menu_rsvp",
+      "value": "⚡ 速度読書"
+    },
+    {
+      "name": "menu_settings",
+      "value": "⚙ 設定"
+    },
+    {
+      "name": "menu_star",
+      "value": "スター"
+    },
+    {
+      "name": "menu_tts",
+      "value": "🔊 TTS"
+    },
+    {
+      "name": "menu_unstar",
+      "value": "スターを外す"
+    },
+    {
+      "name": "mode_horizontal",
+      "value": "水平"
+    },
+    {
+      "name": "mode_vertical",
+      "value": "垂直"
+    },
+    {
+      "name": "opds_add",
+      "value": "OPDS カタログを追加"
+    },
+    {
+      "name": "opds_back",
+      "value": "戻る"
+    },
+    {
+      "name": "opds_custom",
+      "value": "カスタム OPDS URL"
+    },
+    {
+      "name": "opds_deleted",
+      "value": "OPDS カタログを削除しました"
+    },
+    {
+      "name": "opds_edit",
+      "value": "OPDS カタログを編集"
+    },
+    {
+      "name": "opds_name_hint",
+      "value": "名前（例: Project Gutenberg）"
+    },
+    {
+      "name": "opds_none",
+      "value": "カタログはまだありません"
+    },
+    {
+      "name": "opds_saved",
+      "value": "OPDS カタログを保存しました"
+    },
+    {
+      "name": "opds_star_title",
+      "value": "★ OPDS カタログ"
+    },
+    {
+      "name": "opds_title",
+      "value": "OPDS カタログ"
+    },
+    {
+      "name": "opds_url_required",
+      "value": "OPDS URL は空にできません"
+    },
+    {
+      "name": "orient_auto",
+      "value": "自動"
+    },
+    {
+      "name": "orient_landscape",
+      "value": "横"
+    },
+    {
+      "name": "orient_portrait",
+      "value": "縦"
+    },
+    {
+      "name": "page_double",
+      "value": "見開き"
+    },
+    {
+      "name": "page_music",
+      "value": "音楽"
+    },
+    {
+      "name": "page_single",
+      "value": "単一"
+    },
+    {
+      "name": "pl_add",
+      "value": "プレイリストに追加する"
+    },
+    {
+      "name": "pl_already",
+      "value": "すでにこのプレイリストにあります"
+    },
+    {
+      "name": "pl_created_added",
+      "value": "作成して追加しました"
+    },
+    {
+      "name": "pl_delete",
+      "value": "プレイリストを削除"
+    },
+    {
+      "name": "pl_empty",
+      "value": "プレイリストはまだありません。下で作成してください"
+    },
+    {
+      "name": "pl_new_add",
+      "value": "新しいプレイリストを作成して追加"
+    },
+    {
+      "name": "pl_new_name",
+      "value": "新しいプレイリスト名"
+    },
+    {
+      "name": "pl_no_items",
+      "value": "このプレイリストに本はありません"
+    },
+    {
+      "name": "pl_not_in_library",
+      "value": "この本はライブラリにありません"
+    },
+    {
+      "name": "pl_play_first",
+      "value": "先に再生"
+    },
+    {
+      "name": "pl_title",
+      "value": "プレイリスト"
+    },
+    {
+      "name": "prof_created",
+      "value": "プロファイルを作成しました。「切替」をタップして使用"
+    },
+    {
+      "name": "prof_hint",
+      "value": "各プロファイルには独自のライブラリ、ブックマーク、ノート、読書設定があります"
+    },
+    {
+      "name": "prof_hint2",
+      "value": "(複数プロファイル、Android と同等)"
+    },
+    {
+      "name": "prof_invalid",
+      "value": "無効または重複したプロファイル名"
+    },
+    {
+      "name": "prof_new_name",
+      "value": "新しいプロファイル名"
+    },
+    {
+      "name": "prof_nodelete",
+      "value": "デフォルトプロファイルは削除できません"
+    },
+    {
+      "name": "prof_title",
+      "value": "プロファイルルート"
+    },
+    {
+      "name": "pwd_dialog_hint",
+      "value": "この文書を読むにはパスワードを入力してください"
+    },
+    {
+      "name": "pwd_dialog_title",
+      "value": "🔒 暗号化された文書"
+    },
+    {
+      "name": "pwd_unlock_failed",
+      "value": "ロック解除に失敗しました"
+    },
+    {
+      "name": "pwd_wrong",
+      "value": "パスワードが違います。もう一度お試しください"
+    },
+    {
+      "name": "quality_balanced",
+      "value": "バランス"
+    },
+    {
+      "name": "quality_fast",
+      "value": "速い"
+    },
+    {
+      "name": "quality_high",
+      "value": "高"
+    },
+    {
+      "name": "quick_bookmark",
+      "value": "高速ブックマーク"
+    },
+    {
+      "name": "range_month",
+      "value": "月"
+    },
+    {
+      "name": "range_week",
+      "value": "週"
+    },
+    {
+      "name": "range_year",
+      "value": "年"
+    },
+    {
+      "name": "reader_autoflip",
+      "value": "自動ページ送り:"
+    },
+    {
+      "name": "reader_autoscroll",
+      "value": "自動スクロール:"
+    },
+    {
+      "name": "reader_bgimage",
+      "value": "バックグラウンド"
+    },
+    {
+      "name": "reader_bgimage_on",
+      "value": "バックグラウンド"
+    },
+    {
+      "name": "reader_bluelight",
+      "value": "ブルーライト:"
+    },
+    {
+      "name": "reader_bookmark",
+      "value": "ブックマークに追加"
+    },
+    {
+      "name": "reader_brightness",
+      "value": "明るさ"
+    },
+    {
+      "name": "reader_brightness_n",
+      "value": "明るさ"
+    },
+    {
+      "name": "reader_contents",
+      "value": "目次"
+    },
+    {
+      "name": "reader_crop",
+      "value": "トリミング:"
+    },
+    {
+      "name": "reader_del_first",
+      "value": "ルール 1 を削除"
+    },
+    {
+      "name": "reader_export",
+      "value": "エクスポート"
+    },
+    {
+      "name": "reader_file_info",
+      "value": "📄 ファイル情報"
+    },
+    {
+      "name": "reader_fs_enter",
+      "value": "オン"
+    },
+    {
+      "name": "reader_fullscreen",
+      "value": "全画面:"
+    },
+    {
+      "name": "reader_gestures",
+      "value": "ジェスチャー設定"
+    },
+    {
+      "name": "reader_menu",
+      "value": "メニュー"
+    },
+    {
+      "name": "reader_mode",
+      "value": "モード:"
+    },
+    {
+      "name": "reader_night",
+      "value": "夜"
+    },
+    {
+      "name": "reader_page",
+      "value": "ページ:"
+    },
+    {
+      "name": "reader_settings",
+      "value": "読書設定"
+    },
+    {
+      "name": "reader_share",
+      "value": "共有"
+    },
+    {
+      "name": "reader_text_replace",
+      "value": "テキスト置換"
+    },
+    {
+      "name": "reader_toc",
+      "value": "目次"
+    },
+    {
+      "name": "reader_toc_empty",
+      "value": "(目次なし)"
+    },
+    {
+      "name": "reader_typography",
+      "value": "組版"
+    },
+    {
+      "name": "reader_zone_center",
+      "value": "中央ゾーン:"
+    },
+    {
+      "name": "reader_zone_left",
+      "value": "左ゾーン:"
+    },
+    {
+      "name": "reader_zone_right",
+      "value": "右ゾーン:"
+    },
+    {
+      "name": "reminder_prefix",
+      "value": "読書時間: "
+    },
+    {
+      "name": "repl_export",
+      "value": "📥 テキストをエクスポート"
+    },
+    {
+      "name": "repl_find_placeholder",
+      "value": "テキストを検索..."
+    },
+    {
+      "name": "repl_hint",
+      "value": "注: リフロー可能な文書（EPUB/HTML）のみ"
+    },
+    {
+      "name": "repl_replace",
+      "value": "置換後..."
+    },
+    {
+      "name": "repl_title",
+      "value": "テキスト置換（リフロー）"
+    },
+    {
+      "name": "rsvp_hint",
+      "value": "読み終えると自動で次のページへ · 手動でめくるとリセット"
+    },
+    {
+      "name": "rsvp_pause",
+      "value": "一時停止"
+    },
+    {
+      "name": "rsvp_resume",
+      "value": "▶ 再開"
+    },
+    {
+      "name": "rsvp_speed",
+      "value": "速度"
+    },
+    {
+      "name": "rsvp_start",
+      "value": "▶ 開始"
+    },
+    {
+      "name": "rsvp_stop",
+      "value": "⏹ 停止"
+    },
+    {
+      "name": "rsvp_switch_tts",
+      "value": "🔊 TTS へ"
+    },
+    {
+      "name": "rsvp_title",
+      "value": "速度読書 (RSVP)"
+    },
+    {
+      "name": "search_placeholder",
+      "value": "検索..."
+    },
+    {
+      "name": "sec_bookmarks",
+      "value": "ブックマーク & ノート"
+    },
+    {
+      "name": "sec_favorites",
+      "value": "お気に入り"
+    },
+    {
+      "name": "sec_online",
+      "value": "オンラインカタログ"
+    },
+    {
+      "name": "sec_recent",
+      "value": "最近開いたファイル"
+    },
+    {
+      "name": "sec_stats",
+      "value": "読書統計"
+    },
+    {
+      "name": "sel_add_bookmark",
+      "value": "ブックマークを追加"
+    },
+    {
+      "name": "sel_ai_todo",
+      "value": "AI 機能は今後のバージョンで提供予定"
+    },
+    {
+      "name": "sel_copied_fallback",
+      "value": "クリップボードにコピーしました（システム共有を利用できません）"
+    },
+    {
+      "name": "sel_copy",
+      "value": "コピー"
+    },
+    {
+      "name": "sel_inbook_search",
+      "value": "本内を検索"
+    },
+    {
+      "name": "sel_none",
+      "value": "テキストが選択されていません"
+    },
+    {
+      "name": "sel_note",
+      "value": "テキストをブックマーク"
+    },
+    {
+      "name": "sel_note_hint",
+      "value": "ノート内容"
+    },
+    {
+      "name": "sel_pick",
+      "value": "テキストを選択"
+    },
+    {
+      "name": "sel_send_ai",
+      "value": "AIに送信"
+    },
+    {
+      "name": "sel_squiggly",
+      "value": "波線"
+    },
+    {
+      "name": "sel_text",
+      "value": "テキスト"
+    },
+    {
+      "name": "sel_underline",
+      "value": "テキストの下線"
+    },
+    {
+      "name": "sel_web_dict",
+      "value": "Web 辞書 (オックスフォード、...)"
+    },
+    {
+      "name": "sel_web_search",
+      "value": "Web 検索 (Google など)"
+    },
+    {
+      "name": "set_ai_model",
+      "value": "AI モデル"
+    },
+    {
+      "name": "set_app_lock",
+      "value": "アプリの起動時にパスワードを要求する"
+    },
+    {
+      "name": "set_app_lock_hint",
+      "value": "(指紋 / パスコード)"
+    },
+    {
+      "name": "set_autoscan",
+      "value": "発売時に新刊書籍をスキャンする"
+    },
+    {
+      "name": "set_autoscan_hint",
+      "value": "(起動時に端末のフォルダをスキャンして本を探す)"
+    },
+    {
+      "name": "set_biometric_hint",
+      "value": "(指紋 / 顔認証。不可の場合はパスコード)"
+    },
+    {
+      "name": "set_cover_columns",
+      "value": "列数"
+    },
+    {
+      "name": "set_cover_columns_hint",
+      "value": "(グリッド/表紙/本棚表示は2〜4列)"
+    },
+    {
+      "name": "set_disabled",
+      "value": "オフ"
+    },
+    {
+      "name": "set_enabled",
+      "value": "有効"
+    },
+    {
+      "name": "set_flip_anim",
+      "value": "めくりアニメーション:"
+    },
+    {
+      "name": "set_font_size",
+      "value": "文字サイズ"
+    },
+    {
+      "name": "set_general",
+      "value": "一般"
+    },
+    {
+      "name": "set_integration",
+      "value": "システム言語"
+    },
+    {
+      "name": "set_lang_system",
+      "value": "システムデフォルト"
+    },
+    {
+      "name": "set_language",
+      "value": "言語"
+    },
+    {
+      "name": "set_last_read",
+      "value": "前回: "
+    },
+    {
+      "name": "set_line_height",
+      "value": "行の高さ:"
+    },
+    {
+      "name": "set_lock_pass",
+      "value": "パスコード:"
+    },
+    {
+      "name": "set_lock_pass_hint",
+      "value": "デフォルト 1234"
+    },
+    {
+      "name": "set_margin",
+      "value": "余白:"
+    },
+    {
+      "name": "set_not_configured",
+      "value": "設定されていません"
+    },
+    {
+      "name": "set_orientation",
+      "value": "向き"
+    },
+    {
+      "name": "set_orientation2",
+      "value": "向き"
+    },
+    {
+      "name": "set_orientation_hint",
+      "value": "(自動 / 縦向き / 横向き)"
+    },
+    {
+      "name": "set_pdf_fixed_hint",
+      "value": "PDF は固定レイアウトです: フォント/行/余白は固定。ズームには A-/A+ を使用"
+    },
+    {
+      "name": "set_profile",
+      "value": "プロファイル"
+    },
+    {
+      "name": "set_proxy",
+      "value": "プロキシ:"
+    },
+    {
+      "name": "set_quality",
+      "value": "描画品質:"
+    },
+    {
+      "name": "set_reading",
+      "value": "読書中"
+    },
+    {
+      "name": "set_reflow_typography",
+      "value": "リフロー組版 (EPUB/HTML):"
+    },
+    {
+      "name": "set_reminder",
+      "value": "読書リマインダー:"
+    },
+    {
+      "name": "set_reminder_hint",
+      "value": "(連続読書のリマインダー)"
+    },
+    {
+      "name": "set_rsvp",
+      "value": "速度読書:"
+    },
+    {
+      "name": "set_screen",
+      "value": "画面"
+    },
+    {
+      "name": "set_screen_normal",
+      "value": "ノーマル"
+    },
+    {
+      "name": "set_system",
+      "value": "システム言語"
+    },
+    {
+      "name": "set_theme",
+      "value": "テーマ"
+    },
+    {
+      "name": "set_theme_hint",
+      "value": "テーマは即時適用: ダーク/OLED は色を反転、インクは温かい紙"
+    },
+    {
+      "name": "set_topbar_hint",
+      "value": "(リーダーのタイトルバーに時計/バッテリーを表示)"
+    },
+    {
+      "name": "set_tts_pitch",
+      "value": "TTS ピッチ:"
+    },
+    {
+      "name": "set_tts_rate",
+      "value": "TTS 速度:"
+    },
+    {
+      "name": "set_ui",
+      "value": "UI"
+    },
+    {
+      "name": "sort_author",
+      "value": "著者"
+    },
+    {
+      "name": "sort_date",
+      "value": "日付順"
+    },
+    {
+      "name": "sort_recent",
+      "value": "最近開いたファイル"
+    },
+    {
+      "name": "sort_series",
+      "value": "シリーズ"
+    },
+    {
+      "name": "star_empty",
+      "value": "お気に入りはまだありません。行の ☆ をタップして登録"
+    },
+    {
+      "name": "stat_books",
+      "value": "書籍数"
+    },
+    {
+      "name": "stat_finished",
+      "value": "完了"
+    },
+    {
+      "name": "stat_speed",
+      "value": "速度（ページ/分）"
+    },
+    {
+      "name": "stat_time",
+      "value": "合計時間"
+    },
+    {
+      "name": "stat_today",
+      "value": "今日"
+    },
+    {
+      "name": "sync_addr_hint",
+      "value": "WebDAV URL"
+    },
+    {
+      "name": "sync_auto",
+      "value": "予定同期"
+    },
+    {
+      "name": "sync_conflict",
+      "value": "進捗衝突ポリシー"
+    },
+    {
+      "name": "sync_done",
+      "value": "WebDAV 同期が完了しました"
+    },
+    {
+      "name": "sync_enable",
+      "value": "同期を有効化（進捗とブックマーク）"
+    },
+    {
+      "name": "sync_failed",
+      "value": "同期失敗: "
+    },
+    {
+      "name": "sync_independent",
+      "value": "「My files」のWebDAVサーバーから独立"
+    },
+    {
+      "name": "sync_interval",
+      "value": "間隔（分）"
+    },
+    {
+      "name": "sync_log",
+      "value": "同期ログ"
+    },
+    {
+      "name": "sync_log_empty",
+      "value": "(同期ログはまだありません。「今すぐ同期」をタップ)"
+    },
+    {
+      "name": "sync_now",
+      "value": "今すぐ同期"
+    },
+    {
+      "name": "sync_path",
+      "value": "同期パス"
+    },
+    {
+      "name": "sync_running",
+      "value": "同期中…"
+    },
+    {
+      "name": "sync_saved",
+      "value": "同期設定を保存しました"
+    },
+    {
+      "name": "sync_title",
+      "value": "WebDAV同期"
+    },
+    {
+      "name": "sync_trust_selfsigned",
+      "value": "自己署名証明書を信頼"
+    },
+    {
+      "name": "tag_none",
+      "value": "タグなし"
+    },
+    {
+      "name": "trans_bi_done",
+      "value": "バイリンガルコピーの準備完了。翻訳は青で表示"
+    },
+    {
+      "name": "trans_bi_failed",
+      "value": "バイリンガルの適用に失敗: "
+    },
+    {
+      "name": "trans_bi_ok",
+      "value": "この本ではサポートされています"
+    },
+    {
+      "name": "trans_bi_open_failed",
+      "value": "バイリンガルコピーを開けませんでした。元のファイルを保持します"
+    },
+    {
+      "name": "trans_bilingual",
+      "value": "ページ内に翻訳を表示（バイリンガル）"
+    },
+    {
+      "name": "trans_dst",
+      "value": "ターゲット言語"
+    },
+    {
+      "name": "trans_failed",
+      "value": "翻訳に失敗しました"
+    },
+    {
+      "name": "trans_failed2",
+      "value": "翻訳に失敗しました"
+    },
+    {
+      "name": "trans_no_text",
+      "value": "このページに抽出可能なテキストはありません"
+    },
+    {
+      "name": "trans_panel_mode",
+      "value": "パネルモード"
+    },
+    {
+      "name": "trans_restored",
+      "value": "元のファイルを復元しました"
+    },
+    {
+      "name": "trans_restoring",
+      "value": "元のファイルを復元中…"
+    },
+    {
+      "name": "trans_result",
+      "value": "AI 翻訳"
+    },
+    {
+      "name": "trans_result_save",
+      "value": "AI 翻訳を保存しました"
+    },
+    {
+      "name": "trans_save_note",
+      "value": "ノートに保存"
+    },
+    {
+      "name": "trans_saved",
+      "value": "翻訳をノートに保存しました"
+    },
+    {
+      "name": "trans_src",
+      "value": "ソース言語"
+    },
+    {
+      "name": "trans_start",
+      "value": "翻訳"
+    },
+    {
+      "name": "trans_title",
+      "value": "AI 翻訳"
+    },
+    {
+      "name": "tts_engine_unavailable",
+      "value": "音声エンジンを利用できません"
+    },
+    {
+      "name": "tts_finished",
+      "value": "完了"
+    },
+    {
+      "name": "tts_next_sentence",
+      "value": "次の文"
+    },
+    {
+      "name": "tts_no_engine_hint",
+      "value": "この端末には音声エンジンがありません。速度読書をお試しください。"
+    },
+    {
+      "name": "tts_no_text",
+      "value": "(このページにテキストはありません)"
+    },
+    {
+      "name": "tts_no_voice",
+      "value": "音声パックが見つかりません"
+    },
+    {
+      "name": "tts_panel_title",
+      "value": "読み上げ (TTS)"
+    },
+    {
+      "name": "tts_paused",
+      "value": "一時停止中"
+    },
+    {
+      "name": "tts_pitch",
+      "value": "ピッチ"
+    },
+    {
+      "name": "tts_preparing",
+      "value": "準備中..."
+    },
+    {
+      "name": "tts_preparing2",
+      "value": "準備中…"
+    },
+    {
+      "name": "tts_prev_sentence",
+      "value": "前の文"
+    },
+    {
+      "name": "tts_rate",
+      "value": "速度:"
+    },
+    {
+      "name": "tts_ready",
+      "value": "準備完了"
+    },
+    {
+      "name": "tts_speaking",
+      "value": "読み上げ中"
+    },
+    {
+      "name": "tts_stopped",
+      "value": "停止"
+    },
+    {
+      "name": "tts_switch_rsvp",
+      "value": "⚡ 速度読書へ"
+    },
+    {
+      "name": "tts_web_unavailable",
+      "value": "Web エンジンを利用できません"
+    },
+    {
+      "name": "typo_align",
+      "value": "配置:"
+    },
+    {
+      "name": "typo_center",
+      "value": "中央"
+    },
+    {
+      "name": "typo_dropcap",
+      "value": "ドロップキャップ"
+    },
+    {
+      "name": "typo_font",
+      "value": "フォント"
+    },
+    {
+      "name": "typo_hyphen",
+      "value": "ハイフン:"
+    },
+    {
+      "name": "typo_hyphen_en",
+      "value": "英語"
+    },
+    {
+      "name": "typo_indent",
+      "value": "インデント"
+    },
+    {
+      "name": "typo_indent_n",
+      "value": "インデント"
+    },
+    {
+      "name": "typo_justify",
+      "value": "両端揃え"
+    },
+    {
+      "name": "typo_left",
+      "value": "左"
+    },
+    {
+      "name": "typo_right",
+      "value": "右"
+    },
+    {
+      "name": "typo_title",
+      "value": "組版 (EPUB/HTML)"
+    },
+    {
+      "name": "view_compact",
+      "value": "コンパクト"
+    },
+    {
+      "name": "view_cover",
+      "value": "表紙"
+    },
+    {
+      "name": "view_grid",
+      "value": "グリッド"
+    },
+    {
+      "name": "view_list",
+      "value": "リスト"
+    },
+    {
+      "name": "view_shelf",
+      "value": "本棚"
+    },
+    {
+      "name": "set_library_group",
+      "value": "ライブラリ設定"
+    },
+    {
+      "name": "set_formats_group",
+      "value": "フォーマット設定"
+    },
+    {
+      "name": "set_lib_display",
+      "value": "ライブラリ表示"
+    },
+    {
+      "name": "set_covers",
+      "value": "ブックカバー"
+    },
+    {
+      "name": "set_reading_cfg",
+      "value": "読書中"
+    },
+    {
+      "name": "set_backup",
+      "value": "バックアップ"
+    },
+    {
+      "name": "set_theme_cfg",
+      "value": "テーマ"
+    },
+    {
+      "name": "set_tabs_cfg",
+      "value": "タブの位置"
+    },
+    {
+      "name": "set_theme_light",
+      "value": "ライト"
+    },
+    {
+      "name": "set_theme_dark",
+      "value": "ブラック"
+    },
+    {
+      "name": "set_theme_oled",
+      "value": "OLED"
+    },
+    {
+      "name": "set_theme_ink",
+      "value": "インク"
+    },
+    {
+      "name": "set_theme_color",
+      "value": "テーマカラー"
+    },
+    {
+      "name": "set_accent_color",
+      "value": "アクセントカラー"
+    },
+    {
+      "name": "set_font_scale",
+      "value": "フォントサイズ"
+    },
+    {
+      "name": "set_color_hex_hint",
+      "value": "#RRGGBB"
+    },
+    {
+      "name": "set_color_invalid",
+      "value": "無効な色（#RRGGBB を使用）"
+    },
+    {
+      "name": "set_single_tap",
+      "value": "読み中の単一タップ"
+    },
+    {
+      "name": "set_action_none",
+      "value": "操作なし"
+    },
+    {
+      "name": "set_open_last",
+      "value": "アプリ起動時に最後の本を開く"
+    },
+    {
+      "name": "set_always_p1",
+      "value": "1ページの本を開く"
+    },
+    {
+      "name": "set_exit_confirm",
+      "value": "戻る時に終了ダイアログを表示"
+    },
+    {
+      "name": "set_show_desc",
+      "value": "カードに本の説明を表示"
+    },
+    {
+      "name": "set_reserved",
+      "value": "予約済み"
+    },
+    {
+      "name": "set_surname_first",
+      "value": "著者の姓を先に表示"
+    },
+    {
+      "name": "set_skip_nomedia",
+      "value": ".nomedia ファイルを含むフォルダを無視"
+    },
+    {
+      "name": "set_hide_read",
+      "value": "読んだ本を隠す"
+    },
+    {
+      "name": "set_list_cover_size",
+      "value": "リストの表紙サイズ"
+    },
+    {
+      "name": "set_grid_cover_size",
+      "value": "グリッドの表紙サイズ"
+    },
+    {
+      "name": "set_auto",
+      "value": "自動"
+    },
+    {
+      "name": "set_show_covers",
+      "value": "表紙を表示"
+    },
+    {
+      "name": "set_cover_shadow",
+      "value": "表紙の影効果"
+    },
+    {
+      "name": "set_cover_crop",
+      "value": "表紙をトリミング"
+    },
+    {
+      "name": "set_cover_border",
+      "value": "表紙の枠と影"
+    },
+    {
+      "name": "set_fullscreen",
+      "value": "全画面表示"
+    },
+    {
+      "name": "set_root_folder",
+      "value": "プロファイルフォルダ"
+    },
+    {
+      "name": "set_fonts_folder",
+      "value": "フォントパス"
+    },
+    {
+      "name": "set_dl_folder",
+      "value": "ダウンロードした書籍のフォルダ"
+    },
+    {
+      "name": "set_folder_hint",
+      "value": "パスを入力。空欄 = デフォルト"
+    },
+    {
+      "name": "set_prefs_in_drawer",
+      "value": "左メニューに環境設定タブを表示する"
+    },
+    {
+      "name": "set_lang_restart",
+      "value": "言語は再起動後に適用されます"
+    },
+    {
+      "name": "exit_confirm_title",
+      "value": "アプリ終了"
+    },
+    {
+      "name": "exit_confirm_msg",
+      "value": "HowRead を今すぐ終了しますか？"
+    },
+    {
+      "name": "about_whatnew",
+      "value": "新機能"
+    },
+    {
+      "name": "about_gpl",
+      "value": "Licence: GNU GPL v3.0"
+    },
+    {
+      "name": "about_licenses",
+      "value": "ライブラリのライセンス"
+    },
+    {
+      "name": "about_support",
+      "value": "サポート:"
+    },
+    {
+      "name": "about_homepage",
+      "value": "ウェブ"
+    },
+    {
+      "name": "about_developer",
+      "value": "開発者"
+    },
+    {
+      "name": "about_privacy",
+      "value": "プライバシーポリシー"
+    },
+    {
+      "name": "about_privacy_link",
+      "value": "HowReadPro プライバシーポリシー"
+    },
+    {
+      "name": "about_feedback",
+      "value": "サポート"
+    },
+    {
+      "name": "about_feedback_link",
+      "value": "HowReadPro の問題 (GitHub)"
+    },
+    {
+      "name": "about_mail",
+      "value": "Eメール"
+    },
+    {
+      "name": "about_web",
+      "value": "Web サイト"
+    },
+    {
+      "name": "folder_scan_wait",
+      "value": "スキャン中です。お待ちください…"
+    },
+    {
+      "name": "folder_scan_added",
+      "value": "%d 冊をライブラリに追加しました"
+    },
+    {
+      "name": "folder_remove_confirm",
+      "value": "このフォルダをライブラリ一覧から削除しますか？ディスク上のフォルダとファイルは保持されます。"
+    },
+    {
+      "name": "folder_remove_ok",
+      "value": "削除する"
+    },
+    {
+      "name": "app_description",
+      "value": "パーソナルな読書体験に焦点を当てたオープンソースの電子書籍リーダー"
+    },
+    {
+      "name": "fork_of_librera",
+      "value": "これは HowReadPro をベースにした HarmonyOS 版です"
+    },
+    {
+      "name": "menu_tags",
+      "value": "タグ"
+    },
+    {
+      "name": "tag_new_hint",
+      "value": "新しいタグ名"
+    },
+    {
+      "name": "tag_create",
+      "value": "作成"
+    },
+    {
+      "name": "tag_empty",
+      "value": "タグはまだありません"
+    },
+    {
+      "name": "tag_filter_all",
+      "value": "すべてのタグ"
+    },
+    {
+      "name": "view_genre",
+      "value": "ジャンル"
+    },
+    {
+      "name": "group_off",
+      "value": "グループ"
+    },
+    {
+      "name": "dav_start_hint",
+      "value": "開始ディレクトリ（任意）"
+    },
+    {
+      "name": "dav_test",
+      "value": "テスト"
+    },
+    {
+      "name": "dav_browse_dirs",
+      "value": "フォルダを参照"
+    },
+    {
+      "name": "dav_test_ok",
+      "value": "接続可"
+    },
+    {
+      "name": "dav_test_auth",
+      "value": "認証失敗: ユーザー名/パスワードを確認してください"
+    },
+    {
+      "name": "dav_test_fail",
+      "value": "サーバーに接続できません。アドレスとネットワークを確認してください"
+    },
+    {
+      "name": "dav_empty_hint",
+      "value": "ディレクトリが空か、アクセスが拒否されました"
+    },
+    {
+      "name": "dav_dir_up",
+      "value": "上级フォルダー"
+    },
+    {
+      "name": "dav_pick_here",
+      "value": "このディレクトリを使用"
+    },
+    {
+      "name": "dav_dir_empty",
+      "value": "サブフォルダなし"
+    },
+    {
+      "name": "ai_profile_add",
+      "value": "モデルベンダーを追加…"
+    },
+    {
+      "name": "ai_profile_delete",
+      "value": "現在のベンダーを削除"
+    },
+    {
+      "name": "ai_profile_name_hint",
+      "value": "ベンダー名"
+    },
+    {
+      "name": "ai_profile_name_empty",
+      "value": "ベンダー名を入力してください"
+    },
+    {
+      "name": "ai_profile_deleted",
+      "value": "プロファイルを削除しました"
+    },
+    {
+      "name": "ai_key_show",
+      "value": "表示"
+    },
+    {
+      "name": "ai_key_hide",
+      "value": "非表示"
+    },
+    {
+      "name": "ai_reply_truncated",
+      "value": "(出力長制限で応答が切り取られました)"
+    },
+    {
+      "name": "ai_proto_openai",
+      "value": "OpenAI互換"
+    },
+    {
+      "name": "ai_proto_anthropic",
+      "value": "Claude"
+    },
+    {
+      "name": "ai_proto_google",
+      "value": "Gemini"
+    },
+    {
+      "name": "trans_mode",
+      "value": "モード"
+    },
+    {
+      "name": "trans_mode_panel",
+      "value": "パネル"
+    },
+    {
+      "name": "trans_mode_float",
+      "value": "バッジ"
+    },
+    {
+      "name": "trans_mode_reflow",
+      "value": "バイリンガル"
+    },
+    {
+      "name": "trans_mode_replace",
+      "value": "置換"
+    },
+    {
+      "name": "lib_folder_seed",
+      "value": "ライブラリ"
+    },
+    {
+      "name": "label_sort",
+      "value": "並べ替え"
+    },
+    {
+      "name": "label_add",
+      "value": "追加する"
+    },
+    {
+      "name": "label_view",
+      "value": "表示"
+    },
+    {
+      "name": "libsort_folder",
+      "value": "フォルダ"
+    },
+    {
+      "name": "libsort_filename",
+      "value": "ファイル名"
+    },
+    {
+      "name": "libsort_size",
+      "value": "サイズ"
+    },
+    {
+      "name": "libsort_date",
+      "value": "日付順"
+    },
+    {
+      "name": "libsort_title",
+      "value": "タイトル順"
+    },
+    {
+      "name": "libsort_author",
+      "value": "著者"
+    },
+    {
+      "name": "libsort_series",
+      "value": "シリーズ"
+    },
+    {
+      "name": "libsort_series_no",
+      "value": "シリーズ番号"
+    },
+    {
+      "name": "libsort_pages",
+      "value": "数"
+    },
+    {
+      "name": "libsort_ext",
+      "value": "形式"
+    },
+    {
+      "name": "libsort_language",
+      "value": "言語"
+    },
+    {
+      "name": "libsort_pubdate",
+      "value": "発行日"
+    },
+    {
+      "name": "libsort_publisher",
+      "value": "出版社"
+    },
+    {
+      "name": "libsort_recent",
+      "value": "最近開いたファイル"
+    },
+    {
+      "name": "vm_list",
+      "value": "リスト"
+    },
+    {
+      "name": "vm_compact",
+      "value": "コンパクト"
+    },
+    {
+      "name": "vm_grid",
+      "value": "グリッド"
+    },
+    {
+      "name": "vm_cover",
+      "value": "表紙"
+    },
+    {
+      "name": "vm_shelf",
+      "value": "本棚"
+    },
+    {
+      "name": "vm_author",
+      "value": "著者"
+    },
+    {
+      "name": "vm_genre",
+      "value": "ジャンル"
+    },
+    {
+      "name": "vm_series",
+      "value": "シリーズ"
+    },
+    {
+      "name": "vm_keywords",
+      "value": "キーワード"
+    },
+    {
+      "name": "vm_language",
+      "value": "言語"
+    },
+    {
+      "name": "vm_tags",
+      "value": "タグ"
+    },
+    {
+      "name": "vm_publisher",
+      "value": "出版社"
+    },
+    {
+      "name": "vm_pubdate",
+      "value": "発行日"
+    },
+    {
+      "name": "ms_subfolders",
+      "value": "サブフォルダを含める"
+    },
+    {
+      "name": "ms_inlib",
+      "value": "図書館で探す"
+    },
+    {
+      "name": "ms_stop",
+      "value": "中止"
+    },
+    {
+      "name": "ms_bad_value",
+      "value": "間違った値"
+    },
+    {
+      "name": "about_pro",
+      "value": "Pro 機能"
+    },
+    {
+      "name": "about_pro_active",
+      "value": "Proアクティブ"
+    },
+    {
+      "name": "about_pro_info",
+      "value": "ロック解除方法: ローカルキー\n購入日時:\n注文番号（下4桁）:"
+    },
+    {
+      "name": "about_pro_restore",
+      "value": "購入を復元"
+    },
+    {
+      "name": "about_pro_manage",
+      "value": "権利を管理"
+    },
+    {
+      "name": "host_or_ip",
+      "value": "ホストまたはIP"
+    },
+    {
+      "name": "smb_share_hint",
+      "value": "SMB 共有"
+    },
+    {
+      "name": "smb_domain_hint",
+      "value": "ドメインまたはワークグループ（任意）"
+    },
+    {
+      "name": "key_path_hint",
+      "value": "秘密鍵のパス（任意）"
+    },
+    {
+      "name": "key_pass_hint",
+      "value": "プライベートキーパスフレーズ（オプション）"
+    },
+    {
+      "name": "smb_sftp_trust",
+      "value": "すべての証明書を信頼（ホスト検証なし）"
+    },
+    {
+      "name": "dirpick_choose",
+      "value": "選択..."
+    },
+    {
+      "name": "start_dir_optional",
+      "value": "開始ディレクトリ（任意）"
+    },
+    {
+      "name": "set_pdf_meta_title",
+      "value": "PDF メタデータから著者とタイトルを抽出"
+    },
+    {
+      "name": "set_use_filename",
+      "value": "元のファイル名を表示する（メタデータなしで）"
+    },
+    {
+      "name": "set_use_calibre_opf",
+      "value": "Calibreのmetadata.opfを使用する"
+    },
+    {
+      "name": "set_series_in_title",
+      "value": "タイトルにシリーズ番号を表示"
+    },
+    {
+      "name": "set_auto_add_lib",
+      "value": "他のアプリから開いた本を自動的にライブラリに追加"
+    },
+    {
+      "name": "set_restore_search",
+      "value": "起動時に検索クエリを復元する"
+    },
+    {
+      "name": "set_lock_books",
+      "value": "デフォルトで本をロックする"
+    },
+    {
+      "name": "set_accessibility_mode",
+      "value": "アクセシビリティモード"
+    },
+    {
+      "name": "set_context_menu",
+      "value": "コンテキストメニューの統合"
+    },
+    {
+      "name": "set_reading_double",
+      "value": "読み中のダブルタップ"
+    },
+    {
+      "name": "set_zoom_to_fit",
+      "value": "フィットさせるズーム"
+    },
+    {
+      "name": "set_crop_borders",
+      "value": "余白の切り取り"
+    },
+    {
+      "name": "set_select_mode",
+      "value": "選択モード"
+    },
+    {
+      "name": "set_reading_scroll",
+      "value": "モード \"スクロール\""
+    },
+    {
+      "name": "set_reading_horiz",
+      "value": "ページモード"
+    },
+    {
+      "name": "set_password",
+      "value": "パスワード"
+    },
+    {
+      "name": "screen_normal",
+      "value": "ノーマル"
+    },
+    {
+      "name": "screen_full",
+      "value": "全画面表示"
+    },
+    {
+      "name": "orient_system",
+      "value": "システム言語"
+    },
+    {
+      "name": "set_grid",
+      "value": "グリッド"
+    },
+    {
+      "name": "set_show_label",
+      "value": "表示"
+    },
+    {
+      "name": "set_layout_label",
+      "value": "レイアウト"
+    },
+    {
+      "name": "set_books_count",
+      "value": "書籍数"
+    },
+    {
+      "name": "remote_state_on",
+      "value": "オン"
+    },
+    {
+      "name": "remote_state_off",
+      "value": "オフ"
+    },
+    {
+      "name": "set_reset",
+      "value": "リセット"
+    },
+    {
+      "name": "set_starred",
+      "value": "お気に入り"
+    },
+    {
+      "name": "reader_locked",
+      "value": "本はロックされています"
+    },
+    {
+      "name": "reader_unlocked",
+      "value": "本のロックを解除しました"
+    },
+    {
+      "name": "set_accent",
+      "value": "アクセント"
+    },
+    {
+      "name": "set_apply",
+      "value": "適用"
+    },
+    {
+      "name": "set_applied",
+      "value": "適用済み"
+    },
+    {
+      "name": "set_visible",
+      "value": "表示"
+    },
+    {
+      "name": "set_font_small",
+      "value": "小"
+    },
+    {
+      "name": "set_font_large",
+      "value": "大"
+    },
+    {
+      "name": "tabs_position",
+      "value": "タブの位置"
+    },
+    {
+      "name": "tabpos_top",
+      "value": "上部"
+    },
+    {
+      "name": "tabpos_bottom",
+      "value": "下部"
+    },
+    {
+      "name": "tabpos_top_icons",
+      "value": "上（アイコンのみ）"
+    },
+    {
+      "name": "tabpos_bottom_icons",
+      "value": "下（アイコンのみ）"
+    },
+    {
+      "name": "remote_read_title",
+      "value": "オンラインリーディング"
+    },
+    {
+      "name": "remote_online_first_row",
+      "value": "リモートブックがクリックされたときにオンラインで読む"
+    },
+    {
+      "name": "remote_wifi_full",
+      "value": "WiFiのみで事前読み取り / 全書籍キャッシュ"
+    },
+    {
+      "name": "remote_threshold_label",
+      "value": "小さな書籍の全キャッシュ閾値（MB、0 = オフ）"
+    },
+    {
+      "name": "remote_before_label",
+      "value": "読み込み位置前のキャッシュ範囲 (%)"
+    },
+    {
+      "name": "remote_after_label",
+      "value": "読み込み位置後のキャッシュ範囲 (%)"
+    },
+    {
+      "name": "remote_retry_count_label",
+      "value": "ネットワーク再試行回数"
+    },
+    {
+      "name": "remote_retry_interval_label",
+      "value": "再試行の基本間隔（ミリ秒、指数的バックオフ）"
+    },
+    {
+      "name": "remote_net_wifi",
+      "value": "ネットワーク：Wi-Fi（バックグラウンドで本のキャッシュがオン）"
+    },
+    {
+      "name": "remote_net_metered",
+      "value": "ネットワーク：計測（バックグラウンドで本のキャッシュがオフ）"
+    },
+    {
+      "name": "sync_last_never",
+      "value": "未同期"
+    },
+    {
+      "name": "sync_iv_off",
+      "value": "オフ"
+    },
+    {
+      "name": "sync_iv_5",
+      "value": "5分ごと"
+    },
+    {
+      "name": "sync_iv_15",
+      "value": "15分ごと"
+    },
+    {
+      "name": "sync_iv_30",
+      "value": "30分ごと"
+    },
+    {
+      "name": "sync_iv_60",
+      "value": "1時間ごと"
+    },
+    {
+      "name": "sync_iv_180",
+      "value": "3時間ごと"
+    },
+    {
+      "name": "sync_iv_360",
+      "value": "6時間ごと"
+    },
+    {
+      "name": "sync_iv_1440",
+      "value": "1日ごと"
+    },
+    {
+      "name": "sync_iv_fmt",
+      "value": "%d 分ごと"
+    },
+    {
+      "name": "sync_pick_title",
+      "value": "サーバーフォルダーを選択"
+    },
+    {
+      "name": "sync_pick_new",
+      "value": "新しいフォルダー"
+    },
+    {
+      "name": "sync_pick_select",
+      "value": "このフォルダーを選択"
+    },
+    {
+      "name": "sync_pick_bad",
+      "value": "間違った値"
+    },
+    {
+      "name": "ai_config_url_hint",
+      "value": "サービスURL（例：https://api.openai.com/v1）"
+    },
+    {
+      "name": "ai_config_key_hint",
+      "value": "APIキー"
+    },
+    {
+      "name": "ai_config_model_hint",
+      "value": "モデル名（例：gpt-4o-mini）"
+    },
+    {
+      "name": "ai_profile_none",
+      "value": "なし"
+    },
+    {
+      "name": "pf_visual",
+      "value": "ビジュアル"
+    },
+    {
+      "name": "pf_layout",
+      "value": "レイアウト"
+    },
+    {
+      "name": "pf_status",
+      "value": "ステータスバー"
+    },
+    {
+      "name": "pf_controls",
+      "value": "操作"
+    },
+    {
+      "name": "pf_a_bars",
+      "value": "バーを表示/非表示"
+    },
+    {
+      "name": "pf_orientation",
+      "value": "画面の向き"
+    },
+    {
+      "name": "pf_font_name",
+      "value": "フォント名"
+    },
+    {
+      "name": "pf_text_bg_color",
+      "value": "テキストと背景色"
+    },
+    {
+      "name": "pf_day",
+      "value": "昼"
+    },
+    {
+      "name": "pf_night",
+      "value": "夜"
+    },
+    {
+      "name": "pf_system_brightness",
+      "value": "システムの明るさ"
+    },
+    {
+      "name": "pf_dict_lookup",
+      "value": "辞書で開く"
+    },
+    {
+      "name": "pf_bluelight_f",
+      "value": "ブルーライトフィルター"
+    },
+    {
+      "name": "pf_select_off",
+      "value": "テキスト選択はオフです"
+    },
+    {
+      "name": "pf_text_align",
+      "value": "テキスト配置"
+    },
+    {
+      "name": "pf_align_left",
+      "value": "左"
+    },
+    {
+      "name": "pf_align_center",
+      "value": "中央"
+    },
+    {
+      "name": "pf_align_right",
+      "value": "右"
+    },
+    {
+      "name": "pf_align_justify",
+      "value": "両端揃え"
+    },
+    {
+      "name": "pf_style",
+      "value": "スタイル"
+    },
+    {
+      "name": "pf_style_doc",
+      "value": "文書スタイル"
+    },
+    {
+      "name": "pf_style_user",
+      "value": "ユーザーのスタイル"
+    },
+    {
+      "name": "pf_style_doc_user",
+      "value": "文書 + ユーザースタイル"
+    },
+    {
+      "name": "pf_hyphen",
+      "value": "自動ハイフネーション"
+    },
+    {
+      "name": "pf_hyphen_lang",
+      "value": "ハイフネーション言語"
+    },
+    {
+      "name": "pf_default_value",
+      "value": "デフォルト"
+    },
+    {
+      "name": "pf_lang_zh",
+      "value": "中国語"
+    },
+    {
+      "name": "pf_inline_notes",
+      "value": "ノートを本文内に表示（脚注ではなく）"
+    },
+    {
+      "name": "pf_image_zoom",
+      "value": "画像ズームを有効化"
+    },
+    {
+      "name": "pf_image_scale",
+      "value": "画像ズーム倍率"
+    },
+    {
+      "name": "pf_fonts_hint",
+      "value": "ホーム設定でフォントフォルダを編集"
+    },
+    {
+      "name": "pf_none",
+      "value": "なし"
+    },
+    {
+      "name": "pf_letter_spacing",
+      "value": "文字間隔"
+    },
+    {
+      "name": "pf_para_spacing",
+      "value": "段落の間隔"
+    },
+    {
+      "name": "pf_indent",
+      "value": "先頭行のインデント"
+    },
+    {
+      "name": "pf_page_margin",
+      "value": "マージン幅"
+    },
+    {
+      "name": "pf_side_top",
+      "value": "上部"
+    },
+    {
+      "name": "pf_side_bottom",
+      "value": "下部"
+    },
+    {
+      "name": "pf_side_left",
+      "value": "左"
+    },
+    {
+      "name": "pf_side_right",
+      "value": "右"
+    },
+    {
+      "name": "pf_link_day",
+      "value": "リンク色（昼）"
+    },
+    {
+      "name": "pf_link_night",
+      "value": "リンク色（夜）"
+    },
+    {
+      "name": "pf_tap_zone",
+      "value": "タップゾーン（端）"
+    },
+    {
+      "name": "pf_customize",
+      "value": "カスタム値"
+    },
+    {
+      "name": "pf_rest_remind",
+      "value": "休憩リマインダー"
+    },
+    {
+      "name": "pf_never",
+      "value": "しない"
+    },
+    {
+      "name": "pf_double_center",
+      "value": "ダブルタップ"
+    },
+    {
+      "name": "pf_fit_page",
+      "value": "自動整列"
+    },
+    {
+      "name": "pf_crop_borders",
+      "value": "白い枠をトリミング"
+    },
+    {
+      "name": "pf_scroll_speed",
+      "value": "スクロール速度"
+    },
+    {
+      "name": "pf_auto_off",
+      "value": "自動画面オフ (分)"
+    },
+    {
+      "name": "pf_antialias",
+      "value": "アンチエイリアシング レベル"
+    },
+    {
+      "name": "pf_dropcap",
+      "value": "頭文字をハイライト"
+    },
+    {
+      "name": "pf_mirror",
+      "value": "ミラーモード（プロンプター）"
+    },
+    {
+      "name": "pf_allow_select",
+      "value": "テキスト選択を許可"
+    },
+    {
+      "name": "pf_perchar",
+      "value": "文字で選択（アジア言語）"
+    },
+    {
+      "name": "pf_edge_bright",
+      "value": "左端で明るさを調整"
+    },
+    {
+      "name": "pf_zero_bright",
+      "value": "明るさ 0 を許可"
+    },
+    {
+      "name": "pf_day_replace",
+      "value": "画像の白を背景に置換（昼）"
+    },
+    {
+      "name": "pf_amoled",
+      "value": "AMOLED 夜間強化"
+    },
+    {
+      "name": "pf_loop",
+      "value": "循環ページ送り"
+    },
+    {
+      "name": "pf_vol_zoom",
+      "value": "音量キーでズーム"
+    },
+    {
+      "name": "pf_zoom_locked",
+      "value": "ロックされたページをズーム"
+    },
+    {
+      "name": "pf_back_confirm",
+      "value": "戻るジェスチャーで閉じる前に確認"
+    },
+    {
+      "name": "pf_vibrate",
+      "value": "選択操作で振動"
+    },
+    {
+      "name": "pf_decode_thr",
+      "value": "デコードスレッド"
+    },
+    {
+      "name": "pf_draw_thr",
+      "value": "描画スレッド"
+    },
+    {
+      "name": "pf_show_status",
+      "value": "ステータスバーを表示"
+    },
+    {
+      "name": "pf_show_title",
+      "value": "上部に本のタイトルを表示"
+    },
+    {
+      "name": "pf_show_progress",
+      "value": "進捗ラインを表示"
+    },
+    {
+      "name": "pf_chapter_ticks",
+      "value": "章マーク"
+    },
+    {
+      "name": "pf_sub_ticks",
+      "value": "サブチャプターマーク"
+    },
+    {
+      "name": "pf_show_time",
+      "value": "時刻を表示"
+    },
+    {
+      "name": "pf_show_battery",
+      "value": "バッテリーを表示"
+    },
+    {
+      "name": "pf_seek_nav",
+      "value": "進捗スライダーで移動"
+    },
+    {
+      "name": "pf_show_bmbar",
+      "value": "ブックマークバーを表示"
+    },
+    {
+      "name": "pf_musician",
+      "value": "ミュージシャンモード"
+    },
+    {
+      "name": "pf_vert_flip",
+      "value": "縦めくり"
+    },
+    {
+      "name": "pf_horz_flip",
+      "value": "横めくり"
+    },
+    {
+      "name": "pf_scale",
+      "value": "進捗スケール"
+    },
+    {
+      "name": "pf_number",
+      "value": "数値"
+    },
+    {
+      "name": "pf_percent",
+      "value": "パーセント"
+    },
+    {
+      "name": "pf_chapter_fmt",
+      "value": "章の形式"
+    },
+    {
+      "name": "pf_progress_h",
+      "value": "行の高さ"
+    },
+    {
+      "name": "pf_left_side",
+      "value": "左側"
+    },
+    {
+      "name": "pf_right_side",
+      "value": "右側"
+    },
+    {
+      "name": "pf_top_side",
+      "value": "上側"
+    },
+    {
+      "name": "pf_bottom_side",
+      "value": "下側"
+    },
+    {
+      "name": "pf_vol_keys",
+      "value": "音量キーでページ送り"
+    },
+    {
+      "name": "pf_invert_keys",
+      "value": "キーを反転"
+    },
+    {
+      "name": "pf_enabled",
+      "value": "有効"
+    },
+    {
+      "name": "pf_disabled",
+      "value": "無効"
+    },
+    {
+      "name": "pf_status_color",
+      "value": "色（昼）"
+    },
+    {
+      "name": "pf_font_default",
+      "value": "デフォルトフォント"
+    },
+    {
+      "name": "pf_font_serif",
+      "value": "セリフ"
+    },
+    {
+      "name": "pf_font_sans",
+      "value": "サンセリフ"
+    },
+    {
+      "name": "pf_font_mono",
+      "value": "等幅"
+    },
+    {
+      "name": "pf_confirm",
+      "value": "確認"
+    },
+    {
+      "name": "pf_close_book",
+      "value": "本を閉じる"
+    },
+    {
+      "name": "reader_bm_panel",
+      "value": "ブックマークパネル"
+    },
+    {
+      "name": "bm_mode_book",
+      "value": "モード \"ブック\""
+    },
+    {
+      "name": "bm_mode_scroll",
+      "value": "モード \"スクロール\""
+    },
+    {
+      "name": "bm_musician",
+      "value": "モード \"ミュージシャン\""
+    },
+    {
+      "name": "bm_rsvp",
+      "value": "▶▶ 速度読書 (RSVP)"
+    },
+    {
+      "name": "bm_open_with",
+      "value": "次のアプリで開く"
+    },
+    {
+      "name": "bm_open_with_unsupported",
+      "value": "HarmonyOS では「アプリで開く」はまだ未対応です"
+    },
+    {
+      "name": "bm_send",
+      "value": "ファイルを送信"
+    },
+    {
+      "name": "bm_playlist",
+      "value": "プレイリストに追加する"
+    },
+    {
+      "name": "bm_ai_intro",
+      "value": "✨ AI による本の紹介 (Pro)"
+    },
+    {
+      "name": "bm_file_info",
+      "value": "ⓘ ファイル情報"
+    },
+    {
+      "name": "bm_more_settings",
+      "value": "⋯ その他の設定"
+    },
+    {
+      "name": "bm_pl_title",
+      "value": "プレイリストに追加する"
+    },
+    {
+      "name": "bm_pl_empty",
+      "value": "プレイリストはまだありません"
+    },
+    {
+      "name": "bm_pl_new_hint",
+      "value": "新しいプレイリスト名"
+    },
+    {
+      "name": "bm_pl_create",
+      "value": "作成して追加"
+    },
+    {
+      "name": "bm_pl_added",
+      "value": "プレイリストに追加しました"
+    },
+    {
+      "name": "bm_pl_exists",
+      "value": "すでにプレイリストにあります"
+    },
+    {
+      "name": "reading_note",
+      "value": "テキストをブックマーク"
+    },
+    {
+      "name": "note_edit_hint",
+      "value": "ノートを入力…"
+    },
+    {
+      "name": "note_edit_save",
+      "value": "ノートを保存"
+    },
+    {
+      "name": "note_saved",
+      "value": "ノート保存済み"
+    },
+    {
+      "name": "incorrect_value",
+      "value": "無効な色の値"
+    },
+    {
+      "name": "ai_intro_saving",
+      "value": "紹介を生成中…"
+    },
+    {
+      "name": "ai_intro_save_note",
+      "value": "ノートとして保存"
+    },
+    {
+      "name": "bm_added",
+      "value": "ブックマークを追加しました"
+    },
+    {
+      "name": "bm_removed",
+      "value": "ブックマークを削除しました"
+    },
+    {
+      "name": "fi_label_title",
+      "value": "タイトル順"
+    },
+    {
+      "name": "fi_label_author",
+      "value": "著者"
+    },
+    {
+      "name": "fi_label_subject",
+      "value": "件名"
+    },
+    {
+      "name": "fi_label_year",
+      "value": "年"
+    },
+    {
+      "name": "fi_label_publisher",
+      "value": "出版社"
+    },
+    {
+      "name": "fi_label_isbn",
+      "value": "ISBN"
+    },
+    {
+      "name": "fi_label_size",
+      "value": "サイズ"
+    },
+    {
+      "name": "fi_label_format",
+      "value": "形式"
+    },
+    {
+      "name": "fi_label_pages",
+      "value": "数"
+    },
+    {
+      "name": "fi_label_tags",
+      "value": "タグ"
+    },
+    {
+      "name": "fi_create_tag",
+      "value": "タグを作成"
+    },
+    {
+      "name": "fi_read",
+      "value": "本を読む"
+    },
+    {
+      "name": "fi_tag_unsupported",
+      "value": "タグはまだサポートされていません"
+    },
+    {
+      "name": "fi_remote_source",
+      "value": "ソース"
+    },
+    {
+      "name": "fast_bookmark",
+      "value": "高速ブックマーク"
+    },
+    {
+      "name": "bm_name_hint",
+      "value": "ブックマーク名"
+    },
+    {
+      "name": "bm_share_bms",
+      "value": "ブックマークを共有"
+    },
+    {
+      "name": "bm_sort_pasc",
+      "value": "ページ順（昇順）"
+    },
+    {
+      "name": "bm_sort_pdesc",
+      "value": "ページ順（降順）"
+    },
+    {
+      "name": "bm_sort_new",
+      "value": "時間順（新しい順）"
+    },
+    {
+      "name": "bm_sort_old",
+      "value": "時間順（古い順）"
+    },
+    {
+      "name": "zoom_reflow_hint",
+      "value": "この本のレイアウトはフォントサイズで決まります - 読書設定で調整してください"
+    },
+    {
+      "name": "zoom_pdf_todo",
+      "value": "PDF ズームビューアは今後のリリースで提供予定"
+    },
+    {
+      "name": "pro_upgrade_btn",
+      "value": "Pro機能を解除"
+    },
+    {
+      "name": "pro_hint_locked",
+      "value": "Proはロックされています — 解锁してWebDAV同期、AIノートなどプロ機能を楽しむためにアップグレードしてください"
+    },
+    {
+      "name": "pro_toast_locked",
+      "value": "プロ機能 — まずアップグレードしてください"
+    },
+    {
+      "name": "pro_toast_purchased",
+      "value": "購入成功（IAPスタブ） — Proがアクティブ化されました"
+    },
+    {
+      "name": "pro_toast_restored",
+      "value": "購入が復元されました（IAPスタブ）"
+    },
+    {
+      "name": "pro_toast_purchased_real",
+      "value": "購入成功 - プロがアクティブ化されました"
+    },
+    {
+      "name": "pro_toast_restored_real",
+      "value": "購入が復元されました - プロがアクティブ化されました"
+    },
+    {
+      "name": "pro_toast_no_purchases",
+      "value": "購入が見つかりませんでした"
+    },
+    {
+      "name": "pro_iap_unavailable",
+      "value": "このデバイスではHuawei IAPが利用できません"
+    },
+    {
+      "name": "pro_toast_refunded",
+      "value": "返金シミュレーション — Proが再びロックされました"
+    },
+    {
+      "name": "pro_stub_purchase_title",
+      "value": "模擬購入（IAP スタブ）"
+    },
+    {
+      "name": "pro_stub_purchase_msg",
+      "value": "デバッグビルドでは課金は統合されていません — これはスタブ購入です。\n\n商品: Pro 機能の解除（WebDAV 同期、AI ノート、AI 翻訳、オンライン読書、ノートのエクスポート、読書統計）\n価格: 無料（スタブ）\n\n購入を確認しますか？"
+    },
+    {
+      "name": "pro_stub_buy",
+      "value": "購入（stub）"
+    },
+    {
+      "name": "pro_refund_title",
+      "value": "返金シミュレーション（IAP stub）"
+    },
+    {
+      "name": "pro_refund_msg",
+      "value": "この端末で Pro が再度ロックされます（デバッグのみ）。続行しますか？"
+    },
+    {
+      "name": "pro_channel_local_key",
+      "value": "ローカルキー"
+    },
+    {
+      "name": "pro_channel_huawei",
+      "value": "Huawei AppGallery"
+    },
+    {
+      "name": "pro_info_channel",
+      "value": "ロック解除方法: "
+    },
+    {
+      "name": "pro_info_time",
+      "value": "購入済み: "
+    },
+    {
+      "name": "pro_info_order",
+      "value": "注文番号（下4桁）: "
+    },
+    {
+      "name": "pro_manage_hint_hmos",
+      "value": "購入は HUAWEI ID > お支払いと購入 で管理します"
+    },
+    {
+      "name": "reader_reward_ad",
+      "value": "🎁 動画を見る: 2 時間広告なし"
+    },
+    {
+      "name": "ads_reward_earned",
+      "value": "2 時間広告なし"
+    },
+    {
+      "name": "ads_reward_unavailable",
+      "value": "現在広告を利用できません"
+    },
+    {
+      "name": "perm_tracking_consent",
+      "value": "広告識別子（関連広告の表示に使用）"
+    },
+    {
+      "name": "recent_clear_all",
+      "value": "すべてクリア"
+    },
+    {
+      "name": "recent_clear_confirm",
+      "value": "最近のすべてをクリア"
+    },
+    {
+      "name": "star_date_added",
+      "value": "追加日"
+    },
+    {
+      "name": "star_toolbar_filter",
+      "value": "フィルタ"
+    },
+    {
+      "name": "star_section_books",
+      "value": "書籍数"
+    },
+    {
+      "name": "bm_view_time",
+      "value": "時間順"
+    },
+    {
+      "name": "bm_view_book",
+      "value": "本ごと"
+    },
+    {
+      "name": "bm_cfg_quick",
+      "value": "高速ブックマークを表示"
+    },
+    {
+      "name": "bm_cfg_exist",
+      "value": "既存の本のみ"
+    },
+    {
+      "name": "bm_cfg_share",
+      "value": "共有"
+    },
+    {
+      "name": "page_mode_title",
+      "value": "ページレイアウト"
+    },
+    {
+      "name": "page_double_cover",
+      "value": "カバー、2ページ"
+    },
+    {
+      "name": "page_half",
+      "value": "半ページ"
+    },
+    {
+      "name": "page_rotate",
+      "value": "回転"
+    },
+    {
+      "name": "reader_tools",
+      "value": "読書ツール"
+    },
+    {
+      "name": "reader_save_annotation",
+      "value": "注釈を保存"
+    },
+    {
+      "name": "reader_tts",
+      "value": "読み上げ"
+    },
+    {
+      "name": "reader_tts_voice",
+      "value": "音声"
+    },
+    {
+      "name": "reader_tts_lang",
+      "value": "言語"
+    },
+    {
+      "name": "reader_keep_screen",
+      "value": "読書中は画面をオンのままにする"
+    },
+    {
+      "name": "reader_bg_clear",
+      "value": "背景をクリア"
+    },
+    {
+      "name": "reader_bg_alpha",
+      "value": "背景の不透明度"
+    },
+    {
+      "name": "perm_download_reason",
+      "value": "ダウンロードした本を公開ダウンロードフォルダに保存するために使用"
+    },
+    {
+      "name": "set_download_location",
+      "value": "ダウンロード先"
+    },
+    {
+      "name": "set_dl_private",
+      "value": "アプリのプライベートフォルダ"
+    },
+    {
+      "name": "set_dl_public",
+      "value": "公開ダウンロード（タブレット/PC のみ）"
+    },
+    {
+      "name": "set_dl_ask",
+      "value": "ダウンロードのたびに確認"
+    },
+    {
+      "name": "set_dl_public_unsupported",
+      "value": "この端末は公開ダウンロードフォルダに書き込めません。「端末ストレージにエクスポート」を使用してください"
+    },
+    {
+      "name": "set_dl_current_path",
+      "value": "現在のパス"
+    },
+    {
+      "name": "export_to_storage",
+      "value": "端末ストレージにエクスポート"
+    },
+    {
+      "name": "export_remote_unavailable",
+      "value": "先にこの本をローカルにダウンロード"
+    },
+    {
+      "name": "export_done_fmt",
+      "value": "保存先: %s"
+    },
+    {
+      "name": "export_library_zip",
+      "value": "ライブラリを ZIP でエクスポート"
+    },
+    {
+      "name": "export_library_empty",
+      "value": "ライブラリにはまだダウンロード済みの本がありません"
+    },
+    {
+      "name": "storage_migrating",
+      "value": "ライブラリを整理中…"
+    },
+    {
+      "name": "storage_migrate_done_fmt",
+      "value": "%d 冊を永続ライブラリに移動しました"
+    },
+    {
+      "name": "backup_include_secrets",
+      "value": "API キーとサーバーのパスワードを含める（平文）"
+    },
+    {
+      "name": "backup_secrets_warn",
+      "value": "バックアップ内の API キー、サーバーおよび同期のパスワードは平文です。ファイルは安全な場所に保管してください。"
+    },
+    {
+      "name": "backup_contents",
+      "value": "バックアップ内容: 設定 / ライブラリとタグ / ブックマークとノート / プレイリスト / 読書統計 / AI 設定 / サーバー / 同期設定"
+    },
+    {
+      "name": "backup_restored_items_fmt",
+      "value": "復元: %d 冊、%d ブックマーク、%d ノート、%d プレイリスト"
+    },
+    {
+      "name": "backup_too_new",
+      "value": "このバックアップは新しいバージョンで作成されています。先にアプリを更新してください。"
+    },
+    {
+      "name": "set_webdict",
+      "value": "Web 辞書"
+    },
+    {
+      "name": "dict_default",
+      "value": "デフォルト辞書"
+    },
+    {
+      "name": "dict_remember",
+      "value": "最後の辞書を記憶（確認なしで直接開く）"
+    },
+    {
+      "name": "dict_from_lang",
+      "value": "元の言語"
+    },
+    {
+      "name": "dict_to_lang",
+      "value": "対象言語"
+    },
+    {
+      "name": "dict_add",
+      "value": "辞書を追加"
+    },
+    {
+      "name": "dict_add_search",
+      "value": "検索エンジンを追加"
+    },
+    {
+      "name": "dict_list",
+      "value": "辞書"
+    },
+    {
+      "name": "dict_search_list",
+      "value": "検索エンジン"
+    },
+    {
+      "name": "dict_name",
+      "value": "名前"
+    },
+    {
+      "name": "dict_url",
+      "value": "URL（%s = 選択テキスト）"
+    },
+    {
+      "name": "dict_url_rule",
+      "value": "選択テキストに %s を使用: 1 = テキスト、2 = 元の言語 + テキスト、3 = 元の言語 + 対象言語 + テキスト"
+    },
+    {
+      "name": "dict_invalid_url",
+      "value": "URL は http(s):// で始まり、1〜3 個の %s プレースホルダーを含む必要があります"
+    },
+    {
+      "name": "dict_name_empty",
+      "value": "名前を入力してください"
+    },
+    {
+      "name": "dict_duplicate_name",
+      "value": "この名前の項目はすでに存在します"
+    },
+    {
+      "name": "dict_choose",
+      "value": "辞書を記憶する"
+    },
+    {
+      "name": "dict_choose_search",
+      "value": "検索エンジンを選択"
+    },
+    {
+      "name": "dict_manage",
+      "value": "辞書を管理…"
+    },
+    {
+      "name": "dict_manage_hint",
+      "value": "辞書は「設定 -> 一般 -> Web 辞書」で管理します"
+    },
+    {
+      "name": "dict_load_failed",
+      "value": "ページを読み込めませんでした。ネットワークまたは URL を確認してください。"
+    },
+    {
+      "name": "dict_open_browser",
+      "value": "ブラウザで開く"
+    },
+    {
+      "name": "dict_none_selected",
+      "value": "先にテキストを選択してください"
+    },
+    {
+      "name": "dict_restore_default",
+      "value": "デフォルトに戻す"
+    },
+    {
+      "name": "dict_empty",
+      "value": "有効な辞書がありません。「設定 -> 一般 -> Web 辞書」で追加してください。"
+    },
+    {
+      "name": "dict_edit",
+      "value": "編集"
+    },
+    {
+      "name": "dict_delete",
+      "value": "削除"
+    },
+    {
+      "name": "dict_builtin",
+      "value": "内蔵"
+    },
+    {
+      "name": "dict_saved",
+      "value": "保存しました"
+    },
+    {
+      "name": "import_failed",
+      "value": "インポートに失敗しました"
+    },
+    {
+      "name": "opds_search_hint",
+      "value": "カタログを検索"
+    },
+    {
+      "name": "opds_search_title",
+      "value": "検索"
+    },
+    {
+      "name": "opds_next_page",
+      "value": "次のページ"
+    },
+    {
+      "name": "opds_login_title",
+      "value": "カタログにサインイン"
+    },
+    {
+      "name": "opds_login_user",
+      "value": "ユーザー名"
+    },
+    {
+      "name": "opds_login_pass",
+      "value": "パスワード"
+    },
+    {
+      "name": "opds_login_remember",
+      "value": "この端末に記憶する"
+    },
+    {
+      "name": "opds_auth_failed",
+      "value": "認証に失敗しました"
+    },
+    {
+      "name": "opds_conn_failed",
+      "value": "接続に失敗しました。ネットワークを確認してください。"
+    },
+    {
+      "name": "opds_trust_cert",
+      "value": "自己署名証明書を信頼する"
+    },
+    {
+      "name": "opds_no_permission",
+      "value": "権限がありません (403)"
+    },
+    {
+      "name": "opds_not_found",
+      "value": "カタログが見つかりません (404)"
+    },
+    {
+      "name": "opds_http_failed",
+      "value": "サーバーエラー: %d"
+    },
+    {
+      "name": "opds_download_failed",
+      "value": "ダウンロード失敗: %d"
+    },
+    {
+      "name": "opds_downloaded",
+      "value": "ダウンロード済み: %s"
+    },
+    {
+      "name": "opds_items_fmt",
+      "value": "%d 件"
+    },
+    {
+      "name": "opds_downloading_fmt",
+      "value": "%s をダウンロード中…"
+    },
+    {
+      "name": "reflow_progress",
+      "value": "ページ %d/%d をリフロー中…"
+    },
+    {
+      "name": "reflow_packing",
+      "value": "EPUB をパッケージ中…"
+    },
+    {
+      "name": "reflow_cancel",
+      "value": "キャンセル"
+    },
+    {
+      "name": "reflow_cancelled",
+      "value": "リフローをキャンセルしました"
+    },
+    {
+      "name": "reflow_truncated",
+      "value": "最初の %d ページのみリフローしました"
+    },
+    {
+      "name": "reflow_failed",
+      "value": "リフロー失敗: %s"
+    },
+    {
+      "name": "reflow_done",
+      "value": "リフロー済み EPUB を開きました"
+    },
+    {
+      "name": "reflow_scan_hint",
+      "value": "スキャンページにはテキスト層がありません。リフローでは画像として保持されます"
+    },
+    {
+      "name": "page_rotate_content",
+      "value": "ページ回転"
+    },
+    {
+      "name": "page_rotate_unsupported",
+      "value": "ページ回転は固定レイアウトの本の単一ページモードでのみ機能します"
+    },
+    {
+      "name": "meta_edit_title",
+      "value": "本の情報を編集"
+    },
+    {
+      "name": "meta_edit_author",
+      "value": "著者"
+    },
+    {
+      "name": "meta_edit_subject",
+      "value": "件名"
+    },
+    {
+      "name": "meta_edit_keywords",
+      "value": "キーワード"
+    },
+    {
+      "name": "meta_edit_series",
+      "value": "シリーズ"
+    },
+    {
+      "name": "meta_edit_tags",
+      "value": "タグ（カンマ区切り）"
+    },
+    {
+      "name": "meta_edit_genre",
+      "value": "ジャンル"
+    },
+    {
+      "name": "meta_edit_hint",
+      "value": "本棚表示のみ。本のファイルは変更されません"
+    },
+    {
+      "name": "meta_saved",
+      "value": "保存しました"
+    },
+    {
+      "name": "meta_save_failed",
+      "value": "保存に失敗しました。元のファイルは変更されていません"
+    },
+    {
+      "name": "replace_tts_tab",
+      "value": "読書時の置換"
+    },
+    {
+      "name": "replace_rule_from",
+      "value": "検索"
+    },
+    {
+      "name": "replace_rule_to",
+      "value": "置換後"
+    },
+    {
+      "name": "replace_rule_regex",
+      "value": "正規表現"
+    },
+    {
+      "name": "replace_rule_invalid",
+      "value": "無効なルール（空または正規表現が不正）"
+    },
+    {
+      "name": "replace_add_rule",
+      "value": "+ ルールを追加"
+    },
+    {
+      "name": "replace_edit_rule",
+      "value": "ルールを編集"
+    },
+    {
+      "name": "replace_import",
+      "value": "インポート"
+    },
+    {
+      "name": "replace_export",
+      "value": "エクスポート"
+    },
+    {
+      "name": "replace_reset",
+      "value": "リセット"
+    },
+    {
+      "name": "replace_rule_hint",
+      "value": "ルールは読み上げ/共有の前にテキストへ適用されます。"
+    },
+    {
+      "name": "replace_exported",
+      "value": "ルールをエクスポートしました"
+    },
+    {
+      "name": "replace_imported",
+      "value": "%d 件のルールをインポートしました（%d 件スキップ）"
+    },
+    {
+      "name": "shortcut_continue",
+      "value": "続きを読む"
+    },
+    {
+      "name": "shortcut_tts",
+      "value": "最後の本を読み上げ"
+    },
+    {
+      "name": "shortcut_search",
+      "value": "ライブラリを検索"
+    },
+    {
+      "name": "shortcut_settings",
+      "value": "読書設定"
+    },
+    {
+      "name": "shortcut_no_recent",
+      "value": "最近読んだ本はまだありません"
+    },
+    {
+      "name": "tts_sleep",
+      "value": "スリープタイマー"
+    },
+    {
+      "name": "tts_sleep_off",
+      "value": "オフ"
+    },
+    {
+      "name": "tts_sleep_done",
+      "value": "スリープタイマー終了、読み上げを停止しました"
+    },
+    {
+      "name": "lib_batch_tag",
+      "value": "一括タグ"
+    },
+    {
+      "name": "batch_delete_confirm_fmt",
+      "value": "%1$d 冊とそのファイルを削除しますか？この操作は元に戻せません。"
+    },
+    {
+      "name": "batch_delete_done_fmt",
+      "value": "削除: %1$d（ファイル %2$d、失敗 %3$d）"
+    },
+    {
+      "name": "batch_tag_done_fmt",
+      "value": "%1$d 冊に %2$d 個のタグを追加しました"
+    },
+    {
+      "name": "batch_tag_target_fmt",
+      "value": "%1$d 件選択"
+    },
+    {
+      "name": "batch_tag_apply_fmt",
+      "value": "%1$d 個のタグを適用"
+    },
+    {
+      "name": "ann_square",
+      "value": "枠線"
+    },
+    {
+      "name": "ann_circle",
+      "value": "円"
+    },
+    {
+      "name": "ann_line",
+      "value": "線"
+    },
+    {
+      "name": "ann_stamp",
+      "value": "スタンプ"
+    },
+    {
+      "name": "ann_shape",
+      "value": "図形"
+    },
+    {
+      "name": "ann_stamp_name",
+      "value": "スタンプのテキスト"
+    },
+    {
+      "name": "shape_not_pdf",
+      "value": "図形には PDF 文書が必要です"
+    },
+    {
+      "name": "shape_failed",
+      "value": "注釈を追加できませんでした"
+    },
+    {
+      "name": "shape_rot_hint",
+      "value": "図形を描く前にページ回転をオフにしてください"
+    },
+    {
+      "name": "zoom_mode_hint",
+      "value": "ズームは横方向の単一ページモードでのみ機能します"
+    },
+    {
+      "name": "dav_new_dir",
+      "value": "新しいフォルダー"
+    },
+    {
+      "name": "dav_upload",
+      "value": "アップロード"
+    },
+    {
+      "name": "dav_refresh",
+      "value": "更新"
+    },
+    {
+      "name": "dav_working",
+      "value": "処理中…"
+    },
+    {
+      "name": "dav_uploading",
+      "value": "%s をアップロード中…"
+    },
+    {
+      "name": "dav_uploaded",
+      "value": "%s をアップロードしました"
+    },
+    {
+      "name": "dav_upload_failed",
+      "value": "アップロードに失敗しました"
+    },
+    {
+      "name": "dav_bad_name",
+      "value": "名前に / または \\ は使用できません"
+    },
+    {
+      "name": "dav_dir_created",
+      "value": "フォルダを作成しました"
+    },
+    {
+      "name": "dav_renamed",
+      "value": "名前を変更しました"
+    },
+    {
+      "name": "dav_deleted_n",
+      "value": "%d 件を削除しました"
+    },
+    {
+      "name": "dav_confirm_delete",
+      "value": "%d 件を削除しますか？フォルダ内のファイルも削除されます。"
+    },
+    {
+      "name": "dav_delete_dir",
+      "value": "このフォルダを削除"
+    },
+    {
+      "name": "share_title",
+      "value": "共有"
+    },
+    {
+      "name": "share_page_image",
+      "value": "ページを画像として"
+    },
+    {
+      "name": "share_book_file",
+      "value": "本のファイル"
+    },
+    {
+      "name": "share_text",
+      "value": "タイトルと進捗"
+    },
+    {
+      "name": "share_failed",
+      "value": "共有に失敗しました。もう一度お試しください"
+    }
+  ]
+}

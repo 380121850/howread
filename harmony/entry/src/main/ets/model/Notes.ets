@@ -24,7 +24,7 @@ export interface AiNote {
 
 const PREF_NAME = 'librera_notes';
 const KEY_NOTES = 'notes';
-const MAX_NOTES = 500;
+const MAX_NOTES = 2000;
 
 let prefInstance: preferences.Preferences | undefined = undefined;
 let prefInstanceStore: string = '';
@@ -134,5 +134,26 @@ export async function replaceNotesForBook(ctx: Context, path: string,
   } catch (e) {
     console.error('[Notes] replaceNotesForBook failed');
     return false;
+  }
+}
+
+/** 0.9.75 P1: full note list for the v2 backup (newest first, no truncation). */
+export async function exportAllNotes(ctx: Context): Promise<AiNote[]> {
+  return await getNotes(ctx, '');
+}
+
+/** 0.9.75 P1: replace the whole note store (backup restore; capped). */
+export async function replaceAllNotes(ctx: Context, list: AiNote[]): Promise<void> {
+  try {
+    const prefs = await getPrefs(ctx);
+    const trimmed: AiNote[] = [];
+    for (let i = 0; i < list.length && i < MAX_NOTES; i++) {
+      trimmed.push(list[i]);
+    }
+    await prefs.put(KEY_NOTES, JSON.stringify(trimmed));
+    await prefs.flush();
+    console.info('[Notes] restored ' + trimmed.length + ' notes from backup');
+  } catch (e) {
+    console.error('[Notes] replaceAllNotes failed');
   }
 }

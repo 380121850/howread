@@ -2,6 +2,7 @@ import router from '@ohos.router';
 import promptAction from '@ohos.promptAction';
 import { AiConfig, loadAiConfig, chatCompletionStream, aiConfigReady, AiMessage } from '../model/AiClient';
 import { addNote, AiNote } from '../model/Notes';
+import { localizedString } from '../model/Lang';
 
 /**
  * 发送给AI page (Android hr13): editable selected text + optional question +
@@ -30,7 +31,8 @@ struct AiChat {
 
   /* Round 6: resolve a string resource into a plain string */
   private L(r: Resource): string {
-    return getContext(this).resourceManager.getStringSync(r);
+    /* P2: honour the app-preferred language, not the system locale */
+    return localizedString(getContext(this).resourceManager, r);
   }
 
   aboutToAppear(): void {

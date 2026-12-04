@@ -1,0 +1,64 @@
+{
+  "shortcuts": [
+    {
+      "shortcutId": "continue",
+      "label": "$string:shortcut_continue",
+      "icon": "$media:icon",
+      "visible": true,
+      "wants": [
+        {
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "shortcutAction": "continue"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "tts",
+      "label": "$string:shortcut_tts",
+      "icon": "$media:icon",
+      "visible": true,
+      "wants": [
+        {
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "shortcutAction": "tts"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "search",
+      "label": "$string:shortcut_search",
+      "icon": "$media:icon",
+      "visible": true,
+      "wants": [
+        {
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "shortcutAction": "search"
+          }
+        }
+      ]
+    },
+    {
+      "shortcutId": "settings",
+      "label": "$string:shortcut_settings",
+      "icon": "$media:icon",
+      "visible": true,
+      "wants": [
+        {
+          "moduleName": "entry",
+          "abilityName": "EntryAbility",
+          "parameters": {
+            "shortcutAction": "settings"
+          }
+        }
+      ]
+    }
+  ]
+}

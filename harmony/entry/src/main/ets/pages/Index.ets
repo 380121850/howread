@@ -15,27 +15,33 @@ import {
 import {
   saveRecentBook, getRecentBooks, getRecentBooksStarred, toggleStar,
   exportRecentBooks, replaceRecentBooks, setBookStatus, setBooksStatus,
-  getRecentHidden, hideRecentBook, clearRecentBooks,
+  getRecentHidden, hideRecentBook, clearRecentBooks, unhideRecentBooks,
   RecentBook
 } from '../model/ReadingProgress';
-import { exportBookmarks, replaceBookmarks, getBookmarks, removeBookmark, addBookmark, Bookmark } from '../model/Bookmarks';
+import { exportBookmarks, replaceBookmarks, getBookmarks, removeBookmark, addBookmark, clearBookmarkTombstonesFor, Bookmark } from '../model/Bookmarks';
 import { OpenPrefetch } from '../model/OpenPrefetch';
 import {
   loadSettings, saveSettings, defaultSettings, THEME_NAMES, ReaderSettings
 } from '../model/Settings';
-import { importUriToSandbox } from '../model/FileImport';
-import { scanDeviceBooks, scanFolderBooks, importPathToSandbox, searchLibraryText, findMissingBooks, readCalibreMeta, ScanHit, LibSearchHit } from '../model/LibrarySearch';
+import {
+  booksRoot, importBookUri, uniquePathInDir, exportBookToUser, exportBooksZip,
+  publicDownloadSupported, requestPublicDownloadPermission, publicDownloadDir,
+  migrateCacheBooks
+} from '../model/BookStorage';
+import { scanDeviceBooks, scanFolderBooks, importPathToDir, searchLibraryText, findMissingBooks, readCalibreMeta, ScanHit, LibSearchHit } from '../model/LibrarySearch';
+import { DictProvider, DICT_KIND_DICT, DICT_KIND_SEARCH, DICT_LANGS, dictLangLabel, parseDictProviders, serializeDictProviders, validateDictUrl, newDictId, findDictProvider, firstEnabledDict } from '../model/WebDict';
 import { initProfiles, listProfiles, createProfile, switchProfile, deleteProfile, getCurrentProfile, storeName, DEFAULT_PROFILE } from '../model/Profiles';
-import { getTagList, addTagToBook, removeTagFromBook, getSeriesList } from '../model/Tags';
-import { getReadingStats, getDailyStats, getMonthlyStats, clearReadingStats, ReadingStatsData, DayStat, MonthStat } from '../model/ReadingStats';
-import { fetchOpds, OpdsEntry } from '../model/Opds';
-import { OpdsServer, DavServer, SmbServer, SftpServer, getOpdsServers, saveOpdsServer, removeOpdsServer, getDavServers, saveDavServer, removeDavServer, getSmbServers, saveSmbServer, removeSmbServer, getSftpServers, saveSftpServer, removeSftpServer, LibFolder, getLibFolders, saveLibFolders } from '../model/Servers';
-import { SyncConfig, SyncLogEntry, SYNC_CONFLICTS, defaultSyncConfig, loadSyncConfig, saveSyncConfig, getSyncLog, runSync, testSyncConnection, syncAiProfiles, syncBookStateMark, davBrowseDirs, davCreateDir } from '../model/Sync';
-import { AiConfig, AiMessage, loadAiConfig, chatCompletion, listModels, testChat, aiConfigReady, PROTOCOL_OPENAI, PROTOCOL_ANTHROPIC, PROTOCOL_GOOGLE, defaultUrl, lastTruncated } from '../model/AiClient';
-import { AiVendorEntry, listVendors, activeVendorName, activeVendor, saveVendor, deleteVendor } from '../model/AiVendors';
-import { addNote, getNotes, removeNote, AiNote } from '../model/Notes';
+import { getTagList, addTagToBook, removeTagFromBook, addTagsToBooks, getSeriesList } from '../model/Tags';
+import { getReadingStats, getDailyStats, getMonthlyStats, clearReadingStats, exportStatsSyncPayload, importStatsSyncPayload, ReadingStatsData, DayStat, MonthStat } from '../model/ReadingStats';
+import { fetchOpdsFeed, fetchOpdsFile, OpdsEntry, OpdsFeed, OpdsAuth, OpdsAuthRequiredError, OpdsHttpError, OpdsDownloadResult } from '../model/Opds';
+import { OpdsServer, DavServer, SmbServer, SftpServer, getOpdsServers, saveOpdsServer, removeOpdsServer, opdsKey, getDavServers, saveDavServer, removeDavServer, getSmbServers, saveSmbServer, removeSmbServer, getSftpServers, saveSftpServer, removeSftpServer, LibFolder, getLibFolders, saveLibFolders } from '../model/Servers';
+import { DavAuth, DavUploadOutcome, davMkdir, davMove, davRemove, davPutFile, davErrorText } from '../model/DavWrite';
+import { SyncConfig, SyncLogEntry, SYNC_CONFLICTS, defaultSyncConfig, loadSyncConfig, saveSyncConfig, exportNetworkSourcesPayload, importNetworkSourcesMerge, getSyncLog, runSync, testSyncConnection, syncAiProfiles, syncBookStateMark, davBrowseDirs, davCreateDir } from '../model/Sync';
+import { AiConfig, AiMessage, loadAiConfig, saveAiConfig, chatCompletion, listModels, testChat, aiConfigReady, PROTOCOL_OPENAI, PROTOCOL_ANTHROPIC, PROTOCOL_GOOGLE, defaultUrl, lastTruncated } from '../model/AiClient';
+import { AiVendorEntry, listVendors, activeVendorName, activeVendor, saveVendor, deleteVendor, exportAiPayload, importAiPayload, clearAiDeleted } from '../model/AiVendors';
+import { addNote, getNotes, removeNote, exportAllNotes, replaceAllNotes, AiNote } from '../model/Notes';
 import { biometricAvailable, startBiometricAuth } from '../model/Biometric';
-import { PlaylistMeta, getAllPlaylists, createPlaylist, deletePlaylist, getPlaylistItems, updatePlaylist, addToPlaylist } from '../model/Playlists';
+import { PlaylistMeta, getAllPlaylists, createPlaylist, deletePlaylist, getPlaylistItems, updatePlaylist, addToPlaylist, exportPlaylistsPayload, importPlaylistsPayload } from '../model/Playlists';
 import http from '@ohos.net.http';
 import zlib from '@ohos.zlib';
 import display from '@ohos.display';
@@ -49,6 +55,7 @@ import preferences from '@ohos.data.preferences';
 import bundleManager from '@ohos.bundle.bundleManager';
 import Want from '@ohos.app.ability.Want';
 import { BUILD_TIME, IS_DEBUG_BUILD } from '../model/BuildInfo';
+import { LANGS, LangOption, bcp47Of, nativeNameOf, migrateLangCode, localizedString } from '../model/Lang';
 import { initProState, isProUnlocked, purchasePro, restorePro, simulateRefund, stubPurchase,
   getChannelKind, getPurchaseTime, getOrderIdSuffix, ProPurchaseKind } from '../model/ProState';
 import { initAds, bannerVisible, maybeShowInterstitial, bannerParams, loadOptions, displayOpts,
@@ -106,14 +113,25 @@ const SUPPORT_MAIL_DISPLAY: string = 'leestudio_support';
 const PRIVACY_URL: string = 'https://380121850.github.io/howread/PrivacyPolicy/zh.html';
 const FEEDBACK_URL: string = 'https://github.com/380121850/howread/issues';
 
-/** Backup payload shape (sprint E). */
+/** Backup payload shape: v1 = settings/recents/bookmarks, v2 (0.9.75) adds
+ *  notes/playlists/stats/AI/servers/sync (Android ZIP content parity). */
 interface BackupFile {
   app: string;
   version: number;
   exportedAt: string;
+  profile?: string;
   settings: ReaderSettings;
   recents: RecentBook[];
   bookmarks: Bookmark[];
+  notes?: AiNote[];
+  playlists?: Record<string, string[]>;
+  stats?: Record<string, Object>;
+  ai?: Record<string, Object>;
+  servers?: Record<string, Object>;
+  sync?: SyncConfig;
+  /** 0.9.75 P1: legacy flat AI config (covers installs without vendor list) */
+  aiFlat?: AiConfig;
+  includeSecrets?: boolean;
 }
 
 /* Android DashboardFragment2.FileSource: one quick-access circle in 首页-我的文件 */
@@ -221,6 +239,20 @@ struct Index {
   @State webdavDirs: string[] = [];      /* subdirectories of the current dir */
   @State webdavProgress: number = -1;    /* 0..100 while downloading, -1 = idle */
   @State webdavDownloading: string = ''; /* file name being downloaded */
+  /* B2: WebDAV write operations (new folder / rename / delete / upload) */
+  @State davNewName: string = '';
+  @State showDavNewDir: boolean = false;
+  @State davRenameSrc: string = '';
+  @State davRenameIsDir: boolean = false;
+  @State davRenameTo: string = '';
+  @State showDavRename: boolean = false;
+  @State showDavDelete: boolean = false;
+  @State davDeleteTargets: string[] = [];
+  @State davDeleteIsDir: boolean = false;
+  @State davBusy: boolean = false;
+  @State davOpMsg: string = '';
+  @State davOpOk: boolean = false;
+  @State davUploadingName: string = '';
   /* Sprint N: tags + author browsing */
   @State allTags: string[] = [];
   @State activeTagFilter: string = '';
@@ -272,7 +304,7 @@ struct Index {
   /* group bars (lib/gen/ui) render their rows directly like Android; the
    * sub config containers start collapsed so the page opens as a compact
    * link-row list (Android PrefFragment2 parity) */
-  @State groupExp: Record<string, boolean> = { 'lib': true, 'gen': true, 'ui': true, 'backup': false, 'fmt': false, 'libset': false, 'libdisp': false, 'cov': false, 'read': false, 'theme': false, 'tabs': false, 'remote': false, 'cachemgr': false, 'dbglog': false };
+  @State groupExp: Record<string, boolean> = { 'lib': true, 'gen': true, 'ui': true, 'backup': false, 'fmt': false, 'libset': false, 'libdisp': false, 'cov': false, 'read': false, 'theme': false, 'tabs': false, 'remote': false, 'cachemgr': false, 'dbglog': false, 'dict': false, 'dl': false };
   @State subPage: number = 0;           /* full-screen sub-page: 0=none 1=最近阅读 2=书签笔记 3=我的珍藏 */
   /* 0.9.70: Android RecentFragment2 parity - view mode (0=列表 1=简表 2=网格
    * 3=封面, session-only like the shelf libViewMode) + the hidden-path set
@@ -300,6 +332,15 @@ struct Index {
   @State optLabels: string[] = [];
   @State optSel: number = 0;
   @State optTarget: string = '';
+  /* 0.9.75 P1: web dictionary editor (设置→通用→网页词典) */
+  @State dictProviderList: DictProvider[] = [];
+  @State showDictEdit: boolean = false;
+  @State dictEditKind: string = 'dict';
+  @State dictEditId: string = '';
+  @State dictEditName: string = '';
+  @State dictEditUrl: string = '';
+  @State dictEditEnabled: boolean = true;
+  @State dictEditError: string = '';
   /* ---- Round 7: color picker ---- */
   @State showColorPick: boolean = false;
   @State colorTarget: number = 0;   /* 0 = theme, 1 = accent */
@@ -343,6 +384,11 @@ struct Index {
   @State selMode: boolean = false;
   /** selected book paths in batch mode */
   @State selSet: string[] = [];
+  /* 0.9.77 A4: batch delete / batch tag dialogs */
+  @State showBatchDelete: boolean = false;
+  @State showBatchTag: boolean = false;
+  @State batchTagSel: string[] = [];
+  @State batchTagInput: string = '';
   // ---- Phase 3: dashboard reading stats ----
   /** aggregated stats for the 5 dashboard cards */
   @State statsData: ReadingStatsData = { totalMs: 0, todayMs: 0, monthMs: 0, todayPages: 0, speedPpm: 0 };
@@ -385,6 +431,31 @@ struct Index {
   @State opdsLoading: boolean = false;
   /** custom OPDS feed URL input */
   @State opdsUrl: string = '';
+  /* 0.9.76 P2: OPDS v2 feed metadata / search / next / auth */
+  @State opdsFeedTitle: string = '';
+  @State opdsSearchHref: string = '';
+  @State opdsNextHref: string = '';
+  @State opdsSearchQuery: string = '';
+  @State opdsTitles: string[] = [];
+  @State showOpdsAuth: boolean = false;
+  @State opdsAuthUrl: string = '';
+  @State opdsAuthChallenge: string = '';
+  @State opdsAuthFailed: boolean = false;
+  @State opdsAuthUser: string = '';
+  @State opdsAuthPass: string = '';
+  @State opdsAuthRemember: boolean = true;
+  private opdsTempHost: string = '';
+  private opdsTempUser: string = '';
+  private opdsTempPass: string = '';
+  private opdsPendingEntry: OpdsEntry | undefined = undefined;
+  /* 0.9.76 P2: library display-level metadata editor */
+  @State showLibEdit: boolean = false;
+  @State libEditPath: string = '';
+  @State libEditTitle: string = '';
+  @State libEditAuthor: string = '';
+  @State libEditSeries: string = '';
+  @State libEditTags: string = '';
+  @State libEditGenre: string = '';
   // ---- Phase 6: app lock ----
   /** true once the passcode has been accepted this session */
   @State appUnlocked: boolean = false;
@@ -457,6 +528,9 @@ struct Index {
   @State opdsEditIdx: number = -1;
   @State opdsEditUrl: string = '';
   @State opdsEditName: string = '';
+  @State opdsEditUser: string = '';
+  @State opdsEditPass: string = '';
+  @State opdsEditTrusted: boolean = false;
   /** WebDAV add/edit dialog (hr06) */
   @State showDavEdit: boolean = false;
   @State davEditIdx: number = -1;
@@ -554,17 +628,76 @@ struct Index {
 
   /* Round 6: resolve a string resource into a plain string */
   private L(r: Resource): string {
-    return getContext(this).resourceManager.getStringSync(r);
+    /* P2: honour the app-preferred language, not the system locale */
+    return localizedString(getContext(this).resourceManager, r);
   }
 
-  aboutToAppear(): void {
-    this.runApiTest();
-    this.loadLibrary();
+  /** 0.9.75 P1: serial startup (settings -> storage migration -> shelf). */
+  private async startupInit(): Promise<void> {
+    try {
+      await this.initSettings();
+      await this.migrateBookStorage();
+      await this.sweepInvalidRecents();
+    } catch (e) {
+      console.error('[Index] startup settings/migration failed');
+    }
+    await this.loadLibrary();
+    /* 0.9.75 P1: run the optional startup scan only after the migration,
+     * so a scan import can never race the cacheDir -> Books move. */
+    if (this.settings.autoScanOnStart) {
+      this.runDeviceScan();
+    }
     this.ensureDemoBook();
     this.consumePendingUri();
     this.consumeSeedUrl();
     this.consumeSeedFolder();
-    this.initSettings();
+  }
+
+  /** 0.9.75: drop empty-path recents left by a failed open-with import. */
+  private async sweepInvalidRecents(): Promise<void> {
+    try {
+      const ctx = getContext(this);
+      const books = await getRecentBooks(ctx);
+      const clean: RecentBook[] = [];
+      for (let i = 0; i < books.length; i++) {
+        if (books[i].path.length > 0) {
+          clean.push(books[i]);
+        }
+      }
+      if (clean.length !== books.length) {
+        await replaceRecentBooks(ctx, clean);
+        console.info('[Index] swept ' + (books.length - clean.length) + ' empty-path recents');
+      }
+    } catch (e) {
+      console.error('[Index] sweepInvalidRecents failed');
+    }
+  }
+
+  /** 0.9.75 P1: move legacy cacheDir books into the persistent library. */
+  private async migrateBookStorage(): Promise<number> {
+    try {
+      const moved: number = await migrateCacheBooks(getContext(this));
+      if (moved > 0) {
+        promptAction.showToast({
+          message: this.L($r('app.string.storage_migrate_done_fmt')).replace('%d', String(moved))
+        });
+        tlog('storage_migrated', 'moved=' + moved);
+        console.info('[Index] cache books migrated: ' + moved);
+      }
+      return moved;
+    } catch (e) {
+      console.error('[Index] migrateBookStorage failed');
+      return 0;
+    }
+  }
+
+
+  aboutToAppear(): void {
+    this.runApiTest();
+    /* 0.9.75 P1: settings -> cache-book migration -> library, strictly serial.
+     * Seed/demo books are created AFTER the migration, so they keep living in
+     * cacheDir exactly like before and are never duplicated by a later start. */
+    this.startupInit();
     this.loadBookmarkData();
     this.initBrowseDir();
     this.loadQuotes();
@@ -722,6 +855,7 @@ struct Index {
     }
     this.consumeCardOpen();
     this.consumeSharedText();
+    this.consumeShortcut();
     /* 0.9.66: refresh the in-memory settings copy after returning from the
      * reader router page. The reader persists typography/scroll-mode/... to
      * disk on its own; a stale snapshot here would silently revert those on
@@ -736,6 +870,63 @@ struct Index {
         /* disk read failed — keep the current copy */
       });
     }, 500);
+  }
+
+  /** P2: static home-screen shortcuts (continue / tts / search / settings). */
+  private consumeShortcut(): void {
+    const raw: string | undefined = AppStorage.get<string>('shortcutAction');
+    if (raw === undefined || raw.length === 0) {
+      return;
+    }
+    AppStorage.setOrCreate<string>('shortcutAction', '');
+    const sep: number = raw.indexOf('#');
+    const action: string = sep > 0 ? raw.substring(0, sep) : raw;
+    console.info('[Index] Shortcut action: ' + action);
+    tlog('shortcut_action', 'action=' + action);
+    if (action === 'continue') {
+      this.shortcutOpenLast(false);
+    } else if (action === 'tts') {
+      this.shortcutOpenLast(true);
+    } else if (action === 'search') {
+      this.switchTab(1);
+      setTimeout((): void => {
+        try {
+          this.getUIContext().getFocusController().requestFocus('lib_search_input');
+        } catch (e) {
+          /* focus is best effort */
+        }
+      }, 350);
+    } else if (action === 'settings') {
+      this.switchTab(3);
+      const g = this.groupExp;
+      g['read'] = true;
+      this.groupExp = g;
+    }
+  }
+
+  private async shortcutOpenLast(withTts: boolean): Promise<void> {
+    const ctx = getContext(this);
+    let books: RecentBook[] = await getRecentBooks(ctx);
+    if (books.length === 0) {
+      promptAction.showToast({ message: this.L($r('app.string.shortcut_no_recent')) });
+      return;
+    }
+    const b: RecentBook = books[0];
+    this.wasReaderOpen = true;
+    this.prefetchOpen(b.path);
+    router.pushUrl({
+      url: 'components/Reader',
+      params: {
+        docPath: b.path,
+        title: b.title,
+        autoTts: withTts ? '1' : '0',
+        alwaysPage1: this.settings.alwaysPage1 ? '1' : '0'
+      }
+    }).then(() => {
+      console.info('[Index] Shortcut opened book: ' + b.title);
+    }).catch((e: Error) => {
+      console.error('[Index] Shortcut open failed');
+    });
   }
 
   /** Round 5: save text received via system share as a TXT book. */
@@ -811,6 +1002,7 @@ struct Index {
     /* Round 6: load the active profile before any profile-aware store opens */
     await initProfiles(ctx);
     this.settings = await loadSettings(ctx);
+    this.dictProviderList = parseDictProviders(this.settings.dictProviders);
     console.info(`[Index] Settings loaded: theme=${this.settings.theme} font=${this.settings.fontSize}`);
     /* Round 6: honor the preferred screen orientation */
     if (this.settings.screenOrientation > 0) {
@@ -825,10 +1017,6 @@ struct Index {
     /* Round 7: fullscreen hides the status bar */
     if (this.settings.fullscreen) {
       this.applyFullscreen(true);
-    }
-    /* Round 6: optional device book scan on startup (block B) */
-    if (this.settings.autoScanOnStart) {
-      this.runDeviceScan();
     }
     /* 0.9.55: restore the shelf search query (Android isRestoreSearchQuery) */
     if (this.settings.restoreSearchQuery && this.settings.lastLibQuery.length > 0) {
@@ -1182,28 +1370,70 @@ struct Index {
       });
   }
 
-  /** 0.9.58: export settings + recents + bookmarks to a user-picked JSON
-   *  file (Android exportDialog parity — the sandbox copy was invisible to
-   *  the user; HarmonyOS keeps profile state in preferences, so the backup
-   *  unit is the BackupFile payload, not a folder zip).
-   *  0.9.58 review: cancel = silent no-op (Android parity). */
+  /** 0.9.75 P1: v2 backup — settings + shelf/tags + bookmarks + AI notes +
+   *  playlists + stats + AI config + servers + sync config (Android ZIP
+   *  content parity in one JSON file; book files are never included). */
   private async doBackup(): Promise<void> {
     const ctx = getContext(this);
     try {
+      /* persist the in-memory settings first, then re-read the normalized copy */
+      await this.saveNow();
+      const settings: ReaderSettings = await loadSettings(ctx);
+      if (settings.backupIncludeSecrets) {
+        const go: boolean = await this.confirmSecretBackup();
+        if (!go) {
+          return;
+        }
+      }
       const recents = await exportRecentBooks(ctx);
       const bookmarks = await exportBookmarks(ctx);
+      const notes = await exportAllNotes(ctx);
+      const playlists: Record<string, string[]> = exportPlaylistsPayload(ctx);
+      let stats: Record<string, Object> = {};
+      try {
+        stats = JSON.parse(await exportStatsSyncPayload(ctx)) as Record<string, Object>;
+      } catch (e) {
+        stats = {};
+      }
+      let ai: Record<string, Object> = {};
+      try {
+        ai = JSON.parse(await exportAiPayload(ctx)) as Record<string, Object>;
+      } catch (e) {
+        ai = {};
+      }
+      let servers: Record<string, Object> = {};
+      try {
+        servers = JSON.parse(await exportNetworkSourcesPayload(ctx)) as Record<string, Object>;
+      } catch (e) {
+        servers = {};
+      }
+      const sync: SyncConfig = await loadSyncConfig(ctx);
+      const aiFlat: AiConfig = await loadAiConfig(ctx);
+      if (!settings.backupIncludeSecrets) {
+        this.scrubBackupSecrets(ai, servers, sync);
+        aiFlat.key = '';
+      }
       const payload: BackupFile = {
         app: 'librera-harmony',
-        version: 1,
+        version: 2,
         exportedAt: new Date().toISOString(),
-        settings: this.settings,
+        profile: getCurrentProfile(),
+        settings: settings,
         recents: recents,
-        bookmarks: bookmarks
+        bookmarks: bookmarks,
+        notes: notes,
+        playlists: playlists,
+        stats: stats,
+        ai: ai,
+        servers: servers,
+        sync: sync,
+        aiFlat: aiFlat,
+        includeSecrets: settings.backupIncludeSecrets
       };
-      const body = JSON.stringify(payload, null, 2);
-      const name = 'HowReadPro-backup-' + new Date().toISOString().substring(0, 10) + '.json';
-      /* 0.9.58 review: cancel = silent no-op (Android parity) — no sandbox
-       * fallback file the user can never see, no false "exported" toast. */
+      const body: string = JSON.stringify(payload, null, 2);
+      const stamp: string = new Date().toISOString().substring(0, 16)
+        .replace('T', '-').replace(':', '');
+      const name: string = 'HowReadPro-backup-' + stamp + '.json';
       const docPicker = new picker.DocumentViewPicker(ctx);
       const opts: picker.DocumentSaveOptions = new picker.DocumentSaveOptions();
       opts.newFileNames = [name];
@@ -1217,10 +1447,14 @@ struct Index {
       } finally {
         fs.closeSync(f);
       }
-      const short = uris[0].substring(uris[0].lastIndexOf('/') + 1);
+      const short: string = uris[0].substring(uris[0].lastIndexOf('/') + 1);
+      const plCount: number = Object.keys(playlists).length;
       this.backupText = this.L($r('app.string.backup_exported')) + short;
-      promptAction.showToast({ message: this.L($r('app.string.backup_exported')) + short });
-      console.info(`[Index] Backup written: ${uris[0]} (${recents.length} books / ${bookmarks.length} bookmarks)`);
+      promptAction.showToast({ message: this.backupText });
+      console.info(`[Index] Backup v2 written: ${short} (${recents.length} books / `
+        + `${bookmarks.length} bookmarks / ${notes.length} notes / ${plCount} playlists)`);
+      tlog('backup_exported', 'books=' + recents.length + ' bm=' + bookmarks.length
+        + ' notes=' + notes.length + ' pl=' + plCount);
     } catch (e) {
       /* cancel (reject) or write failure: report, never fake success */
       this.backupText = this.L($r('app.string.common_export_failed'));
@@ -1228,16 +1462,72 @@ struct Index {
     }
   }
 
-  /** 0.9.58: import a backup JSON picked by the user (Android importDialog
-   *  parity; replaces the invisible sandbox restore). */
+  /** 0.9.75 P1: one-time confirmation before writing plain-text secrets. */
+  private confirmSecretBackup(): Promise<boolean> {
+    return new Promise<boolean>((resolve: (v: boolean) => void) => {
+      AlertDialog.show({
+        title: this.L($r('app.string.backup_export')),
+        message: this.L($r('app.string.backup_secrets_warn')),
+        primaryButton: {
+          value: this.L($r('app.string.common_cancel')),
+          action: () => {
+            resolve(false);
+          }
+        },
+        secondaryButton: {
+          value: this.L($r('app.string.common_confirm')),
+          action: () => {
+            resolve(true);
+          }
+        }
+      });
+    });
+  }
+
+  /** 0.9.75 P1: strip API keys / passwords (backupIncludeSecrets = false). */
+  private scrubBackupSecrets(ai: Record<string, Object>,
+    servers: Record<string, Object>, sync: SyncConfig): void {
+    const vendors = ai['vendors'];
+    if (vendors !== undefined) {
+      const vm = vendors as Record<string, Object>;
+      const names: string[] = Object.keys(vm);
+      for (let i = 0; i < names.length; i++) {
+        const v = vm[names[i]] as Record<string, Object>;
+        v['apiKey'] = '';
+      }
+    }
+    ai['apiKey'] = '';
+    this.scrubServerPasswords(servers['webdav']);
+    this.scrubServerPasswords(servers['smb']);
+    this.scrubServerPasswords(servers['sftp']);
+    this.scrubServerPasswords(servers['opdsAuth']);
+    sync.password = '';
+  }
+
+  private scrubServerPasswords(arrObj: Object | undefined): void {
+    if (arrObj === undefined) {
+      return;
+    }
+    const arr = arrObj as Object[];
+    if (!Array.isArray(arr)) {
+      return;
+    }
+    for (let i = 0; i < arr.length; i++) {
+      const item = arr[i] as Record<string, Object>;
+      item['password'] = '';
+      if (item['keyPass'] !== undefined) {
+        item['keyPass'] = '';
+      }
+    }
+  }
+
+  /** 0.9.75 P1: import a backup JSON picked by the user (v1 and v2 accepted). */
   private async doRestore(): Promise<void> {
     const ctx = getContext(this);
     let tmp = '';
     try {
       const docPicker = new picker.DocumentViewPicker(ctx);
       const opts: picker.DocumentSelectOptions = new picker.DocumentSelectOptions();
-      /* 0.9.58 review: 'desc|suffix' two-part form per SDK docs + repo
-       * precedent ('PDF|pdf'); single-select so extra picks aren't ignored. */
       opts.fileSuffixFilters = ['json|json'];
       opts.maxSelectNumber = 1;
       const uris: Array<string> = await docPicker.select(opts);
@@ -1261,9 +1551,19 @@ struct Index {
         promptAction.showToast({ message: this.L($r('app.string.backup_invalid')) });
         return;
       }
+      if (typeof payload.version === 'number' && payload.version > 2) {
+        this.backupText = this.L($r('app.string.backup_too_new'));
+        promptAction.showToast({ message: this.backupText });
+        return;
+      }
+      let warn: string = this.L($r('app.string.backup_import_warn'));
+      if (typeof payload.profile === 'string' && payload.profile.length > 0
+        && payload.profile !== getCurrentProfile()) {
+        warn = warn + '\n(' + payload.profile + ' -> ' + getCurrentProfile() + ')';
+      }
       AlertDialog.show({
         title: this.L($r('app.string.backup_import')),
-        message: this.L($r('app.string.backup_import_warn')),
+        message: warn,
         primaryButton: { value: this.L($r('app.string.common_cancel')), action: () => {} },
         secondaryButton: {
           value: this.L($r('app.string.backup_import')),
@@ -1281,26 +1581,119 @@ struct Index {
     }
   }
 
+  /** Replace %d placeholders in order (ArkTS String.replace only does one). */
+  private fmtCounts(tpl: string, a: number, b: number, c: number, d: number): string {
+    let out: string = tpl.replace('%d', String(a));
+    out = out.replace('%d', String(b));
+    out = out.replace('%d', String(c));
+    out = out.replace('%d', String(d));
+    return out;
+  }
+
+  /** 0.9.75 P1: cheap data-safety net before a multi-step restore overwrites. */
+  private async snapshotBeforeRestore(ctx: Context): Promise<void> {
+    try {
+      const snap: BackupFile = {
+        app: 'librera-harmony',
+        version: 2,
+        exportedAt: new Date().toISOString(),
+        profile: getCurrentProfile(),
+        settings: await loadSettings(ctx),
+        recents: await exportRecentBooks(ctx),
+        bookmarks: await exportBookmarks(ctx),
+        notes: await exportAllNotes(ctx),
+        playlists: exportPlaylistsPayload(ctx)
+      };
+      const p: string = ctx.cacheDir + '/pre-restore.json';
+      const f: fs.File = fs.openSync(p, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      try {
+        fs.writeSync(f.fd, JSON.stringify(snap));
+      } finally {
+        fs.closeSync(f);
+      }
+      console.info('[Index] Pre-restore snapshot written: ' + p);
+    } catch (e) {
+      console.error('[Index] pre-restore snapshot failed');
+    }
+  }
+
   private async applyRestore(payload: BackupFile): Promise<void> {
     const ctx = getContext(this);
-    /* 0.9.58 review: old exports (pre-0.9.58) lack newer fields (ttsFolder,
-     * ...) — go through loadSettings normalization instead of assigning the
-     * raw JSON to @State (an undefined field crashed the settings page). */
+    const version: number = typeof payload.version === 'number' ? payload.version : 1;
+    await this.snapshotBeforeRestore(ctx);
+    /* 0.9.58 review: old exports lack newer fields — normalize via loadSettings */
     await saveSettings(ctx, payload.settings);
     this.settings = await loadSettings(ctx);
+    this.dictProviderList = parseDictProviders(this.settings.dictProviders);
     const recents = Array.isArray(payload.recents) ? payload.recents : [];
     const marks = Array.isArray(payload.bookmarks) ? payload.bookmarks : [];
     await replaceRecentBooks(ctx, recents);
+    const paths: string[] = [];
+    for (let i = 0; i < recents.length; i++) {
+      paths.push(recents[i].path);
+    }
+    await unhideRecentBooks(ctx, paths);
     await replaceBookmarks(ctx, marks);
+    await clearBookmarkTombstonesFor(ctx, marks);
+    let noteCount: number = 0;
+    let plCount: number = 0;
+    if (version >= 2) {
+      /* 0.9.75: a missing field in a hand-edited/truncated v2 file must not
+       * clear local data (only an explicitly present array replaces). */
+      const notes: AiNote[] = Array.isArray(payload.notes) ? payload.notes : [];
+      noteCount = notes.length;
+      if (Array.isArray(payload.notes)) {
+        await replaceAllNotes(ctx, notes);
+      }
+      const pls: Record<string, string[]> = payload.playlists !== undefined ? payload.playlists : {};
+      plCount = Object.keys(pls).length;
+      if (payload.playlists !== undefined) {
+        importPlaylistsPayload(ctx, pls, true);
+      }
+      if (payload.stats !== undefined) {
+        await importStatsSyncPayload(ctx, payload.stats as Record<string, Object>);
+      }
+      if (payload.ai !== undefined && Object.keys(payload.ai).length > 0) {
+        /* the user explicitly re-imports the config: bypass tombstones */
+        await clearAiDeleted(ctx);
+        await importAiPayload(ctx, JSON.stringify(payload.ai as Record<string, Object>));
+      }
+      if (payload.aiFlat !== undefined) {
+        const flat: AiConfig = payload.aiFlat;
+        const curFlat: AiConfig = await loadAiConfig(ctx);
+        if (flat.key.length === 0) {
+          flat.key = curFlat.key;
+        }
+        await saveAiConfig(ctx, flat);
+      }
+      if (payload.servers !== undefined) {
+        await importNetworkSourcesMerge(ctx, payload.servers as Record<string, Object>);
+      }
+      if (payload.sync !== undefined) {
+        const incoming: SyncConfig = payload.sync as SyncConfig;
+        const local: SyncConfig = await loadSyncConfig(ctx);
+        const pw: string = typeof incoming.password === 'string' ? incoming.password : '';
+        incoming.password = pw.length > 0 ? pw : local.password;
+        await saveSyncConfig(ctx, incoming);
+        this.syncCfg = await loadSyncConfig(ctx);
+      }
+    }
     /* 0.9.58 review: importing must not trigger loadLibrary's auto-open
      * last-book side effect mid-session. */
     this.lastBookAutoOpened = true;
     await this.loadLibrary();
-    /* bookmark page data must refresh too (was showing pre-import paths) */
     await this.loadBookmarkData();
-    this.backupText = this.L($r('app.string.backup_restored_fmt')).replace('%d', String(recents.length));
+    await this.loadStats();
+    loadAiConfig(ctx).then((c: AiConfig) => {
+      this.aiCfg = c;
+    });
+    this.loadServers();
+    this.backupText = this.fmtCounts(this.L($r('app.string.backup_restored_items_fmt')),
+      recents.length, marks.length, noteCount, plCount);
     promptAction.showToast({ message: this.backupText });
-    console.info('[Index] Backup restored');
+    tlog('backup_restored', 'books=' + recents.length + ' bm=' + marks.length
+      + ' notes=' + noteCount + ' pl=' + plCount);
+    console.info('[Index] Backup restored: ' + this.backupText);
   }
 
   /** 0.9.58: Android migrationDialog parity — rewrite a path prefix in
@@ -1527,7 +1920,14 @@ struct Index {
     try {
       const ctx = getContext(this);
       /* Round 7: scan-format whitelist + .nomedia skip (Android AppState.support*) */
-      const hits: ScanHit[] = scanDeviceBooks(ctx, 3, parseScanFormats(this.settings.scanFormats), this.settings.skipNoMediaFolders);
+      let extraRoots: string[] = [];
+      if (publicDownloadSupported()) {
+        const pub: string = publicDownloadDir();
+        if (pub.length > 0) {
+          extraRoots.push(pub);
+        }
+      }
+      const hits: ScanHit[] = scanDeviceBooks(ctx, 3, parseScanFormats(this.settings.scanFormats), this.settings.skipNoMediaFolders, extraRoots);
       const known: string[] = [];
       for (let i = 0; i < this.recentBooks.length; i++) {
         known.push(this.recentBooks[i].path);
@@ -1537,7 +1937,7 @@ struct Index {
         if (known.indexOf(hits[i].path) >= 0) {
           continue;
         }
-        const target: string = importPathToSandbox(ctx, hits[i].path);
+        const target: string = importPathToDir(ctx, hits[i].path, booksRoot(ctx));
         if (target.length === 0) {
           continue;
         }
@@ -1741,7 +2141,12 @@ struct Index {
     console.info(`[Index] Pending open-with URI: ${uri}`);
     try {
       const ctx = getContext(this);
-      const target = importUriToSandbox(ctx, uri);
+      const target = importBookUri(ctx, uri);
+      if (target.length === 0) {
+        promptAction.showToast({ message: this.L($r('app.string.import_failed')) });
+        console.error('[Index] open-with import failed');
+        return;
+      }
       const lastSlash: number = target.lastIndexOf('/');
       const fileName = lastSlash >= 0 ? target.substring(lastSlash + 1) : target;
       /* 0.9.56 review fix: open-with imports copy ONE file into the sandbox,
@@ -1967,7 +2372,10 @@ struct Index {
       const ctx = getContext(this);
       let documentPicker = new picker.DocumentViewPicker(ctx);
       let options: picker.DocumentSelectOptions = {
-        fileSuffixFilters: ['PDF|pdf', 'EPUB|epub', 'TXT|txt', 'HTML|html', 'CBZ|cbz', 'MOBI|mobi', 'XPS|xps', 'TIFF|tiff|tif'],
+        /* 0.9.75 P1: every supported book family (0.9.72+ formats too) */
+        fileSuffixFilters: ['PDF|pdf', 'EPUB|epub', 'TXT|txt|md', 'HTML|html|htm|xhtml|mhtml|shtml',
+          'CBZ|cbz|cbr', 'MOBI|mobi|azw|azw3|azw4|prc|pdb', 'XPS|xps|oxps', 'TIFF|tiff|tif',
+          'FB2|fb2|fbd', 'DOC|doc|docx', 'RTF|rtf', 'ODT|odt', 'DJVU|djvu|djv', 'ZIP|zip|okular'],
         maxSelectNumber: 20,
       };
 
@@ -1982,7 +2390,10 @@ struct Index {
       let firstPath = '';
       let firstTitle = '';
       for (let i = 0; i < uris.length; i++) {
-        const target = importUriToSandbox(ctx, uris[i]);
+        const target = importBookUri(ctx, uris[i]);
+        if (target.length === 0) {
+          continue;
+        }
         const lastSlash: number = target.lastIndexOf('/');
         const fileName = lastSlash >= 0 ? target.substring(lastSlash + 1) : target;
         const book: RecentBook = {
@@ -2007,6 +2418,10 @@ struct Index {
         }
       }
       await this.loadLibrary();
+      if (firstPath.length === 0) {
+        promptAction.showToast({ message: this.L($r('app.string.import_failed')) });
+        return;
+      }
 
       /* Navigate to Reader with the first picked document */
       this.prefetchOpen(firstPath);
@@ -2262,12 +2677,33 @@ struct Index {
         this.buildLibMenuDialog()
       }
 
+      if (this.showLibEdit) {
+        this.buildLibEditDialog()
+      }
+
       // ---- 标签管理 dialog (Android FN-13 parity) ----
       if (this.showTagDialog) {
         this.buildTagDialog()
       }
       if (this.showTagFilter) {
         this.buildTagFilterDialog()
+      }
+      /* 0.9.77 A4: batch delete/tag dialogs */
+      if (this.showBatchDelete) {
+        this.buildBatchDeleteDialog()
+      }
+      if (this.showBatchTag) {
+        this.buildBatchTagDialog()
+      }
+      /* B2: WebDAV write dialogs */
+      if (this.showDavNewDir) {
+        this.buildDavNewDirDialog()
+      }
+      if (this.showDavRename) {
+        this.buildDavRenameDialog()
+      }
+      if (this.showDavDelete) {
+        this.buildDavDeleteDialog()
       }
 
       // ---- 阅读统计 chart dialog (Android stats chart popup) ----
@@ -2382,6 +2818,10 @@ struct Index {
         this.buildOpdsEditDialog()
       }
 
+      if (this.showOpdsAuth) {
+        this.buildOpdsAuthDialog()
+      }
+
       // ---- WebDAV add/edit dialog (hr06) ----
       if (this.showDavEdit) {
         this.buildDavEditDialog()
@@ -2473,6 +2913,10 @@ struct Index {
       }
 
       /* Round 7 dialogs: option sheet / color picker / tab order / exit confirm / licenses */
+      if (this.showDictEdit) {
+        this.buildDictEditDialog();
+      }
+
       if (this.showOptSheet) {
         Column() {}
           .width('100%').height('100%')
@@ -2736,6 +3180,248 @@ struct Index {
     this.webdavConnect();
   }
 
+  /* ---- B2: WebDAV write operations (Android has none; Harmony-side contract) ---- */
+  private davAuth(): DavAuth {
+    const s: DavServer | undefined = this.davSelected >= 0 && this.davSelected < this.davServers.length
+      ? this.davServers[this.davSelected] : undefined;
+    const a: DavAuth = {
+      url: this.webdavUrl, user: s !== undefined ? s.user : '',
+      password: s !== undefined ? s.password : ''
+    };
+    return a;
+  }
+
+  private davEntryUrl(name: string, isDir: boolean): string {
+    return this.webdavDirUrl() + encodeURIComponent(name) + (isDir ? '/' : '');
+  }
+
+  /** Long-press on a directory row: rename / delete entry (rename dialog hosts both). */
+  private davDirMenu(dir: string): void {
+    this.davRenameSrc = dir;
+    this.davRenameIsDir = true;
+    this.davRenameTo = dir;
+    this.davOpMsg = '';
+    this.showDavRename = true;
+    tlog('dav_dir_menu', dir);
+  }
+
+  private davNameBad(name: string): boolean {
+    return name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name === '.' || name === '..';
+  }
+
+  private async doDavMkdir(): Promise<void> {
+    const name: string = this.davNewName.trim();
+    if (name.length === 0 || this.davBusy) {
+      return;
+    }
+    if (this.davNameBad(name)) {
+      this.davOpMsg = this.L($r('app.string.dav_bad_name'));
+      this.davOpOk = false;
+      return;
+    }
+    this.davBusy = true;
+    const code: number = await davMkdir(this.davAuth(), this.webdavDirUrl(), name);
+    this.davBusy = false;
+    if (code >= 200 && code < 300 || code === 301) {
+      this.showDavNewDir = false;
+      this.davNewName = '';
+      this.davOpMsg = this.L($r('app.string.dav_dir_created'));
+      this.davOpOk = true;
+      await this.webdavConnect();
+    } else {
+      this.davOpMsg = davErrorText(code);
+      this.davOpOk = false;
+    }
+    tlog('dav_mkdir', 'code=' + code);
+  }
+
+  private async doDavRename(): Promise<void> {
+    const to: string = this.davRenameTo.trim();
+    if (to.length === 0 || this.davBusy || to === this.davRenameSrc) {
+      return;
+    }
+    if (this.davNameBad(to)) {
+      this.davOpMsg = this.L($r('app.string.dav_bad_name'));
+      this.davOpOk = false;
+      return;
+    }
+    this.davBusy = true;
+    const src: string = this.davEntryUrl(this.davRenameSrc, this.davRenameIsDir);
+    const dst: string = this.davEntryUrl(to, this.davRenameIsDir);
+    const code: number = await davMove(this.davAuth(), src, dst);
+    this.davBusy = false;
+    if (code >= 200 && code < 300) {
+      this.showDavRename = false;
+      this.davOpMsg = this.L($r('app.string.dav_renamed'));
+      this.davOpOk = true;
+      await this.webdavConnect();
+    } else {
+      this.davOpMsg = davErrorText(code);
+      this.davOpOk = false;
+    }
+    tlog('dav_rename', 'code=' + code);
+  }
+
+  private async doDavDelete(): Promise<void> {
+    if (this.davBusy || this.davDeleteTargets.length === 0) {
+      return;
+    }
+    this.davBusy = true;
+    let ok: number = 0;
+    let fail: number = 0;
+    let lastCode: number = 0;
+    for (let i = 0; i < this.davDeleteTargets.length; i++) {
+      const url: string = this.davEntryUrl(this.davDeleteTargets[i], this.davDeleteIsDir);
+      const code: number = await davRemove(this.davAuth(), url);
+      if (code >= 200 && code < 300 || code === 404) {
+        ok++;
+      } else {
+        fail++;
+        lastCode = code;
+      }
+    }
+    this.davBusy = false;
+    this.showDavDelete = false;
+    this.davDeleteTargets = [];
+    this.remoteSelCancel();
+    if (fail === 0) {
+      this.davOpMsg = this.L($r('app.string.dav_deleted_n')).replace('%d', String(ok));
+      this.davOpOk = true;
+    } else {
+      this.davOpMsg = davErrorText(lastCode) + ' (' + ok + ' / ' + fail + ')';
+      this.davOpOk = false;
+    }
+    await this.webdavConnect();
+    tlog('dav_delete', 'ok=' + ok + ' fail=' + fail);
+  }
+
+  /** Chunked copy of a picker URI into the cache under a unique prefix
+   *  (keeps the ORIGINAL file name for the remote side). */
+  private copyPickedToCache(uri: string, name: string): string {
+    const ctx = getContext(this);
+    const tmp: string = ctx.cacheDir + '/davup_' + Date.now() + '_' + name;
+    let src: fs.File | undefined = undefined;
+    try {
+      src = fs.openSync(uri, fs.OpenMode.READ_ONLY);
+      const st: fs.Stat = fs.statSync(src.fd);
+      const dst: fs.File = fs.openSync(tmp, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      let done: number = 0;
+      try {
+        const buf: ArrayBuffer = new ArrayBuffer(64 * 1024);
+        while (done < st.size) {
+          const n: number = fs.readSync(src.fd, buf);
+          if (n <= 0) {
+            break;
+          }
+          fs.writeSync(dst.fd, buf, { length: n });
+          done += n;
+        }
+      } finally {
+        fs.closeSync(dst);
+      }
+      if (done !== st.size) {
+        try {
+          fs.unlinkSync(tmp);
+        } catch (e) {
+          /* best effort */
+        }
+        return '';
+      }
+      return tmp;
+    } catch (e) {
+      console.error('[Index] pick copy failed: ' + String(e));
+      return '';
+    } finally {
+      if (src !== undefined) {
+        fs.closeSync(src);
+      }
+    }
+  }
+
+  private async doDavUpload(): Promise<void> {
+    if (this.davBusy) {
+      return;
+    }
+    let tmp: string = '';
+    try {
+      const ctx = getContext(this);
+      const dv = new picker.DocumentViewPicker(ctx);
+      const sel: string[] = await dv.select();
+      if (sel === undefined || sel.length === 0) {
+        return;
+      }
+      const srcUri: string = sel[0];
+      const rawName: string = srcUri.substring(srcUri.lastIndexOf('/') + 1);
+      let name: string = rawName;
+      try {
+        name = decodeURIComponent(rawName);
+      } catch (e2) {
+        /* keep the raw name */
+      }
+      /* 100MB cap: check the picker fd BEFORE copying and before any request */
+      let probe: fs.File | undefined = undefined;
+      try {
+        probe = fs.openSync(srcUri, fs.OpenMode.READ_ONLY);
+        const pst: fs.Stat = fs.statSync(probe.fd);
+        if (pst.size > 100 * 1024 * 1024) {
+          this.davOpMsg = davErrorText(413);
+          this.davOpOk = false;
+          tlog('dav_upload', 'code=413 size=' + pst.size);
+          return;
+        }
+      } finally {
+        if (probe !== undefined) {
+          fs.closeSync(probe);
+        }
+      }
+      /* copy into the sandbox first: PUT needs a seekable path for stat/read
+       * (the picker URI itself is only readable through the granted fd) */
+      tmp = this.copyPickedToCache(srcUri, name);
+      if (tmp.length === 0) {
+        this.davOpMsg = this.L($r('app.string.dav_upload_failed'));
+        this.davOpOk = false;
+        return;
+      }
+      this.davBusy = true;
+      this.davUploadingName = name;
+      this.webdavProgress = 0;
+      this.davOpMsg = this.L($r('app.string.dav_uploading')).replace('%s', name);
+      this.davOpOk = false;
+      const out: DavUploadOutcome = await davPutFile(this.davAuth(),
+        this.webdavDirUrl() + encodeURIComponent(name), tmp,
+        (pct: number): void => {
+          this.webdavProgress = pct;
+        });
+      this.davBusy = false;
+      this.webdavProgress = -1;
+      this.davUploadingName = '';
+      if (out.code >= 200 && out.code < 300) {
+        this.davOpMsg = this.L($r('app.string.dav_uploaded')).replace('%s', name);
+        this.davOpOk = true;
+        await this.webdavConnect();
+      } else {
+        this.davOpMsg = davErrorText(out.code);
+        this.davOpOk = false;
+      }
+      tlog('dav_upload', 'code=' + out.code + ' size=' + out.size);
+    } catch (e) {
+      this.davBusy = false;
+      this.webdavProgress = -1;
+      this.davUploadingName = '';
+      this.davOpMsg = davErrorText(-1);
+      this.davOpOk = false;
+      console.error('[Index] dav upload failed: ' + String(e));
+    } finally {
+      if (tmp.length > 0) {
+        try {
+          fs.unlinkSync(tmp);
+        } catch (e) {
+          /* best effort */
+        }
+      }
+    }
+  }
+
   /** Decode %XX escapes for display; falls back to the raw name. */
   private davDecodeName(s: string): string {
     try {
@@ -2894,6 +3580,59 @@ struct Index {
     }
   }
 
+  /** 0.9.75 P1: where a downloaded book is written (persistent library or
+   *  the public Download/HowRead folder on tablet/2in1). */
+  private async downloadTargetFolder(): Promise<string> {
+    const ctx = getContext(this);
+    if (this.settings.downloadLocation === 1 && publicDownloadSupported()) {
+      let granted: boolean = false;
+      try {
+        granted = await requestPublicDownloadPermission(ctx as common.UIAbilityContext);
+      } catch (e) {
+        granted = false;
+      }
+      if (granted) {
+        const dir: string = publicDownloadDir();
+        if (dir.length > 0) {
+          try {
+            if (!fs.accessSync(dir)) {
+              fs.mkdirSync(dir, true);
+            }
+            if (fs.accessSync(dir)) {
+              return dir;
+            }
+          } catch (e) {
+            /* fall back to the private library below */
+          }
+        }
+      }
+      this.settings.downloadLocation = 0;
+      this.saveNow();
+      promptAction.showToast({ message: this.L($r('app.string.set_dl_public_unsupported')) });
+    }
+    return booksRoot(ctx);
+  }
+
+  /** 0.9.75 P1: mode 2 = offer the system save dialog after each download. */
+  private async maybePromptExport(path: string, fileName: string): Promise<void> {
+    if (this.settings.downloadLocation !== 2) {
+      return;
+    }
+    try {
+      const uri: string = await exportBookToUser(getContext(this), path, fileName);
+      if (uri.length > 0) {
+        const short: string = uri.substring(uri.lastIndexOf('/') + 1);
+        promptAction.showToast({
+          message: this.L($r('app.string.export_done_fmt')).replace('%s', short)
+        });
+        tlog('book_exported', 'name=' + fileName);
+      }
+    } catch (e) {
+      console.error('[Index] export after download failed');
+    }
+  }
+
+
   /** Round 5: stream-download a file with a progress callback (requestInStream). */
   private async webdavDownload(fileName: string): Promise<void> {
     if (this.webdavUrl.length === 0 || fileName.length === 0) return;
@@ -2945,13 +3684,15 @@ tlog('download_start', 'name=' + fileName);    try {
           merged.set(new Uint8Array(chunks[i]), off);
           off += chunks[i].byteLength;
         }
-        /* Save to sandbox cache */
+        /* 0.9.75 P1: persistent library (or public Download/HowRead on tablet/PC) */
         const ctx = getContext(this);
-        const path: string = ctx.cacheDir + '/' + fileName;
+        const dir: string = await this.downloadTargetFolder();
+        const path: string = uniquePathInDir(dir, fileName);
         let f = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
         fs.writeSync(f.fd, merged.buffer);
         fs.closeSync(f);
         this.webdavStatus = `Downloaded: ${fileName} (${size} bytes)`;
+        console.info('[Index] download saved: ' + path);
         tlog('download_done', 'name=' + fileName + ' size=' + size);
         /* Add to library */
         const book: RecentBook = {
@@ -2970,6 +3711,7 @@ tlog('download_start', 'name=' + fileName);    try {
         };
         await saveRecentBook(ctx, book);
         await this.loadLibrary();
+        await this.maybePromptExport(path, fileName);
       } else {
         this.webdavStatus = `Download failed: ${code}`;
         tlog('download_fail', 'code=' + code);
@@ -3947,106 +4689,332 @@ tlog('download_start', 'name=' + fileName);    try {
 
   // ---- Phase 5: OPDS 网上书库 ----
 
-  /** Open an OPDS feed URL (pushed onto the nav stack). */
-  private async opdsOpen(url: string): Promise<void> {
-    if (url.length === 0) {
+  /** Match an OPDS entry URL to its saved server (host|port identity). */
+  private opdsServerFor(url: string): OpdsServer | undefined {
+    const key: string = opdsKey(url);
+    for (let i = 0; i < this.opdsServers.length; i++) {
+      if (opdsKey(this.opdsServers[i].url) === key) {
+        return this.opdsServers[i];
+      }
+    }
+    return undefined;
+  }
+
+  private opdsTrustedFor(url: string): boolean {
+    const s: OpdsServer | undefined = this.opdsServerFor(url);
+    return s !== undefined && s.trusted === true;
+  }
+
+  /** Credentials for this host (saved server first, then the session login). */
+  private opdsAuthFor(url: string): OpdsAuth | undefined {
+    const s: OpdsServer | undefined = this.opdsServerFor(url);
+    if (s !== undefined && s.user.length > 0) {
+      const a: OpdsAuth = { user: s.user, password: s.password !== undefined ? s.password : '' };
+      return a;
+    }
+    if (this.opdsTempHost === opdsKey(url) && this.opdsTempUser.length > 0) {
+      const a: OpdsAuth = { user: this.opdsTempUser, password: this.opdsTempPass };
+      return a;
+    }
+    return undefined;
+  }
+
+  private opdsAskAuth(url: string, challenge: string, failed: boolean): void {
+    this.opdsAuthUrl = url;
+    this.opdsAuthChallenge = challenge;
+    this.opdsAuthFailed = failed;
+    const s: OpdsServer | undefined = this.opdsServerFor(url);
+    if (s !== undefined && s.user.length > 0) {
+      this.opdsAuthUser = s.user;
+      this.opdsAuthPass = s.password !== undefined ? s.password : '';
+    } else if (this.opdsTempHost === opdsKey(url)) {
+      this.opdsAuthUser = this.opdsTempUser;
+      this.opdsAuthPass = this.opdsTempPass;
+    } else {
+      this.opdsAuthUser = '';
+      this.opdsAuthPass = '';
+    }
+    this.showOpdsAuth = true;
+    this.opdsStatus = this.L($r('app.string.opds_auth_failed'));
+  }
+
+  private async submitOpdsAuth(): Promise<void> {
+    const user: string = this.opdsAuthUser.trim();
+    if (user.length === 0) {
       return;
     }
+    const url: string = this.opdsAuthUrl;
+    this.opdsTempHost = opdsKey(url);
+    this.opdsTempUser = user;
+    this.opdsTempPass = this.opdsAuthPass;
+    if (this.opdsAuthRemember) {
+      const s: OpdsServer | undefined = this.opdsServerFor(url);
+      if (s !== undefined) {
+        s.user = user;
+        s.password = this.opdsAuthPass;
+        await saveOpdsServer(getContext(this), s, s.url);
+        this.loadServers();
+      }
+    }
+    this.showOpdsAuth = false;
+    const pending: OpdsEntry | undefined = this.opdsPendingEntry;
+    this.opdsPendingEntry = undefined;
+    if (pending !== undefined) {
+      await this.opdsDownload(pending);
+      return;
+    }
+    if (this.opdsStack.length > 0 && this.opdsStack[this.opdsStack.length - 1] === url) {
+      await this.opdsFetch(url, '', false);
+    } else {
+      await this.opdsOpen(url, '');
+    }
+  }
+
+  /** Fetch one feed into the current view. push=false is used by Back. */
+  private async opdsFetch(url: string, title: string, push: boolean): Promise<void> {
     this.opdsLoading = true;
     this.opdsStatus = this.L($r('app.string.common_loading'));
     try {
-      const entries: OpdsEntry[] = await fetchOpds(url, 15000, getContext(this));
-      this.opdsEntries = entries;
-      this.opdsStatus = entries.length > 0 ? '\u5171 ' + entries.length + ' \u9879' : this.L($r('app.string.dash_empty'));
-      this.opdsStack.push(url);
-      console.info(`[Index] OPDS opened: ${url} -> ${entries.length} entries`);
+      const feed: OpdsFeed = await fetchOpdsFeed(url, 15000, getContext(this),
+        this.opdsAuthFor(url), this.opdsTrustedFor(url));
+      this.opdsEntries = feed.entries;
+      this.opdsFeedTitle = feed.title;
+      this.opdsSearchHref = feed.searchHref;
+      this.opdsNextHref = feed.nextHref;
+      this.opdsSearchQuery = '';
+      this.opdsStatus = feed.entries.length > 0
+        ? this.L($r('app.string.opds_items_fmt')).replace('%d', String(feed.entries.length))
+        : this.L($r('app.string.dash_empty'));
+      if (push) {
+        this.opdsStack.push(url);
+        this.opdsTitles.push(title.length > 0 ? title : (feed.title.length > 0 ? feed.title : url));
+      }
+      console.info(`[Index] OPDS opened: ${url} -> ${feed.entries.length} entries`);
     } catch (e) {
-      this.opdsStatus = this.L($r('app.string.common_load_failed'));
+      if (e instanceof OpdsAuthRequiredError) {
+        this.opdsAskAuth(url, (e as OpdsAuthRequiredError).challenge,
+          (e as OpdsAuthRequiredError).failed);
+      } else if (e instanceof OpdsHttpError) {
+        const code: number = (e as OpdsHttpError).status;
+        this.opdsStatus = code === 403 ? this.L($r('app.string.opds_no_permission'))
+          : code === 404 ? this.L($r('app.string.opds_not_found'))
+            : this.L($r('app.string.opds_http_failed')).replace('%d', String(code));
+      } else {
+        this.opdsStatus = this.L($r('app.string.opds_conn_failed'));
+      }
+      console.error('[Index] OPDS fetch failed: ' + url);
     }
     this.opdsLoading = false;
+  }
+
+  /** Open an OPDS feed URL (pushed onto the nav stack). */
+  private async opdsOpen(url: string, title: string = ''): Promise<void> {
+    if (url.length === 0) {
+      return;
+    }
+    await this.opdsFetch(url, title, true);
   }
 
   /** Back to the previous OPDS feed (or the preset home). */
   private opdsBack(): void {
     if (this.opdsStack.length <= 1) {
       this.opdsStack = [];
+      this.opdsTitles = [];
       this.opdsEntries = [];
       this.opdsStatus = '';
+      this.opdsFeedTitle = '';
+      this.opdsSearchHref = '';
+      this.opdsNextHref = '';
       return;
     }
     this.opdsStack.pop();
+    this.opdsTitles.pop();
     const prev: string = this.opdsStack[this.opdsStack.length - 1];
-    this.opdsLoading = true;
-    this.opdsStatus = this.L($r('app.string.common_loading'));
-    fetchOpds(prev, 15000, getContext(this)).then((entries: OpdsEntry[]) => {
-      this.opdsEntries = entries;
-      this.opdsStatus = entries.length > 0 ? '\u5171 ' + entries.length + ' \u9879' : this.L($r('app.string.common_empty'));
-      this.opdsLoading = false;
-    }).catch(() => {
-      this.opdsStatus = this.L($r('app.string.common_load_failed'));
-      this.opdsLoading = false;
-    });
+    this.opdsFetch(prev, '', false);
   }
 
   /** Tap an OPDS entry: sub-catalog navigates, book downloads. */
   private opdsOpenEntry(e: OpdsEntry): void {
     if (e.isSub) {
-      this.opdsOpen(e.href);
+      this.opdsOpen(e.href, e.title);
     } else {
       this.opdsDownload(e);
     }
   }
 
+  /** Server-side search using the feed rel=search template. */
+  private opdsSearch(): void {
+    const q: string = this.opdsSearchQuery.trim();
+    if (q.length === 0 || this.opdsSearchHref.length === 0) {
+      return;
+    }
+    const enc: string = encodeURIComponent(q).replace(/%20/g, '+');
+    const url: string = this.opdsSearchHref
+      .replace(/\{searchTerms\}/g, enc)
+      .replace(/\{searchterms\}/g, enc)
+      .replace(/%s/g, enc);
+    this.opdsOpen(url, this.L($r('app.string.opds_search_title')) + ': ' + q);
+  }
+
+  /** Next page link (feed rel=next). */
+  private opdsNext(): void {
+    if (this.opdsNextHref.length === 0) {
+      return;
+    }
+    if (this.opdsStack.length > 0 && this.opdsStack[this.opdsStack.length - 1] === this.opdsNextHref) {
+      return;
+    }
+    this.opdsOpen(this.opdsNextHref, this.L($r('app.string.opds_next_page')));
+  }
+
+  private opdsExtForMime(mime: string): string {
+    const m: string = mime.toLowerCase().split(';')[0].trim();
+    if (m.indexOf('epub') >= 0) return '.epub';
+    if (m.indexOf('pdf') >= 0) return '.pdf';
+    if (m.indexOf('mobipocket') >= 0) return '.mobi';
+    if (m.indexOf('amazon.ebook') >= 0) return '.azw3';
+    if (m.indexOf('fictionbook') >= 0) return '.fb2';
+    if (m.indexOf('comicbook') >= 0 || m.indexOf('cbz') >= 0) return '.cbz';
+    if (m.indexOf('x-mobipocket') >= 0) return '.mobi';
+    if (m.indexOf('html') >= 0) return '.html';
+    if (m.indexOf('plain') >= 0) return '.txt';
+    if (m.indexOf('zip') >= 0) return '.zip';
+    return '.epub';
+  }
+
+  /** Content-Disposition first, then URL segment, then entry title. */
+  private opdsDownloadName(e: OpdsEntry, disposition: string, mime: string): string {
+    let name: string = '';
+    const star = /filename\*\s*=\s*UTF-8''([^;]+)/i.exec(disposition);
+    if (star !== null && star[1] !== undefined) {
+      try {
+        name = decodeURIComponent(star[1].trim().replace(/^"|"$/g, ''));
+      } catch (ee) {
+        name = star[1].trim();
+      }
+    }
+    if (name.length === 0) {
+      const plain = /filename\s*=\s*(?:"([^"]+)"|([^;]+))/i.exec(disposition);
+      if (plain !== null) {
+        name = plain[1] !== undefined ? plain[1] : (plain[2] !== undefined ? plain[2] : '');
+        name = name.trim().replace(/^"|"$/g, '');
+      }
+    }
+    if (name.length === 0) {
+      let seg: string = e.href;
+      const q: number = seg.indexOf('?');
+      if (q >= 0) {
+        seg = seg.substring(0, q);
+      }
+      const h: number = seg.indexOf('#');
+      if (h >= 0) {
+        seg = seg.substring(0, h);
+      }
+      seg = seg.substring(seg.lastIndexOf('/') + 1);
+      try {
+        seg = decodeURIComponent(seg);
+      } catch (ee) { /* keep raw */ }
+      name = seg;
+    }
+    if (name.length === 0) {
+      name = e.title.length > 0 ? e.title : 'book';
+    }
+    name = name.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim();
+    if (name.length === 0) {
+      name = 'book';
+    }
+    const dot: number = name.lastIndexOf('.');
+    if (dot <= 0 || name.length - dot < 2 || name.length - dot > 6) {
+      name = name + this.opdsExtForMime(mime.length > 0 ? mime : e.type);
+    }
+    if (name.length > 120) {
+      const d2: number = name.lastIndexOf('.');
+      const ext: string = d2 > 0 ? name.substring(d2) : '';
+      name = name.substring(0, 120 - ext.length) + ext;
+    }
+    return name;
+  }
+
   /** Download an OPDS acquisition entry into the library. */
   private async opdsDownload(e: OpdsEntry): Promise<void> {
+    const ctx = getContext(this);
+    let partPath: string = '';
     try {
-      this.opdsStatus = '\u4E0B\u8F7D ' + e.title + ' ...';
-      let req = http.createHttp();
-      let resp = await req.request(e.href, {
-        method: http.RequestMethod.GET,
-        connectTimeout: 15000,
-        readTimeout: 60000
-      });
-      if (resp.responseCode === 200) {
-        const data: ArrayBuffer = resp.result as ArrayBuffer;
-        /* derive a filename: last URL segment with extension, else title */
-        let fileName: string = e.title;
-        const lastSlash: number = e.href.lastIndexOf('/');
-        let lastSeg: string = lastSlash >= 0 ? e.href.substring(lastSlash + 1) : e.href;
-        if (lastSeg.length > 0 && lastSeg.indexOf('.') > 0) {
-          fileName = lastSeg;
-        } else {
-          fileName = fileName.replace(/[\\/:*?"<>|]/g, '_') + '.epub';
+      this.opdsStatus = this.L($r('app.string.opds_downloading_fmt')).replace('%s', e.title);
+      const auth: OpdsAuth | undefined = this.opdsAuthFor(e.href);
+      const trusted: boolean = this.opdsTrustedFor(e.href);
+      let resp: OpdsDownloadResult | undefined = undefined;
+      let lastCode: number = 0;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          resp = await fetchOpdsFile(e.href, 120000, ctx, auth, trusted);
+        } catch (err) {
+          if (err instanceof OpdsAuthRequiredError) {
+            this.opdsPendingEntry = e;
+            this.opdsAskAuth(e.href, (err as OpdsAuthRequiredError).challenge,
+              (err as OpdsAuthRequiredError).failed);
+            this.opdsStatus = '';
+            return;
+          }
+          throw err as Error;
         }
-        const ctx = getContext(this);
-        const path: string = ctx.cacheDir + '/' + fileName;
-        let f = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
-        fs.writeSync(f.fd, new Uint8Array(data).buffer);
-        fs.closeSync(f);
-        const book: RecentBook = {
-          path: path,
-          title: fileName,
-          page: 0,
-          totalPages: 0,
-          lastRead: new Date().toISOString(),
-          star: false,
-          coverPath: '',
-          author: '',
-          tags: [],
-          series: '',
-          genre: '',
-          status: 0
-        };
-        await saveRecentBook(ctx, book);
-        await this.loadLibrary();
-        this.opdsStatus = '\u5DF2\u4E0B\u8F7D: ' + fileName;
-        console.info(`[Index] OPDS downloaded: ${fileName} (${data.byteLength} bytes)`);
-      } else {
-        this.opdsStatus = '\u4E0B\u8F7D\u5931\u8D25: ' + resp.responseCode;
+        if (resp.status === 200 && resp.data.byteLength > 0) {
+          break;
+        }
+        lastCode = resp.status;
+        await new Promise<void>((resolve: () => void): void => {
+          setTimeout(resolve, 600);
+        });
       }
-      req.destroy();
-    } catch (e) {
+      if (resp === undefined || resp.status !== 200) {
+        this.opdsStatus = (lastCode === 401)
+          ? this.L($r('app.string.opds_auth_failed'))
+          : this.L($r('app.string.opds_download_failed')).replace('%d', String(lastCode));
+        return;
+      }
+      if (resp.data.byteLength === 0) {
+        this.opdsStatus = this.L($r('app.string.opds_download_failed')).replace('%d', '0');
+        return;
+      }
+      const fileName: string = this.opdsDownloadName(e, resp.disposition, resp.contentType);
+      const dir: string = await this.downloadTargetFolder();
+      const dest: string = uniquePathInDir(dir, fileName);
+      partPath = dest + '.part';
+      const f = fs.openSync(partPath, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      try {
+        fs.writeSync(f.fd, resp.data);
+      } finally {
+        fs.closeSync(f);
+      }
+      fs.renameSync(partPath, dest);
+      partPath = '';
+      const title: string = e.title.length > 0 ? e.title : fileName;
+      const tags: string[] = e.category.length > 0 ? [e.category] : [];
+      const book: RecentBook = {
+        path: dest,
+        title: title,
+        page: 0,
+        totalPages: 0,
+        lastRead: new Date().toISOString(),
+        star: false,
+        coverPath: '',
+        author: e.author,
+        tags: tags,
+        series: '',
+        genre: e.category,
+        status: 0
+      };
+      await saveRecentBook(ctx, book);
+      await this.loadLibrary();
+      await this.maybePromptExport(dest, fileName);
+      this.opdsStatus = this.L($r('app.string.opds_downloaded')).replace('%s', fileName);
+      console.info(`[Index] OPDS downloaded: ${fileName} (${resp.data.byteLength} bytes) -> ${dest}`);
+    } catch (e2) {
+      if (partPath.length > 0) {
+        try { fs.unlinkSync(partPath); } catch (ee) { /* best effort */ }
+      }
       this.opdsStatus = this.L($r('app.string.dav_download_error'));
+      console.error('[Index] OPDS download failed');
     }
   }
 
@@ -4085,6 +5053,8 @@ tlog('download_start', 'name=' + fileName);    try {
         .onClick(() => { this.davUp(); })
       }
 
+      this.davActionRow()
+
       if (this.webdavDirs.length === 0 && this.webdavFiles.length === 0 && !this.webdavConnecting) {
         Text($r('app.string.dav_empty_hint'))
           .fontSize(13).fontColor(this.txtHint()).margin({ top: 24 })
@@ -4103,6 +5073,9 @@ tlog('download_start', 'name=' + fileName);    try {
               }
               .width('90%').padding({ top: 6, bottom: 6 })
               .onClick(() => { this.davOpenDir(dir + '/'); })
+              .gesture(LongPressGesture({ repeat: false, duration: 500 }).onAction(() => {
+                this.davDirMenu(dir);
+              }))
             }
           }, (dir: string) => 'd_' + dir)
           ForEach(this.webdavFiles, (file: string) => {
@@ -4445,10 +5418,11 @@ tlog('download_start', 'name=' + fileName);    try {
   }
 
   /* 0.9.58 review: Android clears getCacheDir() wholesale, but on HarmonyOS
-   * the books themselves live in cacheDir (importUriToSandbox /
-   * importPathToSandbox / WebDAV downloads / demo seeds) — a wholesale
-   * delete would break the whole shelf while the confirm dialog promises
-   * books are untouched. Clear only known cache subdirs + non-book files. */
+   * legacy cacheDir books (demo seeds / CI seeds / pre-0.9.75 imports) may
+   * still live there — a wholesale delete would break those shelf entries
+   * while the confirm dialog promises books are untouched. 0.9.75 downloads
+   * and imports go to filesDir/Books. Clear only known cache subdirs +
+   * non-book files. */
   private cacheSubdirs: string[] = ['converted', 'bilingual', 'pdftrans', 'toc', 'accels', 'covers'];
 
   /* distinct from isBookFile() below (browse-page short list): this one
@@ -5637,6 +6611,7 @@ tlog('download_start', 'name=' + fileName);    try {
               .fontSize(14).height(38).layoutWeight(1)
               .backgroundColor(Color.Transparent)
               .padding(0)
+              .id('lib_search_input')
               .onChange((v: string) => {
                 this.libQuery = v;
               })
@@ -5740,27 +6715,44 @@ tlog('download_start', 'name=' + fileName);    try {
           })
       }
 
-      /* batch selection bar */
+      /* batch selection bar (0.9.77 A4: + tags / delete / cancel) */
       if (this.selMode) {
-        Row({ space: 6 }) {
-          Text(this.selSet.length + ' \u9879\u5DF2\u9009').fontSize(12).fontColor(this.thm())
-          Button($r('app.string.lib_select_all')).fontSize(11).height(26).backgroundColor(this.thm()).fontColor(Color.White)
-            .onClick(() => {
-              this.selectAll();
-            })
-          Button($r('app.string.chip_finished')).fontSize(11).height(26).backgroundColor(this.chipBg()).fontColor(this.txtPri())
-            .onClick(() => {
-              this.batchMarkStatus(2);
-            })
-          Button($r('app.string.chip_unread')).fontSize(11).height(26).backgroundColor(this.chipBg()).fontColor(this.txtPri())
-            .onClick(() => {
-              this.batchMarkStatus(0);
-            })
-          Button($r('app.string.chip_reading')).fontSize(11).height(26).backgroundColor(this.chipBg()).fontColor(this.txtPri())
-            .onClick(() => {
-              this.batchMarkStatus(1);
-            })
+        Scroll() {
+          Row({ space: 6 }) {
+            Text(this.selSet.length + ' \u9879\u5DF2\u9009').fontSize(12).fontColor(this.thm())
+            Button($r('app.string.lib_select_all')).fontSize(11).height(26).backgroundColor(this.thm()).fontColor(Color.White)
+              .onClick(() => {
+                this.selectAll();
+              })
+            Button($r('app.string.chip_finished')).fontSize(11).height(26).backgroundColor(this.chipBg()).fontColor(this.txtPri())
+              .onClick(() => {
+                this.batchMarkStatus(2);
+              })
+            Button($r('app.string.chip_unread')).fontSize(11).height(26).backgroundColor(this.chipBg()).fontColor(this.txtPri())
+              .onClick(() => {
+                this.batchMarkStatus(0);
+              })
+            Button($r('app.string.chip_reading')).fontSize(11).height(26).backgroundColor(this.chipBg()).fontColor(this.txtPri())
+              .onClick(() => {
+                this.batchMarkStatus(1);
+              })
+            Button($r('app.string.lib_batch_tag')).fontSize(11).height(26).backgroundColor(this.chipBg()).fontColor(this.txtPri())
+              .id('lib_batch_tag')
+              .onClick(() => {
+                this.openBatchTagEditor();
+              })
+            Button($r('app.string.common_delete')).fontSize(11).height(26).backgroundColor('#ffcdd2').fontColor('#b71c1c')
+              .id('lib_batch_delete')
+              .onClick(() => {
+                if (this.selSet.length > 0) {
+                  this.showBatchDelete = true;
+                }
+              })
+            Button($r('app.string.common_cancel')).fontSize(11).height(26).backgroundColor(this.chipBg()).fontColor(this.txtFaint())
+              .onClick(() => this.exitSel())
+          }
         }
+        .scrollable(ScrollDirection.Horizontal)
         .width('94%').margin({ top: 6 })
       }
 
@@ -6087,6 +7079,104 @@ tlog('download_start', 'name=' + fileName);    try {
     this.syncRunNow();
     await this.loadLibrary();
     this.exitSel();
+  }
+
+  /* ---- 0.9.77 A4: batch delete / batch tag ---- */
+  private openBatchTagEditor(): void {
+    if (this.selSet.length === 0) {
+      return;
+    }
+    this.batchTagSel = [];
+    this.batchTagInput = '';
+    this.showBatchTag = true;
+  }
+
+  private toggleBatchTag(t: string): void {
+    this.batchTagSel = this.batchTagSel.includes(t)
+      ? this.batchTagSel.filter((x: string): boolean => x !== t)
+      : this.batchTagSel.concat([t]);
+  }
+
+  private addBatchTagInput(): void {
+    const name: string = this.batchTagInput.trim();
+    if (name.length === 0) {
+      return;
+    }
+    this.batchTagInput = '';
+    if (!this.batchTagSel.includes(name)) {
+      this.batchTagSel = this.batchTagSel.concat([name]);
+    }
+  }
+
+  /** A4: delete every selected book (file + record + orphan bookmarks; remote
+   *  entries drop the record only, single-book parity). */
+  async confirmBatchDelete(): Promise<void> {
+    const paths: string[] = this.selSet.slice();
+    if (paths.length === 0) {
+      this.showBatchDelete = false;
+      return;
+    }
+    let filesDeleted: number = 0;
+    let filesFailed: number = 0;
+    for (let i = 0; i < paths.length; i++) {
+      const p: string = paths[i];
+      if (p.startsWith('remote://')) {
+        await removeRemoteBook(getContext(this), p);
+        continue;
+      }
+      try {
+        fs.unlinkSync(p);
+        filesDeleted++;
+        console.info(`[Index] Batch deleted file: ${p}`);
+      } catch (e) {
+        filesFailed++;
+        console.error(`[Index] batch delete failed for ${p}`);
+      }
+    }
+    const keep: RecentBook[] =
+      this.recentBooks.filter((b: RecentBook): boolean => paths.indexOf(b.path) < 0);
+    await replaceRecentBooks(getContext(this), keep);
+    /* orphan bookmark cleanup (Android delete semantics) */
+    try {
+      const bms: Bookmark[] = await exportBookmarks(getContext(this));
+      const bmKeep: Bookmark[] =
+        bms.filter((b: Bookmark): boolean => paths.indexOf(b.path) < 0);
+      if (bmKeep.length !== bms.length) {
+        await replaceBookmarks(getContext(this), bmKeep);
+      }
+    } catch (e) { /* best effort */ }
+    this.showBatchDelete = false;
+    this.exitSel();
+    await this.loadLibrary();
+    this.loadRemoteBooks();
+    this.syncRunNow();
+    promptAction.showToast({
+      message: this.L($r('app.string.batch_delete_done_fmt'))
+        .replace('%1$d', String(paths.length))
+        .replace('%2$d', String(filesDeleted))
+        .replace('%3$d', String(filesFailed))
+    });
+    tlog('batch_delete', `n=${paths.length} del=${filesDeleted} fail=${filesFailed}`);
+  }
+
+  async confirmBatchTag(): Promise<void> {
+    if (this.batchTagSel.length === 0 || this.selSet.length === 0) {
+      return;
+    }
+    const n: number = this.selSet.length;
+    const tags: number = this.batchTagSel.length;
+    await addTagsToBooks(getContext(this), this.selSet, this.batchTagSel);
+    this.allTags = await getTagList(getContext(this));
+    this.showBatchTag = false;
+    this.exitSel();
+    await this.loadLibrary();
+    this.syncRunNow();
+    promptAction.showToast({
+      message: this.L($r('app.string.batch_tag_done_fmt'))
+        .replace('%1$d', String(n))
+        .replace('%2$d', String(tags))
+    });
+    tlog('batch_tag', `n=${n} tags=${tags}`);
   }
 
   /** Library list / compact row with selection + progress + star.
@@ -7626,6 +8716,8 @@ tlog('download_start', 'name=' + fileName);    try {
         Divider().color(this.divColor())
         this.libMenuTagsItem()
         Divider().color(this.divColor())
+        this.libMenuEditItem()
+        Divider().color(this.divColor())
         this.libMenuItem($r('app.media.ic_check'), this.L($r('app.string.menu_mark_finished')), 2)
         this.libMenuItem($r('app.media.ic_circle_half'), this.L($r('app.string.menu_mark_reading')), 1)
         this.libMenuItem($r('app.media.ic_circle_empty'), this.L($r('app.string.menu_mark_unread')), 0)
@@ -7772,6 +8864,258 @@ tlog('download_start', 'name=' + fileName);    try {
       .padding(14)
       .backgroundColor(this.cardBg())
       .borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
+  /** 0.9.77 A4: batch delete confirm (count + irreversible warning). */
+  @Builder
+  buildBatchDeleteDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showBatchDelete = false;
+        })
+      Column({ space: 12 }) {
+        Text($r('app.string.common_delete'))
+          .fontSize(16).fontWeight(FontWeight.Bold).fontColor(this.txtPri())
+          .width('100%')
+        Text(this.L($r('app.string.batch_delete_confirm_fmt'))
+          .replace('%1$d', String(this.selSet.length)))
+          .fontSize(13).fontColor(this.txtPri()).width('100%')
+        Row({ space: 10 }) {
+          Button($r('app.string.common_cancel'))
+            .fontSize(13).height(34).layoutWeight(1)
+            .backgroundColor(this.chipBg()).fontColor(this.txtPri())
+            .onClick(() => {
+              this.showBatchDelete = false;
+            })
+          Button($r('app.string.common_delete'))
+            .fontSize(13).height(34).layoutWeight(1)
+            .backgroundColor('#d32f2f').fontColor(Color.White)
+            .id('batch_delete_ok')
+            .onClick(() => {
+              this.confirmBatchDelete();
+            })
+        }
+        .width('100%')
+      }
+      .width('78%')
+      .padding(14)
+      .backgroundColor(this.cardBg())
+      .borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
+  /** 0.9.77 A4: batch tag editor (existing tags + new tag, applied to all). */
+  @Builder
+  buildBatchTagDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showBatchTag = false;
+        })
+      Column({ space: 10 }) {
+        Text($r('app.string.lib_batch_tag'))
+          .fontSize(16).fontWeight(FontWeight.Bold).fontColor(this.txtPri())
+          .width('100%')
+        Text(this.L($r('app.string.batch_tag_target_fmt'))
+          .replace('%1$d', String(this.selSet.length)))
+          .fontSize(11).fontColor(this.txtFaint()).width('100%')
+        if (this.allTags.length === 0) {
+          Text($r('app.string.tag_empty'))
+            .fontSize(12).fontColor(this.txtFaint()).width('100%')
+        }
+        Scroll() {
+          Column() {
+            ForEach(this.allTags, (t: string) => {
+              Row({ space: 10 }) {
+                Text(this.batchTagSel.includes(t) ? '☑' : '☐')
+                  .fontSize(16).fontColor(this.thm())
+                Text(t)
+                  .fontSize(14).fontColor(this.txtPri()).layoutWeight(1).maxLines(1)
+              }
+              .width('100%')
+              .padding({ top: 8, bottom: 8 })
+              .onClick(() => {
+                this.toggleBatchTag(t);
+              })
+            }, (t: string) => t)
+          }
+          .width('100%')
+        }
+        .constraintSize({ maxHeight: 220 })
+
+        Row({ space: 8 }) {
+          TextInput({ placeholder: $r('app.string.tag_new_hint'), text: this.batchTagInput })
+            .fontSize(13).height(36).layoutWeight(1)
+            .id('batch_tag_input')
+            .onChange((v: string) => {
+              this.batchTagInput = v;
+            })
+          Button($r('app.string.tag_create'))
+            .fontSize(12).height(36)
+            .backgroundColor(this.thm()).fontColor(Color.White)
+            .id('batch_tag_create')
+            .onClick(() => {
+              this.addBatchTagInput();
+            })
+        }
+        .width('100%')
+
+        Button(this.L($r('app.string.batch_tag_apply_fmt'))
+          .replace('%1$d', String(this.batchTagSel.length)))
+          .fontSize(13).height(34).width('60%')
+          .backgroundColor(this.thm()).fontColor(Color.White)
+          .id('batch_tag_ok')
+          .enabled(this.batchTagSel.length > 0)
+          .onClick(() => {
+            this.confirmBatchTag();
+          })
+        Button($r('app.string.common_close'))
+          .fontSize(13).height(34).width('60%')
+          .backgroundColor(this.chipBg()).fontColor(this.txtPri())
+          .onClick(() => {
+            this.showBatchTag = false;
+          })
+      }
+      .width('80%')
+      .padding(14)
+      .backgroundColor(this.cardBg())
+      .borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
+  @Builder
+  /** P2: display-level metadata editor (does not touch the book file). */
+  @Builder
+  libMenuEditItem() {
+    Row({ space: 12 }) {
+      Image($r('app.media.ic_edit'))
+        .width(20).height(20).fillColor(this.thm())
+      Text($r('app.string.meta_edit_title'))
+        .fontSize(14).fontColor(this.txtPri()).layoutWeight(1)
+    }
+    .width('100%').height(44).padding({ left: 14, right: 14 })
+    .id('lib_menu_edit_info')
+    .onClick(() => {
+      const bk: RecentBook | undefined = this.libMenuBook();
+      if (bk === undefined) {
+        return;
+      }
+      this.libEditPath = bk.path;
+      this.libEditTitle = bk.title;
+      this.libEditAuthor = bk.author;
+      this.libEditSeries = bk.series;
+      this.libEditTags = bk.tags.join(', ');
+      this.libEditGenre = bk.genre;
+      this.libMenuPath = '';
+      this.showLibEdit = true;
+    })
+  }
+
+  private saveLibEdit(): void {
+    const ctx = getContext(this);
+    let old: RecentBook | undefined = undefined;
+    for (let i = 0; i < this.recentBooks.length; i++) {
+      if (this.recentBooks[i].path === this.libEditPath) {
+        old = this.recentBooks[i];
+        break;
+      }
+    }
+    if (old === undefined) {
+      tlog('lib_edit_save', 'found=0 path=' + this.libEditPath);
+      this.showLibEdit = false;
+      return;
+    }
+    tlog('lib_edit_save', 'found=1 title=' + this.libEditTitle);
+    const tags: string[] = [];
+    const rawTags: string[] = this.libEditTags.split(/[,，;；]/);
+    for (let i = 0; i < rawTags.length; i++) {
+      const t: string = rawTags[i].trim();
+      if (t.length > 0 && tags.indexOf(t) < 0) {
+        tags.push(t);
+      }
+    }
+    const book: RecentBook = {
+      path: old.path,
+      title: this.libEditTitle.trim().length > 0 ? this.libEditTitle.trim() : old.title,
+      page: old.page,
+      totalPages: old.totalPages,
+      lastRead: old.lastRead,
+      star: old.star,
+      coverPath: '',
+      author: this.libEditAuthor.trim(),
+      tags: tags,
+      series: this.libEditSeries.trim(),
+      genre: this.libEditGenre.trim(),
+      status: old.status,
+      starTime: old.starTime
+    };
+    saveRecentBook(ctx, book).then(() => {
+      tlog('lib_edit_saved', 'title=' + book.title);
+      this.showLibEdit = false;
+      this.generateCover(ctx, book);
+      this.loadLibrary();
+      promptAction.showToast({ message: this.L($r('app.string.meta_saved')) });
+    }).catch((e: Error) => {
+      tlog('lib_edit_fail', 'err=' + e.message);
+    });
+  }
+
+  @Builder
+  buildLibEditDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showLibEdit = false;
+        })
+      Column({ space: 8 }) {
+        Text($r('app.string.meta_edit_title'))
+          .fontSize(16).fontWeight(FontWeight.Bold).fontColor(this.txtPri())
+          .width('100%')
+        Text($r('app.string.meta_edit_hint'))
+          .fontSize(10).fontColor(this.txtHint()).width('100%')
+        TextInput({ text: this.libEditTitle, placeholder: $r('app.string.meta_edit_title') })
+          .fontSize(13).height(36).width('100%').id('lib_edit_title')
+          .onChange((v: string) => { this.libEditTitle = v; })
+        TextInput({ text: this.libEditAuthor, placeholder: $r('app.string.meta_edit_author') })
+          .fontSize(13).height(36).width('100%').id('lib_edit_author')
+          .onChange((v: string) => { this.libEditAuthor = v; })
+        TextInput({ text: this.libEditSeries, placeholder: $r('app.string.meta_edit_series') })
+          .fontSize(13).height(36).width('100%')
+          .onChange((v: string) => { this.libEditSeries = v; })
+        TextInput({ text: this.libEditTags, placeholder: $r('app.string.meta_edit_tags') })
+          .fontSize(13).height(36).width('100%')
+          .onChange((v: string) => { this.libEditTags = v; })
+        TextInput({ text: this.libEditGenre, placeholder: $r('app.string.meta_edit_genre') })
+          .fontSize(13).height(36).width('100%')
+          .onChange((v: string) => { this.libEditGenre = v; })
+        Row({ space: 12 }) {
+          Blank()
+          Button($r('app.string.common_cancel'))
+            .fontSize(14).height(36)
+            .backgroundColor(this.chipBg()).fontColor(this.txtPri())
+            .onClick(() => { this.showLibEdit = false; })
+          Button($r('app.string.common_save'))
+            .fontSize(14).height(36).id('lib_edit_save')
+            .backgroundColor(this.thm()).fontColor(Color.White)
+            .onClick(() => { this.saveLibEdit(); })
+        }
+        .width('100%')
+      }
+      .width('84%')
+      .padding(14)
+      .backgroundColor(this.cardBg())
+      .borderRadius(8)
     }
     .width('100%').height('100%')
   }
@@ -9208,6 +10552,27 @@ tlog('download_start', 'name=' + fileName);    try {
             .fontSize(11).fontColor(this.txtHint()).layoutWeight(1).maxLines(1)
         }
         .width('94%').margin({ top: 8 })
+        /* P2: server-side search (feed rel=search) */
+        if (this.opdsSearchHref.length > 0) {
+          Row({ space: 6 }) {
+            TextInput({ placeholder: $r('app.string.opds_search_hint'), text: this.opdsSearchQuery })
+              .fontSize(12).height(34).layoutWeight(1)
+              .id('opds_search_input')
+              .onChange((v: string) => {
+                this.opdsSearchQuery = v;
+              })
+              .onSubmit(() => {
+                this.opdsSearch();
+              })
+            Button($r('app.string.common_search'))
+              .fontSize(12).height(34).backgroundColor(this.thm()).fontColor(Color.White)
+              .id('opds_btn_search')
+              .onClick(() => {
+                this.opdsSearch();
+              })
+          }
+          .width('94%').margin({ top: 4 })
+        }
 
         Scroll() {
           Column({ space: 6 }) {
@@ -9217,6 +10582,11 @@ tlog('download_start', 'name=' + fileName);    try {
                 Column({ space: 2 }) {
                   Text(e.title.length > 26 ? e.title.substring(0, 26) + '\u2026' : e.title)
                     .fontSize(13).fontColor(this.txtPri()).maxLines(1)
+                  if (e.author.length > 0) {
+                    Text(e.author + (e.language.length > 0 ? ' · ' + e.language : '')
+                      + (e.category.length > 0 ? ' · ' + e.category : ''))
+                      .fontSize(9).fontColor(this.txtMid()).maxLines(1)
+                  }
                   if (e.summary.length > 0) {
                     Text(e.summary.length > 40 ? e.summary.substring(0, 40) + '\u2026' : e.summary)
                       .fontSize(9).fontColor(this.txtFaint()).maxLines(1)
@@ -9235,6 +10605,18 @@ tlog('download_start', 'name=' + fileName);    try {
                 this.opdsOpenEntry(e);
               })
             }, (e: OpdsEntry) => e.href + '_' + e.title)
+            if (this.opdsNextHref.length > 0) {
+              Row({ space: 8 }) {
+                Text('\u21E3').fontSize(14).fontColor(this.thm())
+                Text($r('app.string.opds_next_page'))
+                  .fontSize(13).fontColor(this.thm()).layoutWeight(1)
+              }
+              .width('94%').padding(10).backgroundColor(this.inputBg()).borderRadius(6)
+              .id('opds_next_page')
+              .onClick(() => {
+                this.opdsNext();
+              })
+            }
           }
           .width('100%').padding({ top: 6 })
         }
@@ -9272,6 +10654,8 @@ tlog('download_start', 'name=' + fileName);    try {
         })
       }
 
+      this.davActionRow()
+
       if (this.webdavDirs.length === 0 && this.webdavFiles.length === 0 && !this.webdavConnecting) {
         Text($r('app.string.dav_empty_hint'))
           .fontSize(13).fontColor(this.txtHint()).margin({ top: 24 })
@@ -9292,6 +10676,9 @@ tlog('download_start', 'name=' + fileName);    try {
               .onClick(() => {
                 this.davOpenDir(dir + '/');
               })
+              .gesture(LongPressGesture({ repeat: false, duration: 500 }).onAction(() => {
+                this.davDirMenu(dir);
+              }))
             }
           }, (dir: string) => 'd_' + dir)
           ForEach(this.webdavFiles, (file: string) => {
@@ -9331,6 +10718,139 @@ tlog('download_start', 'name=' + fileName);    try {
       }
     }
     .width('100%').layoutWeight(1)
+  }
+
+
+  /* ---- B2: shared WebDAV action row + write dialogs ---- */
+  @Builder
+  davActionRow() {
+    Column() {
+      Row({ space: 12 }) {
+        Text($r('app.string.dav_new_dir'))
+          .fontSize(12).fontColor(this.thm()).id('dav_new_dir')
+          .onClick(() => {
+            this.davNewName = '';
+            this.davOpMsg = '';
+            this.showDavNewDir = true;
+          })
+        Text($r('app.string.dav_upload'))
+          .fontSize(12).fontColor('#2a7').id('dav_upload')
+          .onClick(() => {
+            this.doDavUpload();
+          })
+        Text($r('app.string.dav_refresh'))
+          .fontSize(12).fontColor('#1a6aa8').id('dav_refresh')
+          .onClick(() => {
+            this.webdavConnect();
+          })
+        Blank()
+        if (this.davBusy) {
+          Text($r('app.string.dav_working')).fontSize(11).fontColor(this.txtFaint())
+        }
+      }
+      .width('90%')
+      .padding({ top: 4, bottom: 4 })
+
+      if (this.davOpMsg.length > 0) {
+        Text(this.davOpMsg)
+          .fontSize(11)
+          .fontColor(this.davOpOk ? '#2a7' : '#e57373')
+          .width('90%').maxLines(2)
+      }
+      if (this.webdavProgress >= 0 && this.davUploadingName.length > 0) {
+        Text('\u2191 ' + this.davUploadingName + ' ' + this.webdavProgress + '%')
+          .fontSize(11).fontColor('#3949AB').width('90%')
+        Progress({ value: this.webdavProgress, total: 100 })
+          .width('90%').height(6).margin({ top: 2, bottom: 2 })
+      }
+    }
+    .width('100%')
+  }
+
+  @Builder
+  buildDavNewDirDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column().width('100%').height('100%').backgroundColor('#66000000')
+        .onClick(() => { this.showDavNewDir = false; })
+      Column({ space: 10 }) {
+        Text($r('app.string.dav_new_dir')).fontSize(16).fontWeight(FontWeight.Bold)
+        TextInput({ text: this.davNewName, placeholder: $r('app.string.dav_name_hint') })
+          .fontSize(13).height(38).width('100%').id('dav_new_name')
+          .onChange((v: string) => { this.davNewName = v; })
+        Row({ space: 10 }) {
+          Button($r('app.string.common_cancel')).layoutWeight(1).height(36)
+            .backgroundColor('#e0e0e0').fontColor('#333')
+            .onClick(() => { this.showDavNewDir = false; })
+          Button($r('app.string.common_ok')).layoutWeight(1).height(36)
+            .backgroundColor(this.thm()).fontColor(Color.White)
+            .id('dav_new_ok')
+            .onClick(() => { this.doDavMkdir(); })
+        }.width('100%')
+      }
+      .width('78%').padding(16).backgroundColor(this.cardBg()).borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
+  @Builder
+  buildDavRenameDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column().width('100%').height('100%').backgroundColor('#66000000')
+        .onClick(() => { this.showDavRename = false; })
+      Column({ space: 10 }) {
+        Text($r('app.string.common_rename')).fontSize(16).fontWeight(FontWeight.Bold)
+        TextInput({ text: this.davRenameTo, placeholder: $r('app.string.dav_name_hint') })
+          .fontSize(13).height(38).width('100%').id('dav_rename_input')
+          .onChange((v: string) => { this.davRenameTo = v; })
+        if (this.davRenameIsDir) {
+          Text($r('app.string.dav_delete_dir'))
+            .fontSize(12).fontColor('#e57373').id('dav_rename_delete')
+            .onClick(() => {
+              this.showDavRename = false;
+              this.davDeleteTargets = [this.davRenameSrc];
+              this.davDeleteIsDir = true;
+              this.davOpMsg = '';
+              this.showDavDelete = true;
+            })
+        }
+        Row({ space: 10 }) {
+          Button($r('app.string.common_cancel')).layoutWeight(1).height(36)
+            .backgroundColor('#e0e0e0').fontColor('#333')
+            .onClick(() => { this.showDavRename = false; })
+          Button($r('app.string.common_ok')).layoutWeight(1).height(36)
+            .backgroundColor(this.thm()).fontColor(Color.White)
+            .id('dav_rename_ok')
+            .onClick(() => { this.doDavRename(); })
+        }.width('100%')
+      }
+      .width('78%').padding(16).backgroundColor(this.cardBg()).borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
+  @Builder
+  buildDavDeleteDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column().width('100%').height('100%').backgroundColor('#66000000')
+        .onClick(() => { this.showDavDelete = false; })
+      Column({ space: 10 }) {
+        Text($r('app.string.common_delete')).fontSize(16).fontWeight(FontWeight.Bold)
+        Text(this.L($r('app.string.dav_confirm_delete'))
+          .replace('%d', String(this.davDeleteTargets.length)))
+          .fontSize(13).fontColor('#666').textAlign(TextAlign.Center)
+        Row({ space: 10 }) {
+          Button($r('app.string.common_cancel')).layoutWeight(1).height(36)
+            .backgroundColor('#e0e0e0').fontColor('#333')
+            .onClick(() => { this.showDavDelete = false; })
+          Button($r('app.string.common_delete')).layoutWeight(1).height(36)
+            .backgroundColor('#e57373').fontColor(Color.White)
+            .id('dav_delete_ok')
+            .onClick(() => { this.doDavDelete(); })
+        }.width('100%')
+      }
+      .width('78%').padding(16).backgroundColor(this.cardBg()).borderRadius(10)
+    }
+    .width('100%').height('100%')
   }
 
 
@@ -9755,10 +11275,16 @@ tlog('download_start', 'name=' + fileName);    try {
       const s = this.opdsServers[idx];
       this.opdsEditUrl = s.url;
       this.opdsEditName = s.name;
+      this.opdsEditUser = s.user;
+      this.opdsEditPass = s.password !== undefined ? s.password : '';
+      this.opdsEditTrusted = s.trusted;
       this.opdsEditIdx = idx;
     } else {
       this.opdsEditUrl = '';
       this.opdsEditName = '';
+      this.opdsEditUser = '';
+      this.opdsEditPass = '';
+      this.opdsEditTrusted = false;
       this.opdsEditIdx = -1;
     }
     this.showOpdsEdit = true;
@@ -9773,7 +11299,10 @@ tlog('download_start', 'name=' + fileName);    try {
       ? this.opdsServers[this.opdsEditIdx].url : '';
     const s: OpdsServer = {
       url: this.opdsEditUrl.trim(),
-      name: this.opdsEditName.trim().length > 0 ? this.opdsEditName.trim() : this.opdsEditUrl.trim()
+      name: this.opdsEditName.trim().length > 0 ? this.opdsEditName.trim() : this.opdsEditUrl.trim(),
+      user: this.opdsEditUser.trim(),
+      trusted: this.opdsEditTrusted,
+      password: this.opdsEditPass
     };
     saveOpdsServer(getContext(this), s, original).then(() => {
       this.showOpdsEdit = false;
@@ -10117,6 +11646,34 @@ tlog('download_start', 'name=' + fileName);    try {
           .onChange((v: string) => {
             this.opdsEditName = v;
           })
+        TextInput({ text: this.opdsEditUser, placeholder: $r('app.string.opds_login_user') })
+          .fontSize(13).height(38).width('100%')
+          .backgroundColor(this.cardBg())
+          .border({ width: 1, color: this.divColor() })
+          .borderRadius(4)
+          .onChange((v: string) => {
+            this.opdsEditUser = v;
+          })
+        TextInput({ text: this.opdsEditPass, placeholder: $r('app.string.opds_login_pass') })
+          .type(InputType.Password)
+          .fontSize(13).height(38).width('100%')
+          .backgroundColor(this.cardBg())
+          .border({ width: 1, color: this.divColor() })
+          .borderRadius(4)
+          .onChange((v: string) => {
+            this.opdsEditPass = v;
+          })
+        Row({ space: 8 }) {
+          Checkbox({ name: 'chk_opds_trusted', group: 'opds' })
+            .select(this.opdsEditTrusted)
+            .selectedColor(this.thm())
+            .onChange((v: boolean) => {
+              this.opdsEditTrusted = v;
+            })
+          Text($r('app.string.opds_trust_cert'))
+            .fontSize(12).fontColor(this.txtPri())
+        }
+        .width('100%')
         Row({ space: 12 }) {
           Blank()
           Button($r('app.string.common_close'))
@@ -10130,6 +11687,74 @@ tlog('download_start', 'name=' + fileName);    try {
             .backgroundColor(this.thm()).fontColor(Color.White)
             .onClick(() => {
               this.saveOpdsEdit();
+            })
+        }
+        .width('100%')
+      }
+      .width('82%')
+      .padding(14)
+      .backgroundColor(this.cardBg())
+      .borderRadius(8)
+    }
+    .width('100%').height('100%')
+  }
+
+  /** P2: 401 login dialog for a protected OPDS catalog. */
+  @Builder
+  buildOpdsAuthDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showOpdsAuth = false;
+          this.opdsPendingEntry = undefined;
+        })
+      Column({ space: 10 }) {
+        Text($r('app.string.opds_login_title'))
+          .fontSize(16).fontWeight(FontWeight.Bold).fontColor(this.txtPri())
+          .width('100%')
+        Text(this.opdsAuthFailed ? $r('app.string.opds_auth_failed') : this.opdsAuthUrl)
+          .fontSize(10).fontColor(this.opdsAuthFailed ? '#E05252' : this.txtHint())
+          .width('100%').maxLines(2)
+        TextInput({ text: this.opdsAuthUser, placeholder: $r('app.string.opds_login_user') })
+          .fontSize(13).height(38).width('100%').id('opds_auth_user')
+          .backgroundColor(this.cardBg())
+          .onChange((v: string) => {
+            this.opdsAuthUser = v;
+          })
+        TextInput({ text: this.opdsAuthPass, placeholder: $r('app.string.opds_login_pass') })
+          .type(InputType.Password)
+          .fontSize(13).height(38).width('100%').id('opds_auth_pass')
+          .backgroundColor(this.cardBg())
+          .onChange((v: string) => {
+            this.opdsAuthPass = v;
+          })
+        Row({ space: 8 }) {
+          Checkbox({ name: 'chk_opds_remember', group: 'opds' })
+            .select(this.opdsAuthRemember)
+            .selectedColor(this.thm())
+            .onChange((v: boolean) => {
+              this.opdsAuthRemember = v;
+            })
+          Text($r('app.string.opds_login_remember'))
+            .fontSize(12).fontColor(this.txtPri())
+        }
+        .width('100%')
+        Row({ space: 12 }) {
+          Blank()
+          Button($r('app.string.common_cancel'))
+            .fontSize(14).height(36)
+            .backgroundColor(this.chipBg()).fontColor(this.txtPri())
+            .onClick(() => {
+              this.showOpdsAuth = false;
+              this.opdsPendingEntry = undefined;
+            })
+          Button($r('app.string.opds_login_title'))
+            .fontSize(14).height(36).id('opds_auth_submit')
+            .backgroundColor(this.thm()).fontColor(Color.White)
+            .onClick(() => {
+              this.submitOpdsAuth();
             })
         }
         .width('100%')
@@ -10842,6 +12467,31 @@ tlog('download_start', 'name=' + fileName);    try {
       Text('下载')
         .fontSize(13).fontColor('#2a7')
         .onClick(() => { this.remoteBatchStart(); })
+      if (this.remoteSelPanel === 'webdav') {
+        Text($r('app.string.common_delete'))
+          .fontSize(13).fontColor('#e57373')
+          .id('dav_batch_delete')
+          .onClick(() => {
+            if (this.remoteSelKeys.length > 0) {
+              this.davDeleteTargets = this.remoteSelKeys.slice();
+              this.davDeleteIsDir = false;
+              this.davOpMsg = '';
+              this.showDavDelete = true;
+            }
+          })
+        if (this.remoteSelKeys.length === 1) {
+          Text($r('app.string.common_rename'))
+            .fontSize(13).fontColor(this.thm())
+            .id('dav_batch_rename')
+            .onClick(() => {
+              this.davRenameSrc = this.remoteSelKeys[0];
+              this.davRenameIsDir = false;
+              this.davRenameTo = this.davRenameSrc;
+              this.davOpMsg = '';
+              this.showDavRename = true;
+            })
+        }
+      }
       Text('取消')
         .fontSize(13).fontColor('#e57373')
         .onClick(() => { this.remoteSelCancel(); })
@@ -10895,10 +12545,28 @@ tlog('download_start', 'name=' + fileName);    try {
     this.remoteSelPanel = '';
   }
 
-  private remoteBatchStart(): void {
+  private async remoteBatchStart(): Promise<void> {
     if (this.remoteSelKeys.length === 0) {
       promptAction.showToast({ message: '请先勾选要下载的文件' });
       return;
+    }
+    /* 0.9.75 P1: public download mode writes there directly; otherwise the
+     * picker starts at the persistent library root. */
+    if (this.settings.downloadLocation === 1 && publicDownloadSupported()) {
+      let granted: boolean = false;
+      try {
+        granted = await requestPublicDownloadPermission(getContext(this) as common.UIAbilityContext);
+      } catch (e) {
+        granted = false;
+      }
+      if (granted) {
+        const dir: string = publicDownloadDir();
+        if (dir.length > 0) {
+          this.remoteBatchDownload(dir);
+          return;
+        }
+      }
+      promptAction.showToast({ message: this.L($r('app.string.set_dl_public_unsupported')) });
     }
     this.openDirPick('remoteBatch');
   }
@@ -10918,6 +12586,7 @@ tlog('download_start', 'name=' + fileName);    try {
     this.remoteBatchBusy = true;
     const ctx = getContext(this);
     const settings = await loadRemoteCacheSettings(ctx);
+    const exported: string[] = [];
     let ok = 0;
     for (let i = 0; i < names.length; i++) {
       const name: string = names[i];
@@ -10975,8 +12644,9 @@ tlog('download_start', 'name=' + fileName);    try {
           this.webdavProgress = p;
           this.webdavDownloading = `(${i + 1}/${names.length}) ${name}`;
         });
-        const dest: string = targetDir + '/' + name;
+        const dest: string = uniquePathInDir(targetDir, name);
         await fs.copyFile(localPath, dest);
+        exported.push(dest);
         const book: RecentBook = {
           path: dest,
           title: name,
@@ -11002,6 +12672,16 @@ tlog('download_start', 'name=' + fileName);    try {
     this.webdavDownloading = '';
     this.remoteBatchBusy = false;
     await this.loadLibrary();
+    if (this.settings.downloadLocation === 2 && exported.length > 0) {
+      const zipName: string = 'HowRead-books-' + new Date().toISOString().substring(0, 10) + '.zip';
+      const uri: string = await exportBooksZip(ctx, exported, zipName);
+      if (uri.length > 0) {
+        const short: string = uri.substring(uri.lastIndexOf('/') + 1);
+        promptAction.showToast({
+          message: this.L($r('app.string.export_done_fmt')).replace('%s', short)
+        });
+      }
+    }
     promptAction.showToast({ message: `已下载 ${names.length} 本，成功 ${ok}，保存于 ${targetDir}` });
   }
 
@@ -11237,6 +12917,21 @@ tlog('download_start', 'name=' + fileName);    try {
           this.browseFolderRow(f)
         }, (f: LibFolder) => f.path)
 
+        /* 0.9.75 P1: file-picker import into filesDir/Books */
+        Row({ space: 14 }) {
+          Image($r('app.media.ic_import'))
+            .width(24).height(24).fillColor(this.thm())
+          Text(this.L($r('app.string.lib_import')))
+            .fontSize(16).fontColor(this.thm())
+            .layoutWeight(1)
+        }
+        .width('94%')
+        .padding({ left: 12, right: 12, top: 12, bottom: 12 })
+        .id('browse_import_files')
+        .onClick(() => {
+          this.openFilePicker();
+        })
+
         Divider().color(this.divColor()).margin({ top: 8 })
 
         /* 搜索 */
@@ -11294,8 +12989,10 @@ tlog('download_start', 'name=' + fileName);    try {
     if (target === 'libFolderEdit' && this.dirPickEditOld.length > 0) {
       start = this.dirPickEditOld;
     }
-    if (target === 'remoteBatch' && this.settings.remoteBatchDir.length > 0) {
-      start = this.settings.remoteBatchDir;
+    if (target === 'remoteBatch') {
+      /* 0.9.75 P1: default to the persistent library so the user can see it */
+      start = this.settings.remoteBatchDir.length > 0
+        ? this.settings.remoteBatchDir : booksRoot(ctx);
     }
     if (target === 'fonts' || target === 'downloads' || target === 'tts') {
       const cur: string = this.resolveFolderPath(target === 'fonts' ? this.settings.fontsFolder
@@ -11457,7 +13154,7 @@ tlog('download_start', 'name=' + fileName);    try {
         if (known.indexOf(hits[i].path) >= 0) {
           continue;
         }
-        const target: string = importPathToSandbox(ctx, hits[i].path);
+        const target: string = importPathToDir(ctx, hits[i].path, booksRoot(ctx));
         if (target.length === 0) {
           continue;
         }
@@ -12439,6 +14136,73 @@ tlog('download_start', 'name=' + fileName);    try {
     .padding(14)
   }
 
+  /** 0.9.75 P1: add/edit dictionary dialog. */
+  @Builder
+  buildDictEditDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showDictEdit = false;
+        })
+      Column({ space: 10 }) {
+        Text(this.dictEditId.length > 0
+          ? this.L($r('app.string.dict_edit'))
+          : (this.dictEditKind === DICT_KIND_SEARCH
+            ? this.L($r('app.string.dict_add_search')) : this.L($r('app.string.dict_add'))))
+          .fontSize(16).fontWeight(FontWeight.Bold)
+        TextInput({ text: this.dictEditName, placeholder: this.L($r('app.string.dict_name')) })
+          .width('100%').height(38).fontSize(13)
+          .onChange((v: string) => {
+            this.dictEditName = v;
+          })
+        TextInput({ text: this.dictEditUrl, placeholder: 'https://example.com/search?q=%s' })
+          .width('100%').height(38).fontSize(13)
+          .onChange((v: string) => {
+            this.dictEditUrl = v;
+          })
+        Text(this.L($r('app.string.dict_url_rule')))
+          .fontSize(10).fontColor('#888').width('100%')
+        Row({ space: 8 }) {
+          Checkbox({ name: 'chk_dict_enabled', group: 'dictedit' })
+            .select(this.dictEditEnabled)
+            .selectedColor(this.thm())
+            .onChange((v: boolean) => {
+              this.dictEditEnabled = v;
+            })
+          Text(this.L($r('app.string.dict_builtin')))
+            .fontSize(12).fontColor('#666').layoutWeight(1)
+        }
+        .width('100%')
+        if (this.dictEditError.length > 0) {
+          Text(this.dictEditError)
+            .fontSize(11).fontColor('#E05252').width('100%')
+        }
+        Row({ space: 12 }) {
+          Button(this.L($r('app.string.common_cancel')))
+            .layoutWeight(1).height(36).fontSize(13)
+            .backgroundColor('#e0e0e0').fontColor('#333')
+            .onClick(() => {
+              this.showDictEdit = false;
+            })
+          Button(this.L($r('app.string.common_save')))
+            .layoutWeight(1).height(36).fontSize(13)
+            .backgroundColor(this.thm()).fontColor(Color.White)
+            .onClick(() => {
+              this.saveDictEdit();
+            })
+        }
+        .width('100%')
+      }
+      .width('86%')
+      .padding(16)
+      .backgroundColor(this.cardBg())
+      .borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
   /** Round 7: KV row that opens the option popup (Android ListPreference).
    *  Reads the value inside the body (by-value builder params do not refresh). */
   @Builder
@@ -12481,6 +14245,210 @@ tlog('download_start', 'name=' + fileName);    try {
     }
     .width('100%')
     .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+  }
+
+  /** 0.9.75 P1: one dictionary/search provider row (toggle/edit/delete). */
+  @Builder
+  dictProviderRow(p: DictProvider) {
+    Row({ space: 10 }) {
+      Checkbox({ name: 'chk_dict_' + p.id, group: 'dictproviders' })
+        .select(p.enabled)
+        .selectedColor(this.thm())
+        .onChange((v: boolean) => {
+          this.setDictEnabled(p.id, v);
+        })
+      Column({ space: 1 }) {
+        Text(p.name)
+          .fontSize(this.fsp(13)).fontColor(this.txtPri()).maxLines(1)
+        Text(p.url)
+          .fontSize(10).fontColor(this.txtFaint()).maxLines(1)
+      }
+      .layoutWeight(1)
+      .alignItems(HorizontalAlign.Start)
+      Text(this.L($r('app.string.dict_edit')))
+        .fontSize(12).fontColor(this.thm())
+        .onClick(() => {
+          this.openDictEdit(p);
+        })
+      Text(this.L($r('app.string.dict_delete')))
+        .fontSize(12).fontColor('#E05252')
+        .onClick(() => {
+          this.deleteDict(p.id);
+        })
+    }
+    .width('100%')
+    .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+  }
+
+  /** Providers of one kind (for the settings lists). */
+  private dictProvidersOf(kind: string): DictProvider[] {
+    const out: DictProvider[] = [];
+    for (let i = 0; i < this.dictProviderList.length; i++) {
+      if (this.dictProviderList[i].kind === kind) {
+        out.push(this.dictProviderList[i]);
+      }
+    }
+    return out;
+  }
+
+  private applyDictList(list: DictProvider[]): void {
+    this.dictProviderList = list;
+    this.settings.dictProviders = serializeDictProviders(list);
+    /* a disabled/deleted default falls back to the first enabled dictionary */
+    const def: DictProvider | undefined = findDictProvider(list, this.settings.dictDefaultId);
+    if (def === undefined || def.kind !== DICT_KIND_DICT || !def.enabled) {
+      const first: DictProvider | undefined = firstEnabledDict(list);
+      this.settings.dictDefaultId = first !== undefined ? first.id : '';
+      this.settings.dictLastId = this.settings.dictDefaultId;
+    }
+    this.saveNow();
+  }
+
+  private setDictEnabled(id: string, on: boolean): void {
+    const list: DictProvider[] = this.dictProviderList.slice();
+    const p: DictProvider | undefined = findDictProvider(list, id);
+    if (p === undefined) {
+      return;
+    }
+    p.enabled = on;
+    this.applyDictList(list);
+    console.info('[Index] Dict ' + p.name + ' enabled=' + (on ? '1' : '0'));
+  }
+
+  private deleteDict(id: string): void {
+    const list: DictProvider[] = [];
+    let name: string = '';
+    for (let i = 0; i < this.dictProviderList.length; i++) {
+      if (this.dictProviderList[i].id === id) {
+        name = this.dictProviderList[i].name;
+        continue;
+      }
+      list.push(this.dictProviderList[i]);
+    }
+    this.applyDictList(list);
+    promptAction.showToast({ message: name + ' ' + this.L($r('app.string.dict_delete')) });
+  }
+
+  private restoreDefaultDicts(): void {
+    const list: DictProvider[] = parseDictProviders('');
+    this.settings.dictDefaultId = 'youdao';
+    this.settings.dictLastId = 'youdao';
+    this.applyDictList(list);
+    promptAction.showToast({ message: this.L($r('app.string.dict_saved')) });
+  }
+
+  private openDictAdd(kind: string): void {
+    this.dictEditKind = kind;
+    this.dictEditId = '';
+    this.dictEditName = '';
+    this.dictEditUrl = '';
+    this.dictEditEnabled = true;
+    this.dictEditError = '';
+    this.showDictEdit = true;
+  }
+
+  private openDictEdit(p: DictProvider): void {
+    this.dictEditKind = p.kind;
+    this.dictEditId = p.id;
+    this.dictEditName = p.name;
+    this.dictEditUrl = p.url;
+    this.dictEditEnabled = p.enabled;
+    this.dictEditError = '';
+    this.showDictEdit = true;
+  }
+
+  private saveDictEdit(): void {
+    const name: string = this.dictEditName.trim();
+    const url: string = this.dictEditUrl.trim();
+    if (name.length === 0) {
+      this.dictEditError = this.L($r('app.string.dict_name_empty'));
+      return;
+    }
+    if (!validateDictUrl(url)) {
+      this.dictEditError = this.L($r('app.string.dict_invalid_url'));
+      return;
+    }
+    for (let i = 0; i < this.dictProviderList.length; i++) {
+      const p: DictProvider = this.dictProviderList[i];
+      if (p.id !== this.dictEditId && p.kind === this.dictEditKind
+        && p.name.toLowerCase() === name.toLowerCase()) {
+        this.dictEditError = this.L($r('app.string.dict_duplicate_name'));
+        return;
+      }
+    }
+    const list: DictProvider[] = this.dictProviderList.slice();
+    const existing: DictProvider | undefined = this.dictEditId.length > 0
+      ? findDictProvider(list, this.dictEditId) : undefined;
+    if (existing !== undefined) {
+      existing.name = name;
+      existing.url = url;
+      existing.enabled = this.dictEditEnabled;
+    } else {
+      const np: DictProvider = {
+        id: newDictId(), kind: this.dictEditKind, name: name, url: url,
+        enabled: this.dictEditEnabled
+      };
+      list.push(np);
+    }
+    this.applyDictList(list);
+    this.showDictEdit = false;
+    promptAction.showToast({ message: this.L($r('app.string.dict_saved')) });
+  }
+
+  /** Standard options sheet for dictionaries/search engines. */
+  /** 0.9.75 P1: download-location label / effective path. */
+  private downloadLocationLabel(): string {
+    if (this.settings.downloadLocation === 1) {
+      return this.L($r('app.string.set_dl_public'));
+    }
+    if (this.settings.downloadLocation === 2) {
+      return this.L($r('app.string.set_dl_ask'));
+    }
+    return this.L($r('app.string.set_dl_private'));
+  }
+
+  private downloadLocationPathText(): string {
+    if (this.settings.downloadLocation === 1 && publicDownloadSupported()) {
+      const d: string = publicDownloadDir();
+      if (d.length > 0) {
+        return d;
+      }
+    }
+    return booksRoot(getContext(this));
+  }
+
+  /** 0.9.75 P1: export every file in filesDir/Books as one ZIP. */
+  private async exportLibraryZip(): Promise<void> {
+    const ctx = getContext(this);
+    const paths: string[] = [];
+    try {
+      const names: string[] = fs.listFileSync(booksRoot(ctx));
+      for (let i = 0; i < names.length && paths.length < 200; i++) {
+        const p: string = booksRoot(ctx) + '/' + names[i];
+        try {
+          if (!fs.statSync(p).isDirectory()) {
+            paths.push(p);
+          }
+        } catch (e) {
+          /* skip unreadable entry */
+        }
+      }
+    } catch (e) {
+      /* empty library */
+    }
+    if (paths.length === 0) {
+      promptAction.showToast({ message: this.L($r('app.string.export_library_empty')) });
+      return;
+    }
+    const name: string = 'HowRead-books-' + new Date().toISOString().substring(0, 10) + '.zip';
+    const uri: string = await exportBooksZip(ctx, paths, name);
+    if (uri.length > 0) {
+      const short: string = uri.substring(uri.lastIndexOf('/') + 1);
+      promptAction.showToast({
+        message: this.L($r('app.string.export_done_fmt')).replace('%s', short)
+      });
+      tlog('library_exported', 'books=' + paths.length);
+    }
   }
 
   @Builder
@@ -12964,21 +14932,103 @@ tlog('download_start', 'name=' + fileName);    try {
               Text(this.backupText)
                 .fontSize(11).fontColor(this.txtHint()).textAlign(TextAlign.Center).width('100%')
             }
+            /* 0.9.75 P1: v2 backup content + secrets switch */
+            Text(this.L($r('app.string.backup_contents')))
+              .fontSize(11).fontColor(this.txtHint())
+              .width('100%').padding({ left: 12, right: 12, top: 2, bottom: 2 })
+            this.settingsToggleRow(this.L($r('app.string.backup_include_secrets')), 'backupIncludeSecrets', '')
             Column({ space: 2 }) {
               this.folderPrefRowLR(this.L($r('app.string.set_root_folder')), 'root')
               this.folderPrefRowLR(this.L($r('app.string.set_fonts_folder')), 'fonts')
-              this.folderPrefRowLR(this.L($r('app.string.set_dl_folder')), 'downloads')
               this.folderPrefRowLR(this.L($r('app.string.set_audio_folder')), 'tts')
             }
             .width('100%')
             .padding({ left: 12, right: 12, top: 6, bottom: 6 })
             .alignItems(HorizontalAlign.Start)
+            /* 0.9.75 P1: download location really drives the download target */
+            this.settingsSubBar(this.L($r('app.string.set_download_location')), 'dl')
+            if (this.groupExp['dl'] === true) {
+              Row() {
+                Text(this.L($r('app.string.set_download_location')))
+                  .fontSize(this.fsp(14)).fontColor(this.txtPri())
+                  .layoutWeight(1)
+                Text(this.downloadLocationLabel())
+                  .fontSize(14).fontColor(this.thm())
+                  .decoration({ type: TextDecorationType.Underline, color: this.thm() })
+                  .maxLines(1)
+              }
+              .width('100%')
+              .padding({ left: 12, right: 12, top: 9, bottom: 9 })
+              .onClick(() => {
+                this.openOptSheet('dlLocation');
+              })
+              Text(this.L($r('app.string.set_dl_current_path')) + ': ' + this.downloadLocationPathText())
+                .fontSize(10).fontColor(this.txtFaint())
+                .width('100%').padding({ left: 12, right: 12, bottom: 4 })
+              Row() {
+                Text(this.L($r('app.string.export_library_zip')))
+                  .fontSize(13).fontColor(this.thm())
+                  .decoration({ type: TextDecorationType.Underline, color: this.thm() })
+              }
+              .width('100%')
+              .padding({ left: 12, right: 12, top: 2, bottom: 8 })
+              .onClick(() => {
+                this.exportLibraryZip();
+              })
+            }
           }
         }
 
 
 
-                /* ================= 4. UI 配置 (Android section4) ================= */
+                /* ================= 3b. 网页词典 (0.9.75 P1) ================= */
+        this.settingsSubBar(this.L($r('app.string.set_webdict')), 'dict')
+        if (this.groupExp['dict'] === true) {
+          this.settingsToggleRow(this.L($r('app.string.dict_remember')), 'dictRemember', '')
+          this.settingsKvSheet(this.L($r('app.string.dict_default')), 'dictDefault')
+          this.settingsKvSheet(this.L($r('app.string.dict_from_lang')), 'dictFrom')
+          this.settingsKvSheet(this.L($r('app.string.dict_to_lang')), 'dictTo')
+          Text(this.L($r('app.string.dict_list')))
+            .fontSize(this.fsp(13)).fontColor(this.txtHint())
+            .width('100%').padding({ left: 12, right: 12, top: 4, bottom: 2 })
+          ForEach(this.dictProvidersOf(DICT_KIND_DICT), (p: DictProvider) => {
+            this.dictProviderRow(p)
+          }, (p: DictProvider) => 'dict_' + p.id + (p.enabled ? '_1' : '_0'))
+          Row() {
+            Text('+ ' + this.L($r('app.string.dict_add')))
+              .fontSize(13).fontColor(this.thm())
+              .decoration({ type: TextDecorationType.Underline, color: this.thm() })
+              .onClick(() => {
+                this.openDictAdd(DICT_KIND_DICT);
+              })
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12, top: 4, bottom: 4 })
+          Text(this.L($r('app.string.dict_search_list')))
+            .fontSize(this.fsp(13)).fontColor(this.txtHint())
+            .width('100%').padding({ left: 12, right: 12, top: 4, bottom: 2 })
+          ForEach(this.dictProvidersOf(DICT_KIND_SEARCH), (p: DictProvider) => {
+            this.dictProviderRow(p)
+          }, (p: DictProvider) => 'search_' + p.id + (p.enabled ? '_1' : '_0'))
+          Row({ space: 24 }) {
+            Text('+ ' + this.L($r('app.string.dict_add_search')))
+              .fontSize(13).fontColor(this.thm())
+              .decoration({ type: TextDecorationType.Underline, color: this.thm() })
+              .onClick(() => {
+                this.openDictAdd(DICT_KIND_SEARCH);
+              })
+            Text(this.L($r('app.string.dict_restore_default')))
+              .fontSize(13).fontColor(this.thm())
+              .decoration({ type: TextDecorationType.Underline, color: this.thm() })
+              .onClick(() => {
+                this.restoreDefaultDicts();
+              })
+          }
+          .width('100%')
+          .padding({ left: 12, right: 12, top: 4, bottom: 8 })
+        }
+
+        /* ================= 4. UI 配置 (Android section4) ================= */
         this.settingsGroupBar(this.L($r('app.string.set_ui')), 'ui')
         if (this.groupExp['ui'] === true) {
           /* --- 主题配置 (Android themeConfig; 0.9.56 row alignment:
@@ -13374,6 +15424,10 @@ tlog('download_start', 'name=' + fileName);    try {
       this.settings.lockBooksByDefault = v;
     } else if (key === 'contextMenuIntegration') {
       this.settings.contextMenuIntegration = v;
+    } else if (key === 'backupIncludeSecrets') {
+      this.settings.backupIncludeSecrets = v;
+    } else if (key === 'dictRemember') {
+      this.settings.dictRemember = v;
     } else if (key === 'accessibilityMode') {
       /* Android accessibilityDefaults: top icon-only tabs + 1.1 UI scale;
        * disabling resets the scale (BookCSS.appFontScale = 1.0 parity) */
@@ -13425,8 +15479,8 @@ tlog('download_start', 'name=' + fileName);    try {
   /** Apply in-app language; takes effect on next cold start (SDK limit). */
   private applyAppLang(v: string): void {
     try {
-      i18n.System.setAppPreferredLanguage(v === 'zh' ? 'zh-Hans' : (v === 'en' ? 'en-US' : ''));
-      console.info(`[Index] App preferred language: ${v}`);
+      i18n.System.setAppPreferredLanguage(bcp47Of(v));
+      console.info(`[Index] App preferred language: ${v} -> ${bcp47Of(v)}`);
       tlog('language_applied', 'lang=' + v);
     } catch (e) {
       console.error('[Index] setAppPreferredLanguage failed');
@@ -13470,6 +15524,20 @@ tlog('download_start', 'name=' + fileName);    try {
     }
     if (target === 'widgetCount') {
       return '' + this.settings.cardCount;
+    }
+    if (target === 'dlLocation') {
+      return this.downloadLocationLabel();
+    }
+    if (target === 'dictDefault') {
+      const p: DictProvider | undefined = findDictProvider(this.dictProviderList,
+        this.settings.dictDefaultId);
+      return p !== undefined ? p.name : '';
+    }
+    if (target === 'dictFrom') {
+      return dictLangLabel(this.settings.dictFromLang);
+    }
+    if (target === 'dictTo') {
+      return dictLangLabel(this.settings.dictToLang);
     }
     return '';
   }
@@ -13569,6 +15637,12 @@ tlog('download_start', 'name=' + fileName);    try {
     if (key === 'contextMenuIntegration') {
       return this.settings.contextMenuIntegration;
     }
+    if (key === 'backupIncludeSecrets') {
+      return this.settings.backupIncludeSecrets;
+    }
+    if (key === 'dictRemember') {
+      return this.settings.dictRemember;
+    }
     return false;
   }
 
@@ -13581,8 +15655,16 @@ tlog('download_start', 'name=' + fileName);    try {
       this.optSel = Math.max(0, Math.min(3, this.settings.screenOrientation));
     } else if (target === 'lang') {
       this.optTitle = this.L($r('app.string.set_language'));
-      this.optLabels = [this.L($r('app.string.set_lang_system')), '\u4E2D\u6587', 'English'];
-      this.optSel = this.settings.appLang === 'zh' ? 1 : (this.settings.appLang === 'en' ? 2 : 0);
+      this.optLabels = [];
+      this.optSel = 0;
+      const curLang: string = migrateLangCode(this.settings.appLang);
+      for (let i = 0; i < LANGS.length; i++) {
+        this.optLabels.push(LANGS[i].code.length === 0
+          ? this.L($r('app.string.set_lang_system')) : LANGS[i].nativeName);
+        if (LANGS[i].code === curLang) {
+          this.optSel = i;
+        }
+      }
     } else if (target === 'cols') {
       this.optTitle = this.L($r('app.string.set_cover_columns'));
       this.optLabels = ['1', '2', '3', '4', '5', '6', '7', '8'];
@@ -13631,6 +15713,34 @@ tlog('download_start', 'name=' + fileName);    try {
       this.optTitle = this.L($r('app.string.set_books_count'));
       this.optLabels = ['1', '2', '3', '4', '5', '6'];
       this.optSel = Math.max(1, Math.min(6, this.settings.cardCount)) - 1;
+    } else if (target === 'dlLocation') {
+      this.optTitle = this.L($r('app.string.set_download_location'));
+      this.optLabels = [this.L($r('app.string.set_dl_private')),
+        this.L($r('app.string.set_dl_public')), this.L($r('app.string.set_dl_ask'))];
+      this.optSel = Math.max(0, Math.min(2, this.settings.downloadLocation));
+    } else if (target === 'dictDefault') {
+      this.optTitle = this.L($r('app.string.dict_default'));
+      const list: DictProvider[] = this.dictProvidersOf(DICT_KIND_DICT);
+      this.optLabels = [];
+      this.optSel = 0;
+      for (let i = 0; i < list.length; i++) {
+        this.optLabels.push(list[i].name);
+        if (list[i].id === this.settings.dictDefaultId) {
+          this.optSel = i;
+        }
+      }
+    } else if (target === 'dictFrom' || target === 'dictTo') {
+      this.optTitle = target === 'dictFrom'
+        ? this.L($r('app.string.dict_from_lang')) : this.L($r('app.string.dict_to_lang'));
+      this.optLabels = [];
+      const cur: string = target === 'dictFrom' ? this.settings.dictFromLang : this.settings.dictToLang;
+      this.optSel = 0;
+      for (let i = 0; i < DICT_LANGS.length; i++) {
+        this.optLabels.push(dictLangLabel(DICT_LANGS[i]));
+        if (DICT_LANGS[i] === cur) {
+          this.optSel = i;
+        }
+      }
     }
     this.showOptSheet = true;
   }
@@ -13643,10 +15753,10 @@ tlog('download_start', 'name=' + fileName);    try {
       this.saveNow();
       this.applyOrientation();
     } else if (t === 'lang') {
-      const vals: string[] = ['', 'zh', 'en'];
-      this.settings.appLang = vals[idx];
+      const code: string = idx >= 0 && idx < LANGS.length ? LANGS[idx].code : '';
+      this.settings.appLang = code;
       this.saveNow();
-      this.applyAppLang(vals[idx]);
+      this.applyAppLang(code);
     } else if (t === 'cols') {
       /* 0.9.55: Android parity — k columns derive the grid cover size
        * from the screen width (coverBigSize = widthDp/k - 8) */
@@ -13690,6 +15800,31 @@ tlog('download_start', 'name=' + fileName);    try {
     } else if (t === 'widgetCount') {
       this.settings.cardCount = idx + 1;
       this.saveNow();
+    } else if (t === 'dlLocation') {
+      if (idx === 1 && !publicDownloadSupported()) {
+        promptAction.showToast({ message: this.L($r('app.string.set_dl_public_unsupported')) });
+        this.showOptSheet = false;
+        return;
+      }
+      this.settings.downloadLocation = idx;
+      this.saveNow();
+    } else if (t === 'dictDefault') {
+      const list: DictProvider[] = this.dictProvidersOf(DICT_KIND_DICT);
+      if (idx >= 0 && idx < list.length) {
+        this.settings.dictDefaultId = list[idx].id;
+        this.settings.dictLastId = list[idx].id;
+        this.saveNow();
+      }
+    } else if (t === 'dictFrom') {
+      if (idx >= 0 && idx < DICT_LANGS.length) {
+        this.settings.dictFromLang = DICT_LANGS[idx];
+        this.saveNow();
+      }
+    } else if (t === 'dictTo') {
+      if (idx >= 0 && idx < DICT_LANGS.length) {
+        this.settings.dictToLang = DICT_LANGS[idx];
+        this.saveNow();
+      }
     }
     this.showOptSheet = false;
   }
@@ -13702,9 +15837,11 @@ tlog('download_start', 'name=' + fileName);    try {
   }
 
   private langLabel(): string {
-    return this.settings.appLang === 'zh' ? '\u7B80\u4F53\u4E2D\u6587'
-      : this.settings.appLang === 'en' ? 'English'
-        : this.L($r('app.string.set_lang_system'));
+    const code: string = migrateLangCode(this.settings.appLang);
+    if (code.length === 0) {
+      return this.L($r('app.string.set_lang_system'));
+    }
+    return nativeNameOf(code);
   }
 
   @Builder

@@ -30,6 +30,16 @@
           ],
           "when": "inuse"
         }
+      },
+      {
+        "name": "ohos.permission.READ_WRITE_DOWNLOAD_DIRECTORY",
+        "reason": "$string:perm_download_reason",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "inuse"
+        }
       }
     ],
     "abilities": [
@@ -119,10 +129,41 @@
               },
               {
                 "scheme": "file",
-                "utd": "general.plain-text",
+                "utd": "com.leestudio.howread.fb2",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "com.leestudio.howread.kindle",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "com.leestudio.howread.cbz",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "com.leestudio.howread.cbr",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "com.leestudio.howread.markdown",
+                "maxFileSupported": 1
+              },
+              {
+                "scheme": "file",
+                "utd": "com.leestudio.howread.oxps",
                 "maxFileSupported": 1
               }
             ]
+          }
+        ],
+        "metadata": [
+          {
+            "name": "ohos.ability.shortcuts",
+            "resource": "$profile:shortcuts_config"
           }
         ]
       }

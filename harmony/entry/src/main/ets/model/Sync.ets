@@ -16,7 +16,8 @@ import { loadProxy, proxyOpt } from './HttpUtil';
 import { bookMd5 } from './BookHash';
 import { OpdsServer, DavServer, SmbServer, SftpServer, LibFolder, getOpdsServers, getDavServers,
   getSmbServers, getSftpServers, getLibFolders, saveOpdsServer, saveDavServer, removeDavServer,
-  saveSmbServer, removeSmbServer, saveSftpServer, removeSftpServer, saveLibFolders } from './Servers';
+  saveSmbServer, removeSmbServer, saveSftpServer, removeSftpServer, saveLibFolders,
+  opdsKey } from './Servers';
 import { sha256Hex } from './RemoteBook';
 import { exportAiPayload, mergeAiPayloads, importAiPayload } from './AiVendors';
 import { ReaderSettings, loadSettings, saveSettings } from './Settings';
@@ -1983,8 +1984,24 @@ async function exportNetworkSources(ctx: Context): Promise<string> {
       folderArr.push(folders[i].path);
     }
   }
+  /* P2: OPDS credentials travel in a separate optional array so `opds`
+   * stays byte-compatible with Android ("url,name"). */
+  const opdsAuthArr: Object[] = [];
+  for (let i = 0; i < opds.length; i++) {
+    const user: string = typeof opds[i].user === 'string' ? opds[i].user : '';
+    if (user.length > 0) {
+      const pw: string = typeof opds[i].password === 'string' ? opds[i].password as string : '';
+      const item: Record<string, Object> = {
+        'host': opdsKey(opds[i].url),
+        'login': user,
+        'password': pw
+      };
+      opdsAuthArr.push(item);
+    }
+  }
   const root: Record<string, Object> = {
     'opds': opdsArr,
+    'opdsAuth': opdsAuthArr,
     'webdav': davArr,
     'smb': smbArr,
     'sftp': sftpArr,
@@ -2016,10 +2033,38 @@ async function importNetworkSources(ctx: Context, rootText: string): Promise<num
         continue;
       }
       const name = c >= 0 && s.length > c + 1 ? s.substring(c + 1) : url;
-      const srv: OpdsServer = { url: url, name: name.length > 0 ? name : url };
+      const srv: OpdsServer = {
+        url: url, name: name.length > 0 ? name : url,
+        user: '', trusted: false, password: ''
+      };
       await saveOpdsServer(ctx, srv, url);
       seenUrl[url] = true;
       changes++;
+    }
+  }
+  /* P2: OPDS credentials by host (optional; older payloads omit it) */
+  const opdsAuth = arrOf(root['opdsAuth']);
+  if (opdsAuth !== undefined && opdsAuth.length > 0) {
+    const list = await getOpdsServers(ctx);
+    for (let i = 0; i < list.length; i++) {
+      for (let j = 0; j < opdsAuth.length; j++) {
+        const item = opdsAuth[j] as Record<string, Object>;
+        if (recStr(item, 'host', '') === opdsKey(list[i].url)) {
+          const login: string = recStr(item, 'login', '');
+          const password: string = recStr(item, 'password', '');
+          if (login !== list[i].user || password.length > 0) {
+            const updated: OpdsServer = {
+              url: list[i].url,
+              name: list[i].name,
+              user: login.length > 0 ? login : list[i].user,
+              trusted: list[i].trusted,
+              password: password.length > 0 ? password : list[i].password
+            };
+            await saveOpdsServer(ctx, updated, list[i].url);
+            changes++;
+          }
+        }
+      }
     }
   }
   /* webdav: reconcile with the merged list (add / update / remove) */
@@ -3418,5 +3463,92 @@ async function syncGlobalProfiles(ctx: Context, cfg: SyncConfig, entry: SyncLogE
     await syncPlaylistsHarmony(ctx, cfg, entry);
   } catch (e) {
     entry.details.push('\u3010\u5931\u8D25\u3011\u5168\u5C40\u914D\u7F6E\u540C\u6B65\u5F02\u5E38');
+  }
+}
+/* ---- 0.9.75 P1: backup v2 wrappers (same android schema as the WebDAV
+ * interop payload, so backups and sync share one reconciliation path). ---- */
+
+export async function exportNetworkSourcesPayload(ctx: Context): Promise<string> {
+  return await exportNetworkSources(ctx);
+}
+
+export async function importNetworkSourcesPayload(ctx: Context,
+  root: Record<string, Object>): Promise<number> {
+  return await importNetworkSources(ctx, JSON.stringify(root));
+}
+
+function mergeNsStrUnion(a: Object[] | undefined, b: Object[] | undefined): Object[] {
+  const out: Object[] = [];
+  const seen: Record<string, boolean> = {};
+  const add = (arr: Object[] | undefined): void => {
+    if (arr === undefined) {
+      return;
+    }
+    for (let i = 0; i < arr.length; i++) {
+      const s = arr[i];
+      if (typeof s !== 'string') {
+        continue;
+      }
+      const v = s as string;
+      if (seen[v] !== true) {
+        seen[v] = true;
+        out.push(v);
+      }
+    }
+  };
+  add(a);
+  add(b);
+  return out;
+}
+
+function mergeNsObjUnion(a: Object[] | undefined, b: Object[] | undefined,
+  key: string): Object[] {
+  const out: Object[] = [];
+  const idx: Record<string, number> = {};
+  const add = (arr: Object[] | undefined, override: boolean): void => {
+    if (arr === undefined) {
+      return;
+    }
+    for (let i = 0; i < arr.length; i++) {
+      const it = arr[i];
+      if (it === undefined || typeof it !== 'object' || Array.isArray(it)) {
+        continue;
+      }
+      const rec = it as Record<string, Object>;
+      const k = typeof rec[key] === 'string' ? rec[key] as string : '';
+      if (k.length === 0) {
+        continue;
+      }
+      if (idx[k] !== undefined) {
+        if (override) {
+          out[idx[k]] = it;
+        }
+      } else {
+        idx[k] = out.length;
+        out.push(it);
+      }
+    }
+  };
+  add(a, false);
+  add(b, true);
+  return out;
+}
+
+/** Backup restore: incoming entries update matching servers, local-only
+ *  entries are kept (Android reconcile "缺则加、有则更新、本地独有保留"). */
+export async function importNetworkSourcesMerge(ctx: Context,
+  root: Record<string, Object>): Promise<number> {
+  try {
+    const local = JSON.parse(await exportNetworkSources(ctx)) as Record<string, Object>;
+    const merged: Record<string, Object> = {};
+    merged['opds'] = mergeNsStrUnion(arrOf(local['opds']), arrOf(root['opds']));
+    merged['webdav'] = mergeNsObjUnion(arrOf(local['webdav']), arrOf(root['webdav']), 'url');
+    merged['smb'] = mergeNsObjUnion(arrOf(local['smb']), arrOf(root['smb']), 'id');
+    merged['sftp'] = mergeNsObjUnion(arrOf(local['sftp']), arrOf(root['sftp']), 'id');
+    merged['folders'] = mergeNsStrUnion(arrOf(local['folders']), arrOf(root['folders']));
+    return await importNetworkSources(ctx, JSON.stringify(merged));
+  } catch (e) {
+    console.error('[Sync] merged network source restore failed');
+    return 0;
   }
 }

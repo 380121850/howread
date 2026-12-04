@@ -1,4 +1,5 @@
 import fs from '@ohos.file.fs';
+import { uniqueFileInDir } from './FileImport';
 import { openDocument, pageCount, getText, closeDocument } from 'libmupdf_napi.so';
 import { RecentBook } from './ReadingProgress';
 
@@ -192,14 +193,20 @@ function listBooksInDir(dir: string, out: ScanHit[], depth: number, maxDepth: nu
  * skips folders marked with a .nomedia file.
  */
 export function scanDeviceBooks(ctx: Context, maxDepth: number = 3,
-  fmt: Record<string, boolean> = {}, skipNoMedia: boolean = true): ScanHit[] {
-  const candidates: string[] = [
-    '/storage/emulated/0/Download',
-    '/storage/emulated/0/Documents',
-    '/storage/emulated/0/Books',
-    ctx.filesDir,
-    ctx.cacheDir
-  ];
+  fmt: Record<string, boolean> = {}, skipNoMedia: boolean = true,
+  extraRoots: string[] = []): ScanHit[] {
+  const candidates: string[] = [];
+  /* 0.9.75 P1: caller-supplied roots first (public Download on tablet/PC) */
+  for (let e = 0; e < extraRoots.length; e++) {
+    if (extraRoots[e].length > 0) {
+      candidates.push(extraRoots[e]);
+    }
+  }
+  candidates.push('/storage/emulated/0/Download');
+  candidates.push('/storage/emulated/0/Documents');
+  candidates.push('/storage/emulated/0/Books');
+  candidates.push(ctx.filesDir);
+  candidates.push(ctx.cacheDir);
   const out: ScanHit[] = [];
   for (let i = 0; i < candidates.length; i++) {
     listBooksInDir(candidates[i], out, 0, maxDepth, fmt, skipNoMedia);
@@ -218,8 +225,20 @@ export function scanFolderBooks(ctx: Context, root: string, maxDepth: number = 3
 
 /** Copy a scanned native-path book into the app cache; returns the sandbox path. */
 export function importPathToSandbox(ctx: Context, srcPath: string): string {
+  return importPathToDir(ctx, srcPath, ctx.cacheDir);
+}
+
+/** 0.9.75 P1: copy a scanned book into a persistent directory (no overwrite). */
+export function importPathToDir(ctx: Context, srcPath: string, dir: string): string {
   const name: string = srcPath.substring(srcPath.lastIndexOf('/') + 1);
-  const target: string = ctx.cacheDir + '/' + name;
+  try {
+    if (!fs.accessSync(dir)) {
+      fs.mkdirSync(dir, true);
+    }
+  } catch (e) {
+    /* exists */
+  }
+  const target: string = uniqueFileInDir(dir, name);
   try {
     fs.copyFileSync(srcPath, target);
     return target;

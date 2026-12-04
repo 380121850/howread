@@ -1,0 +1,1208 @@
+{
+  "string": [
+    {
+      "name": "tab_home",
+      "value": "首頁"
+    },
+    {
+      "name": "tab_library",
+      "value": "書架"
+    },
+    {
+      "name": "tab_prefs",
+      "value": "偏好"
+    },
+    {
+      "name": "drawer_recent",
+      "value": "最近"
+    },
+    {
+      "name": "drawer_bookmarks",
+      "value": "書籤筆記"
+    },
+    {
+      "name": "drawer_about",
+      "value": "軟件說明"
+    },
+    {
+      "name": "drawer_night",
+      "value": "夜間模式"
+    },
+    {
+      "name": "common_ok",
+      "value": "確定"
+    },
+    {
+      "name": "common_delete",
+      "value": "刪除"
+    },
+    {
+      "name": "menu_contrast",
+      "value": "對比"
+    },
+    {
+      "name": "ai_key",
+      "value": "API Key"
+    },
+    {
+      "name": "ai_max_tokens",
+      "value": "輸出上限"
+    },
+    {
+      "name": "ai_openai_compat",
+      "value": "OpenAI 兼容"
+    },
+    {
+      "name": "ai_protocol",
+      "value": "協議"
+    },
+    {
+      "name": "ai_test_hint",
+      "value": "輸入文字，測試模型是否有響應"
+    },
+    {
+      "name": "ai_thinking",
+      "value": "思考模式（輸出推理過程，默認關閉）"
+    },
+    {
+      "name": "aichat_answer",
+      "value": "AI 回答"
+    },
+    {
+      "name": "aichat_question_hint",
+      "value": "你的問題（可選，留空默認解讀文本）"
+    },
+    {
+      "name": "aichat_send",
+      "value": "發送"
+    },
+    {
+      "name": "aichat_text_hint",
+      "value": "所選文本（可編輯）"
+    },
+    {
+      "name": "backup_migrate",
+      "value": "移民"
+    },
+    {
+      "name": "migrate_start",
+      "value": "開始遷移"
+    },
+    {
+      "name": "set_audio_folder",
+      "value": "音頻路徑"
+    },
+    {
+      "name": "browse_delete",
+      "value": "刪除"
+    },
+    {
+      "name": "browse_grid_btn",
+      "value": "表格"
+    },
+    {
+      "name": "browse_list_btn",
+      "value": "列表"
+    },
+    {
+      "name": "browse_opds",
+      "value": "網上書庫（OPDS）"
+    },
+    {
+      "name": "browse_rename",
+      "value": "重命名"
+    },
+    {
+      "name": "chip_all",
+      "value": "全部"
+    },
+    {
+      "name": "chip_playlist",
+      "value": "播單"
+    },
+    {
+      "name": "chip_reading",
+      "value": "在讀"
+    },
+    {
+      "name": "chip_unread",
+      "value": "未讀"
+    },
+    {
+      "name": "common_add",
+      "value": "添加"
+    },
+    {
+      "name": "common_apply",
+      "value": "應用"
+    },
+    {
+      "name": "common_close",
+      "value": "關閉"
+    },
+    {
+      "name": "common_confirm",
+      "value": "確定"
+    },
+    {
+      "name": "common_default",
+      "value": "默認角度"
+    },
+    {
+      "name": "common_more",
+      "value": "更多"
+    },
+    {
+      "name": "common_name",
+      "value": "名稱"
+    },
+    {
+      "name": "common_password",
+      "value": "密碼"
+    },
+    {
+      "name": "common_rename",
+      "value": "重命名"
+    },
+    {
+      "name": "common_reset",
+      "value": "重置"
+    },
+    {
+      "name": "dav_add",
+      "value": "新增 WebDAV 伺服器"
+    },
+    {
+      "name": "dav_name_hint",
+      "value": "名稱"
+    },
+    {
+      "name": "drawer_config",
+      "value": "配置檔"
+    },
+    {
+      "name": "jump_go",
+      "value": "前往"
+    },
+    {
+      "name": "lang_en",
+      "value": "英文"
+    },
+    {
+      "name": "lang_ja",
+      "value": "日文"
+    },
+    {
+      "name": "lang_zh",
+      "value": "中文"
+    },
+    {
+      "name": "lib_filter",
+      "value": "篩選"
+    },
+    {
+      "name": "lib_import",
+      "value": "導入書籍"
+    },
+    {
+      "name": "lib_tags",
+      "value": "標籤"
+    },
+    {
+      "name": "menu_mark_reading",
+      "value": "標記為在讀"
+    },
+    {
+      "name": "mode_horizontal",
+      "value": "橫向"
+    },
+    {
+      "name": "mode_vertical",
+      "value": "垂直"
+    },
+    {
+      "name": "opds_back",
+      "value": "返回"
+    },
+    {
+      "name": "orient_auto",
+      "value": "自動"
+    },
+    {
+      "name": "orient_landscape",
+      "value": "橫屏"
+    },
+    {
+      "name": "orient_portrait",
+      "value": "豎屏"
+    },
+    {
+      "name": "pl_add",
+      "value": "加入播單"
+    },
+    {
+      "name": "pl_title",
+      "value": "播單"
+    },
+    {
+      "name": "prof_title",
+      "value": "配置文件根"
+    },
+    {
+      "name": "quick_bookmark",
+      "value": "書簽"
+    },
+    {
+      "name": "range_month",
+      "value": "近1月"
+    },
+    {
+      "name": "range_week",
+      "value": "近1周"
+    },
+    {
+      "name": "reader_bgimage",
+      "value": "背景"
+    },
+    {
+      "name": "reader_bgimage_on",
+      "value": "背景"
+    },
+    {
+      "name": "reader_bookmark",
+      "value": "加入書簽"
+    },
+    {
+      "name": "reader_brightness",
+      "value": "亮度"
+    },
+    {
+      "name": "reader_brightness_n",
+      "value": "亮度"
+    },
+    {
+      "name": "reader_contents",
+      "value": "章節目錄"
+    },
+    {
+      "name": "reader_menu",
+      "value": "選單"
+    },
+    {
+      "name": "reader_night",
+      "value": "夜晚"
+    },
+    {
+      "name": "reader_share",
+      "value": "分享"
+    },
+    {
+      "name": "rsvp_pause",
+      "value": "暫停"
+    },
+    {
+      "name": "rsvp_speed",
+      "value": "語速"
+    },
+    {
+      "name": "sec_bookmarks",
+      "value": "書籤筆記"
+    },
+    {
+      "name": "sec_favorites",
+      "value": "我的珍藏"
+    },
+    {
+      "name": "sec_recent",
+      "value": "最近"
+    },
+    {
+      "name": "sec_stats",
+      "value": "閱讀統計"
+    },
+    {
+      "name": "sel_copy",
+      "value": "複製"
+    },
+    {
+      "name": "sel_text",
+      "value": "文本"
+    },
+    {
+      "name": "sel_underline",
+      "value": "下劃線"
+    },
+    {
+      "name": "sel_web_dict",
+      "value": "網絡詞典（牛津，...）"
+    },
+    {
+      "name": "sel_web_search",
+      "value": "網絡搜索（谷歌，...）"
+    },
+    {
+      "name": "set_app_lock",
+      "value": "設置啟動密碼"
+    },
+    {
+      "name": "set_autoscan",
+      "value": "發表會上掃描即可查看新書。"
+    },
+    {
+      "name": "set_cover_columns",
+      "value": "列數"
+    },
+    {
+      "name": "set_not_configured",
+      "value": "未配置"
+    },
+    {
+      "name": "set_orientation",
+      "value": "螢幕方向"
+    },
+    {
+      "name": "set_orientation2",
+      "value": "螢幕方向"
+    },
+    {
+      "name": "set_profile",
+      "value": "配置檔"
+    },
+    {
+      "name": "set_reading",
+      "value": "在讀"
+    },
+    {
+      "name": "set_theme",
+      "value": "基礎主題"
+    },
+    {
+      "name": "sort_recent",
+      "value": "最近"
+    },
+    {
+      "name": "stat_speed",
+      "value": "閱讀速度（頁/分）"
+    },
+    {
+      "name": "sync_addr_hint",
+      "value": "WebDAV 位址"
+    },
+    {
+      "name": "sync_conflict",
+      "value": "進度衝突策略"
+    },
+    {
+      "name": "sync_independent",
+      "value": "與“我的書庫”中的 WebDAV 服務器相互獨立"
+    },
+    {
+      "name": "sync_log",
+      "value": "同步日誌"
+    },
+    {
+      "name": "sync_now",
+      "value": "立即同步"
+    },
+    {
+      "name": "sync_path",
+      "value": "同步路徑"
+    },
+    {
+      "name": "sync_running",
+      "value": "正在同步…"
+    },
+    {
+      "name": "sync_title",
+      "value": "WebDAV 同步"
+    },
+    {
+      "name": "trans_dst",
+      "value": "目標語言"
+    },
+    {
+      "name": "trans_failed",
+      "value": "翻譯失敗"
+    },
+    {
+      "name": "trans_failed2",
+      "value": "翻譯失敗"
+    },
+    {
+      "name": "trans_src",
+      "value": "源語言"
+    },
+    {
+      "name": "trans_start",
+      "value": "開始翻譯"
+    },
+    {
+      "name": "tts_pitch",
+      "value": "音調"
+    },
+    {
+      "name": "typo_center",
+      "value": "中央對齊"
+    },
+    {
+      "name": "typo_hyphen_en",
+      "value": "英文"
+    },
+    {
+      "name": "typo_indent",
+      "value": "段首縮進"
+    },
+    {
+      "name": "typo_indent_n",
+      "value": "段首縮進"
+    },
+    {
+      "name": "view_grid",
+      "value": "表格"
+    },
+    {
+      "name": "view_list",
+      "value": "列表"
+    },
+    {
+      "name": "set_library_group",
+      "value": "書架設置"
+    },
+    {
+      "name": "set_formats_group",
+      "value": "格式設置"
+    },
+    {
+      "name": "set_covers",
+      "value": "書籍封面"
+    },
+    {
+      "name": "set_reading_cfg",
+      "value": "在讀"
+    },
+    {
+      "name": "set_theme_cfg",
+      "value": "基礎主題"
+    },
+    {
+      "name": "set_tabs_cfg",
+      "value": "導覽顯示"
+    },
+    {
+      "name": "set_theme_light",
+      "value": "亮色"
+    },
+    {
+      "name": "set_theme_dark",
+      "value": "暗色"
+    },
+    {
+      "name": "set_single_tap",
+      "value": "閱讀時點選"
+    },
+    {
+      "name": "set_always_p1",
+      "value": "打開第1頁的書"
+    },
+    {
+      "name": "set_show_desc",
+      "value": "在卡片中顯示圖書說明"
+    },
+    {
+      "name": "set_hide_read",
+      "value": "隱藏讀過的書"
+    },
+    {
+      "name": "set_auto",
+      "value": "自動"
+    },
+    {
+      "name": "set_fullscreen",
+      "value": "全屏模式"
+    },
+    {
+      "name": "set_prefs_in_drawer",
+      "value": "側滑選單"
+    },
+    {
+      "name": "about_gpl",
+      "value": "開放源代碼授權"
+    },
+    {
+      "name": "about_homepage",
+      "value": "官網"
+    },
+    {
+      "name": "about_developer",
+      "value": "開發者"
+    },
+    {
+      "name": "about_privacy",
+      "value": "隱私政策"
+    },
+    {
+      "name": "about_privacy_link",
+      "value": "好好讀Pro 隱私政策"
+    },
+    {
+      "name": "about_feedback",
+      "value": "支援和問題回報"
+    },
+    {
+      "name": "folder_remove_ok",
+      "value": "去掉"
+    },
+    {
+      "name": "app_description",
+      "value": "一個專注於個人閱讀體驗的開源電子書閱讀軟件"
+    },
+    {
+      "name": "menu_tags",
+      "value": "標籤"
+    },
+    {
+      "name": "view_genre",
+      "value": "流派"
+    },
+    {
+      "name": "dav_test_fail",
+      "value": "連線失敗，請檢查伺服器位址與網路"
+    },
+    {
+      "name": "ai_profile_add",
+      "value": "添加模型廠商…"
+    },
+    {
+      "name": "ai_profile_delete",
+      "value": "刪除當前廠商"
+    },
+    {
+      "name": "ai_profile_name_hint",
+      "value": "廠商名稱"
+    },
+    {
+      "name": "ai_profile_name_empty",
+      "value": "請輸入廠商名稱"
+    },
+    {
+      "name": "ai_key_hide",
+      "value": "隱藏"
+    },
+    {
+      "name": "ai_reply_truncated",
+      "value": "（回答因達到輸出長度上限被截斷）"
+    },
+    {
+      "name": "ai_proto_openai",
+      "value": "OpenAI 兼容"
+    },
+    {
+      "name": "ai_proto_anthropic",
+      "value": "Claude"
+    },
+    {
+      "name": "ai_proto_google",
+      "value": "Gemini"
+    },
+    {
+      "name": "lib_folder_seed",
+      "value": "書架"
+    },
+    {
+      "name": "label_sort",
+      "value": "排序"
+    },
+    {
+      "name": "label_add",
+      "value": "添加"
+    },
+    {
+      "name": "label_view",
+      "value": "檢視"
+    },
+    {
+      "name": "libsort_size",
+      "value": "文件大小"
+    },
+    {
+      "name": "libsort_pages",
+      "value": "數字"
+    },
+    {
+      "name": "libsort_pubdate",
+      "value": "出版日期"
+    },
+    {
+      "name": "libsort_publisher",
+      "value": "出版者"
+    },
+    {
+      "name": "libsort_recent",
+      "value": "最近"
+    },
+    {
+      "name": "vm_list",
+      "value": "列表"
+    },
+    {
+      "name": "vm_grid",
+      "value": "表格"
+    },
+    {
+      "name": "vm_keywords",
+      "value": "標引"
+    },
+    {
+      "name": "vm_tags",
+      "value": "標籤"
+    },
+    {
+      "name": "vm_pubdate",
+      "value": "出版日期"
+    },
+    {
+      "name": "ms_subfolders",
+      "value": "子文件夾"
+    },
+    {
+      "name": "ms_inlib",
+      "value": "在圖書館搜索"
+    },
+    {
+      "name": "ms_bad_value",
+      "value": "值不正確"
+    },
+    {
+      "name": "about_pro_active",
+      "value": "Pro 已啟用"
+    },
+    {
+      "name": "about_pro_restore",
+      "value": "恢復購買"
+    },
+    {
+      "name": "about_pro_manage",
+      "value": "管理權益"
+    },
+    {
+      "name": "host_or_ip",
+      "value": "主機或 IP"
+    },
+    {
+      "name": "key_pass_hint",
+      "value": "私鑰通關密語（可選）"
+    },
+    {
+      "name": "dirpick_choose",
+      "value": "請選擇..."
+    },
+    {
+      "name": "set_use_filename",
+      "value": "顯示原始文件名（無元數據）"
+    },
+    {
+      "name": "set_use_calibre_opf",
+      "value": "使用口徑metadata.opf"
+    },
+    {
+      "name": "set_series_in_title",
+      "value": "在標題中顯示系列號"
+    },
+    {
+      "name": "set_auto_add_lib",
+      "value": "其他應用開啟的書籍自動加入書庫"
+    },
+    {
+      "name": "set_restore_search",
+      "value": "在啟動時恢復搜索查詢"
+    },
+    {
+      "name": "set_lock_books",
+      "value": "預設鎖定書籍"
+    },
+    {
+      "name": "set_accessibility_mode",
+      "value": "輔助功能模式"
+    },
+    {
+      "name": "set_context_menu",
+      "value": "集成在上下文菜單中"
+    },
+    {
+      "name": "set_reading_double",
+      "value": "閱讀時雙擊"
+    },
+    {
+      "name": "set_zoom_to_fit",
+      "value": "縮放到合適大小"
+    },
+    {
+      "name": "set_crop_borders",
+      "value": "切除白邊"
+    },
+    {
+      "name": "set_select_mode",
+      "value": "選擇模式"
+    },
+    {
+      "name": "set_password",
+      "value": "密碼"
+    },
+    {
+      "name": "screen_full",
+      "value": "全屏模式"
+    },
+    {
+      "name": "set_grid",
+      "value": "表格"
+    },
+    {
+      "name": "set_layout_label",
+      "value": "佈局"
+    },
+    {
+      "name": "set_reset",
+      "value": "重置"
+    },
+    {
+      "name": "set_accent",
+      "value": "口音"
+    },
+    {
+      "name": "set_apply",
+      "value": "應用"
+    },
+    {
+      "name": "set_font_small",
+      "value": "小"
+    },
+    {
+      "name": "set_font_large",
+      "value": "大"
+    },
+    {
+      "name": "tabs_position",
+      "value": "導覽顯示"
+    },
+    {
+      "name": "remote_read_title",
+      "value": "線上閱讀"
+    },
+    {
+      "name": "remote_online_first_row",
+      "value": "點擊遠端書線上閱讀"
+    },
+    {
+      "name": "remote_wifi_full",
+      "value": "僅 Wi-Fi 下預取與整本快取"
+    },
+    {
+      "name": "remote_threshold_label",
+      "value": "小書整本快取閾值 (MB，0 = 關閉)"
+    },
+    {
+      "name": "remote_before_label",
+      "value": "閱讀位置前快取範圍（%）"
+    },
+    {
+      "name": "remote_after_label",
+      "value": "閱讀位置後快取範圍（%）"
+    },
+    {
+      "name": "remote_retry_count_label",
+      "value": "網路重試次數"
+    },
+    {
+      "name": "remote_retry_interval_label",
+      "value": "重試基礎間隔（毫秒，指數退避）"
+    },
+    {
+      "name": "remote_net_wifi",
+      "value": "當前網絡：WiFi（後台整本快取開啟）"
+    },
+    {
+      "name": "remote_net_metered",
+      "value": "當前網絡：流量（後台整本快取已停用）"
+    },
+    {
+      "name": "sync_last_never",
+      "value": "尚未同步過"
+    },
+    {
+      "name": "sync_iv_5",
+      "value": "每 5 分鐘"
+    },
+    {
+      "name": "sync_iv_15",
+      "value": "每 15 分鐘"
+    },
+    {
+      "name": "sync_iv_30",
+      "value": "每 30 分鐘"
+    },
+    {
+      "name": "sync_iv_60",
+      "value": "每 1 小時"
+    },
+    {
+      "name": "sync_iv_180",
+      "value": "每 3 小時"
+    },
+    {
+      "name": "sync_iv_360",
+      "value": "每 6 小時"
+    },
+    {
+      "name": "sync_iv_1440",
+      "value": "每 1 天"
+    },
+    {
+      "name": "sync_pick_title",
+      "value": "選擇服務器目錄"
+    },
+    {
+      "name": "sync_pick_select",
+      "value": "選擇此目錄"
+    },
+    {
+      "name": "sync_pick_bad",
+      "value": "值不正確"
+    },
+    {
+      "name": "ai_config_url_hint",
+      "value": "服務地址（如 https://api.openai.com/v1）"
+    },
+    {
+      "name": "ai_config_key_hint",
+      "value": "API Key"
+    },
+    {
+      "name": "ai_config_model_hint",
+      "value": "模型名稱（如 gpt-4o-mini）"
+    },
+    {
+      "name": "ai_profile_none",
+      "value": "未添加"
+    },
+    {
+      "name": "pf_layout",
+      "value": "佈局"
+    },
+    {
+      "name": "pf_status",
+      "value": "資訊區域"
+    },
+    {
+      "name": "pf_orientation",
+      "value": "螢幕方向"
+    },
+    {
+      "name": "pf_text_bg_color",
+      "value": "文字和背景顏色"
+    },
+    {
+      "name": "pf_day",
+      "value": "白天"
+    },
+    {
+      "name": "pf_night",
+      "value": "夜晚"
+    },
+    {
+      "name": "pf_dict_lookup",
+      "value": "選字典"
+    },
+    {
+      "name": "pf_text_align",
+      "value": "文本對齊"
+    },
+    {
+      "name": "pf_align_center",
+      "value": "中央對齊"
+    },
+    {
+      "name": "pf_style",
+      "value": "樣式"
+    },
+    {
+      "name": "pf_style_user",
+      "value": "用戶樣式"
+    },
+    {
+      "name": "pf_default_value",
+      "value": "默認角度"
+    },
+    {
+      "name": "pf_lang_zh",
+      "value": "中文"
+    },
+    {
+      "name": "pf_none",
+      "value": "未添加"
+    },
+    {
+      "name": "pf_letter_spacing",
+      "value": "字間距"
+    },
+    {
+      "name": "pf_para_spacing",
+      "value": "段落間距"
+    },
+    {
+      "name": "pf_page_margin",
+      "value": "頁邊空白"
+    },
+    {
+      "name": "pf_customize",
+      "value": "自定義值"
+    },
+    {
+      "name": "pf_never",
+      "value": "從不"
+    },
+    {
+      "name": "pf_double_center",
+      "value": "雙擊回饋"
+    },
+    {
+      "name": "pf_fit_page",
+      "value": "自動對齊"
+    },
+    {
+      "name": "pf_antialias",
+      "value": "抗鋸齒級別"
+    },
+    {
+      "name": "pf_show_status",
+      "value": "顯示閱讀狀態"
+    },
+    {
+      "name": "pf_show_bmbar",
+      "value": "顯示書籤列"
+    },
+    {
+      "name": "pf_percent",
+      "value": "百分比"
+    },
+    {
+      "name": "pf_progress_h",
+      "value": "進度條高"
+    },
+    {
+      "name": "pf_status_color",
+      "value": "顏色（白天）"
+    },
+    {
+      "name": "pf_close_book",
+      "value": "關閉書籍"
+    },
+    {
+      "name": "bm_mode_book",
+      "value": "書籍模式"
+    },
+    {
+      "name": "bm_musician",
+      "value": "樂師模式"
+    },
+    {
+      "name": "bm_open_with",
+      "value": "打開方式"
+    },
+    {
+      "name": "bm_send",
+      "value": "發送文件"
+    },
+    {
+      "name": "bm_playlist",
+      "value": "加入播單"
+    },
+    {
+      "name": "bm_pl_title",
+      "value": "加入播單"
+    },
+    {
+      "name": "note_edit_save",
+      "value": "保存筆記"
+    },
+    {
+      "name": "note_saved",
+      "value": "筆記已保存"
+    },
+    {
+      "name": "incorrect_value",
+      "value": "無效的顏色值"
+    },
+    {
+      "name": "ai_intro_save_note",
+      "value": "保存到筆記"
+    },
+    {
+      "name": "fi_label_subject",
+      "value": "主題"
+    },
+    {
+      "name": "fi_label_publisher",
+      "value": "出版者"
+    },
+    {
+      "name": "fi_label_size",
+      "value": "尺寸"
+    },
+    {
+      "name": "fi_label_pages",
+      "value": "數字"
+    },
+    {
+      "name": "fi_label_tags",
+      "value": "標籤"
+    },
+    {
+      "name": "fast_bookmark",
+      "value": "書簽"
+    },
+    {
+      "name": "pro_upgrade_btn",
+      "value": "解鎖Pro高級功能"
+    },
+    {
+      "name": "pro_hint_locked",
+      "value": "Pro 未解鎖，解鎖後享受WebDAV、AI筆記等高級功能"
+    },
+    {
+      "name": "pro_toast_locked",
+      "value": "Pro 功能，請先升級 Pro"
+    },
+    {
+      "name": "pro_toast_purchased",
+      "value": "購買成功（IAP 樁），Pro 已啟用"
+    },
+    {
+      "name": "pro_toast_restored",
+      "value": "已恢復購買（IAP 樁）"
+    },
+    {
+      "name": "pro_toast_purchased_real",
+      "value": "購買成功，Pro 已激活"
+    },
+    {
+      "name": "pro_toast_restored_real",
+      "value": "已恢復購買，Pro 已激活"
+    },
+    {
+      "name": "pro_toast_no_purchases",
+      "value": "未查詢到已購項目"
+    },
+    {
+      "name": "pro_iap_unavailable",
+      "value": "當前設備不支援華為 IAP"
+    },
+    {
+      "name": "pro_toast_refunded",
+      "value": "已模擬退款，Pro 回到未解鎖狀態"
+    },
+    {
+      "name": "pro_stub_buy",
+      "value": "確認購買（樁）"
+    },
+    {
+      "name": "pro_refund_title",
+      "value": "模擬退款（IAP 樁）"
+    },
+    {
+      "name": "pro_channel_local_key",
+      "value": "本地 key"
+    },
+    {
+      "name": "pro_channel_huawei",
+      "value": "華為應用市場"
+    },
+    {
+      "name": "recent_clear_confirm",
+      "value": "清空最近"
+    },
+    {
+      "name": "star_date_added",
+      "value": "新增日期"
+    },
+    {
+      "name": "star_toolbar_filter",
+      "value": "篩選"
+    },
+    {
+      "name": "bm_cfg_quick",
+      "value": "顯示快速書籤"
+    },
+    {
+      "name": "bm_cfg_share",
+      "value": "分享"
+    },
+    {
+      "name": "page_double_cover",
+      "value": "封頁"
+    },
+    {
+      "name": "page_half",
+      "value": "半頁"
+    },
+    {
+      "name": "page_rotate",
+      "value": "旋轉"
+    },
+    {
+      "name": "reader_tts_voice",
+      "value": "語音"
+    },
+    {
+      "name": "dict_add",
+      "value": "添加字典"
+    },
+    {
+      "name": "dict_name",
+      "value": "名稱"
+    },
+    {
+      "name": "dict_choose",
+      "value": "默認字典"
+    },
+    {
+      "name": "dict_open_browser",
+      "value": "下載"
+    },
+    {
+      "name": "dict_edit",
+      "value": "編輯"
+    },
+    {
+      "name": "dict_delete",
+      "value": "刪除"
+    },
+    {
+      "name": "opds_login_pass",
+      "value": "密碼"
+    },
+    {
+      "name": "opds_trust_cert",
+      "value": "信任自簽名證書"
+    },
+    {
+      "name": "meta_edit_subject",
+      "value": "主題"
+    },
+    {
+      "name": "meta_edit_keywords",
+      "value": "標引"
+    },
+    {
+      "name": "meta_edit_genre",
+      "value": "流派"
+    },
+    {
+      "name": "replace_rule_from",
+      "value": "搜索"
+    },
+    {
+      "name": "replace_reset",
+      "value": "重置"
+    }
+  ]
+}

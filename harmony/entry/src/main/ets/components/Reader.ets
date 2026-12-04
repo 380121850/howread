@@ -33,11 +33,13 @@ import mmiKeyEvent from '@ohos.multimodalInput.keyEvent';
 import { systemShare } from '@kit.ShareKit';
 import { fileUri } from '@kit.CoreFileKit';
 import { importUriToSandbox } from '../model/FileImport';
+import { exportBookToUser } from '../model/BookStorage';
+import { DictProvider, DICT_KIND_DICT, DICT_KIND_SEARCH, parseDictProviders, formatDictUrl, findDictProvider } from '../model/WebDict';
 import { isNativeConvertExt, isMobiFamilyExt, convertForOpen, zipEntryNames, extractZipEntry } from '../model/FormatConvert';
 import {
   version, openDocument, pageCount, renderPageAsync, closeDocument, getToc, getPageSize, saveAccelerator,
   searchText, getText, getAnnotations, addHighlight, addInkStroke, deleteAnnotation,
-  addMarkupAnnotation, addTextNote,
+  addMarkupAnnotation, addTextNote, addShapeAnnotation, addStampAnnotation,
   layoutDocument, isReflowable, getDocumentInfo, getTextRects, loadFont,
   needsPassword, authenticateDocument,
   registerRemoteReader, unregisterRemoteReader, remoteReadDone, openDocumentRemoteAsync, docOpAsync,
@@ -55,10 +57,14 @@ import { PdfPara, PdfTransSession, BiOverlay, buildPdfParagraphs,
   PDF_TRANS_PANEL, PDF_TRANS_FLOAT, PDF_TRANS_REFLOW, PDF_TRANS_REPLACE } from '../model/PdfTranslate';
 import { exportNotesFile, ExportData } from '../model/Export';
 import { isBilingualDoc, buildBilingual } from '../model/Bilingual';
-import { convertToHtml, isConvertibleExt, buildEpubFromPages } from '../model/DocConvert';
+import { convertToHtml, isConvertibleExt } from '../model/DocConvert';
+import { convertPdfToEpub, ReflowResult } from '../model/Reflow';
+import { ReplaceRule, parseReplaceRules, applyReplaceRules, exportRulesText, importRulesText, isValidRegex, cloneRules, DEFAULT_TTS_RULES, serializeReplaceRules } from '../model/TtsReplace';
+import { localizedString } from '../model/Lang';
 import { TextUtils } from '../model/TextUtils';
 import { loadSettings, saveSettings, THEME_NAMES, ReaderSettings } from '../model/Settings';
 import { startTtsBackgroundTask, stopTtsBackgroundTask, showTtsNotification, cancelTtsNotification, syncTtsCardState } from '../service/TtsService';
+import { initTtsSession, updateTtsMetadata, updateTtsPlayback, destroyTtsSession } from '../service/AvSession';
 import {
   RemoteSession, RemoteFileSource, WebDavFileSource, SmbFileSource, SftpFileSource,
   loadRemoteCacheSettings, parseRemoteUri, resolveWebDavServer, resolveSmbServer, resolveSftpServer,
@@ -76,9 +82,14 @@ interface UserFontRec {
 
 const LEFT_ZONE_RATIO: number = 0.3;
 const RIGHT_ZONE_RATIO: number = 0.3;
-const MIN_ZOOM: number = 0.5;
-const MAX_ZOOM: number = 4.0;
-const ZOOM_STEP: number = 0.25;
+/* A3: sleep timer choices (Android {1,15,30,45,60,90,120,240,360} subset) */
+const TTS_SLEEP_CHOICES: number[] = [0, 5, 15, 30, 60, 120];
+/* A2: standard stamp names + shape-kind glyphs (0=off 1=square 2=circle 3=line 4=stamp) */
+const STAMP_NAMES: string[] = ['Approved', 'Draft', 'Final', 'Reviewed', 'Experimental', 'NotApproved'];
+const SHAPE_KIND_GLYPHS: string[] = ['—', '□', '○', '／', '▣'];
+/* A1: viewport zoom (fixed-layout, single-page horizontal mode only) */
+const MAX_VIEW_ZOOM: number = 4.0;
+const RENDER_PIXEL_BUDGET: number = 8000000;   /* ≈32MB RGBA per rendered page */
 /** Layout page size (points) used for reflowable documents. The width is
  * fixed (type density); the height follows the screen aspect so a page
  * fills the viewport (Android fit-viewport parity, 0.9.61). */
@@ -107,6 +118,9 @@ function initialReflowH(): number {
 interface FiRow {
   label: string;
   value: string;
+  /** PDF editable metadata key: title/author/subject/keywords */
+  key?: string;
+  editable?: boolean;
 }
 /** Round 5: page-split halves (normalized crop rects) */
 const SPLIT_LEFT: CropRect = { x0: 0, y0: 0, x1: 0.5, y1: 1 };
@@ -115,6 +129,75 @@ const SPLIT_RIGHT: CropRect = { x0: 0.5, y0: 0, x1: 1, y1: 1 };
 const THUMB_WINDOW: number = 9;
 /** Round 5: max page-jump history entries */
 const PAGE_HISTORY_MAX: number = 32;
+
+/* 0.9.76 P2: page rotation coordinate transforms (normalized page space). */
+function rotRectOne(x0: number, y0: number, x1: number, y1: number, deg: number): TextRect {
+  if (deg === 90) {
+    return { x0: 1 - y1, y0: x0, x1: 1 - y0, y1: x1 };
+  }
+  if (deg === 180) {
+    return { x0: 1 - x1, y0: 1 - y1, x1: 1 - x0, y1: 1 - y0 };
+  }
+  if (deg === 270) {
+    return { x0: y0, y0: 1 - x1, x1: y1, y1: 1 - x0 };
+  }
+  return { x0: x0, y0: y0, x1: x1, y1: y1 };
+}
+
+function rotRects(list: TextRect[], deg: number): TextRect[] {
+  if (deg === 0 || list.length === 0) {
+    return list;
+  }
+  const out: TextRect[] = [];
+  for (let i = 0; i < list.length; i++) {
+    out.push(rotRectOne(list[i].x0, list[i].y0, list[i].x1, list[i].y1, deg));
+  }
+  return out;
+}
+
+function rotAnns(list: AnnotationInfo[], deg: number): AnnotationInfo[] {
+  if (deg === 0 || list.length === 0) {
+    return list;
+  }
+  const out: AnnotationInfo[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const r: TextRect = rotRectOne(list[i].x0, list[i].y0, list[i].x1, list[i].y1, deg);
+    out.push({
+      index: list[i].index, type: list[i].type,
+      x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, contents: list[i].contents
+    });
+  }
+  return out;
+}
+
+function rotBis(list: BiOverlay[], deg: number): BiOverlay[] {
+  if (deg === 0 || list.length === 0) {
+    return list;
+  }
+  const out: BiOverlay[] = [];
+  for (let i = 0; i < list.length; i++) {
+    const r: TextRect = rotRectOne(list[i].x0, list[i].y0, list[i].x1, list[i].y1, deg);
+    out.push({
+      idx: list[i].idx, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1,
+      src: list[i].src, dst: list[i].dst
+    });
+  }
+  return out;
+}
+
+/** Touch point from rotated display space back to page space. */
+function unrotPoint(x: number, y: number, deg: number): TextRect {
+  if (deg === 90) {
+    return { x0: y, y0: 1 - x, x1: 0, y1: 0 };
+  }
+  if (deg === 180) {
+    return { x0: 1 - x, y0: 1 - y, x1: 0, y1: 0 };
+  }
+  if (deg === 270) {
+    return { x0: 1 - y, y0: x, x1: 0, y1: 0 };
+  }
+  return { x0: x, y0: y, x1: 0, y1: 0 };
+}
 
 /** Round 5: 4x5 color matrix that adjusts contrast (c = 0..100, 50 = neutral). */
 function contrastMatrix(c: number): number[] {
@@ -148,6 +231,43 @@ class PageDataSource implements IDataSource {
     this.invert = invert;
   }
 
+  private rotationDeg: number = 0;
+
+  /** P2: page content rotation; reloads every attached page view. */
+  setRotation(deg: number): void {
+    if (this.rotationDeg === deg) {
+      return;
+    }
+    this.rotationDeg = deg;
+    for (let i = 0; i < this.listeners.length; i++) {
+      this.listeners[i].onDataReloaded();
+    }
+  }
+
+  /* 0.9.74: view mapping for double/cover-double page modes. step=1 shows
+   * one page per view; step=2 pairs pages (view index = pair index). */
+  private viewStep: number = 1;
+  private coverAlone: boolean = false;
+
+  setViewStep(step: number, coverAlone: boolean): void {
+    this.viewStep = step;
+    this.coverAlone = coverAlone;
+    for (let i = 0; i < this.listeners.length; i++) {
+      this.listeners[i].onDataReloaded();
+    }
+  }
+
+  private viewCount(): number {
+    const n: number = this.pageIndices.length;
+    if (this.viewStep === 1) {
+      return n;
+    }
+    if (this.coverAlone) {
+      return n <= 0 ? 0 : 1 + Math.ceil((n - 1) / 2);
+    }
+    return Math.ceil(n / 2);
+  }
+
   async renderPage(pageNumber: number, cropRect?: CropRect): Promise<RenderResult> {
     if (this.docHandle === undefined) {
       if (this.docPath.length > 0) {
@@ -158,6 +278,9 @@ class PageDataSource implements IDataSource {
       }
     }
     const opts: RenderOptions = { zoom: this.zoom, invert: this.invert };
+    if (this.rotationDeg !== 0) {
+      opts.rotationDeg = this.rotationDeg;
+    }
     if (cropRect !== undefined) {
       opts.crop = cropRect;
     }
@@ -246,15 +369,25 @@ class PageDataSource implements IDataSource {
   }
 
   totalCount(): number {
-    return this.pageIndices.length;
+    /* 0.9.74: the view count (double/cover modes) drives the Swiper/List. */
+    return this.viewCount();
   }
 
   getData(index: number): number {
-    /* P2-17 (0.9.36): LazyForEach item payload is the page index itself. */
-    if (index < 0 || index >= this.pageIndices.length) {
+    /* P2-17 (0.9.36): LazyForEach item payload is the page index itself.
+     * 0.9.74: in double-page modes the payload is the pair's first page. */
+    const n: number = this.pageIndices.length;
+    if (this.viewStep === 1) {
+      if (index < 0 || index >= n) {
+        return 0;
+      }
+      return this.pageIndices[index];
+    }
+    if (index < 0 || index >= this.viewCount()) {
       return 0;
     }
-    return this.pageIndices[index];
+    const page: number = this.coverAlone ? (index === 0 ? 0 : index * 2 - 1) : index * 2;
+    return page < n ? this.pageIndices[page] : 0;
   }
 
   registerDataChangeListener(listener: DataChangeListener): void {
@@ -320,6 +453,40 @@ struct PageRenderer {
    * (the flag alone only affects future renders — this page was rendered before
    *  async initSettings applied the stored theme on cold open) */
   @Prop @Watch('onInvertChanged') nightInvert: boolean = false;
+  /* P2: page content rotation for overlay coordinate transforms */
+  @Prop @Watch('onRotationChanged') rotationDeg: number = 0;
+  /* 0.9.74 P0: freehand ink canvas overlay (Android draw parity) */
+  @Prop drawEnabled: boolean = false;
+  @Prop drawColor: string = '#000000';
+  @Prop drawWidth: number = 2;
+  onInkStroke: (page: number, points: TextRect[]) => void =
+    (p: number, pts: TextRect[]): void => {};
+  @State viewH: number = 0;
+  private inkCtx: CanvasRenderingContext2D =
+    new CanvasRenderingContext2D(new RenderingContextSettings(true));
+  private inkPoints: TextRect[] = [];
+  /* A2: shape-annotation layer (press-drag-release, preview on canvas) */
+  @Prop shapeEnabled: boolean = false;
+  @Prop shapeKind: number = 0;
+  @Prop stampName: string = 'Approved';
+  onShapeCommit: (page: number, kind: number, x0: number, y0: number,
+    x1: number, y1: number) => void =
+    (p: number, k: number, x0: number, y0: number, x1: number, y1: number): void => {};
+  private shapeCtx: CanvasRenderingContext2D =
+    new CanvasRenderingContext2D(new RenderingContextSettings(true));
+  private shapeDownX: number = -1;
+  private shapeDownY: number = -1;
+  /* A1: zoomed viewport (nested scrolls over an exact-size page stack) */
+  @Prop viewZoom: number = 1;
+  @Prop @Watch('onViewZoomChanged') zoomEpoch: number = 0;
+  onContentPinchEnd: (scale: number) => void = (_s: number): void => {};
+  onContentDoubleTap: () => void = (): void => {};
+  private hScroller: Scroller = new Scroller();
+  private vpScroller: Scroller = new Scroller();
+  private lastW: number = 0;
+  private lastH: number = 0;
+  private fitW: number = 0;
+  private fitH: number = 0;
 
   aboutToAppear(): void {
     this.loadData();
@@ -329,25 +496,43 @@ struct PageRenderer {
     this.loadData();
   }
 
+  /** P2: a rotation change must re-render this page (the prop alone only
+   *  updates overlay coordinates; the bitmap comes from loadData). */
+  onRotationChanged(): void {
+    this.loadData();
+  }
+
+  /** A1: a zoom commit re-renders this page's bitmap at the new rate (the
+   *  parent bumps zoomEpoch; alive cells reload without waiting for the
+   *  LazyForEach key diff). */
+  onViewZoomChanged(): void {
+    this.loadData();
+  }
+
   /* P2-17 (0.9.36): scoped views of the full overlay arrays. */
   private hitsOf(): TextRect[] {
-    return this.pageIndex === this.searchHitPage ? this.searchHits : [];
+    return this.pageIndex === this.searchHitPage
+      ? rotRects(this.searchHits, this.rotationDeg) : [];
   }
 
   private annsOf(): AnnotationInfo[] {
-    return this.pageIndex === this.currentPage ? this.annotations : [];
+    return this.pageIndex === this.currentPage
+      ? rotAnns(this.annotations, this.rotationDeg) : [];
   }
 
   private selsOf(): TextRect[] {
-    return this.pageIndex === this.currentPage ? this.selPreview : [];
+    return this.pageIndex === this.currentPage
+      ? rotRects(this.selPreview, this.rotationDeg) : [];
   }
 
   private flashesOf(): TextRect[] {
-    return this.pageIndex === this.currentPage ? this.biFlash : [];
+    return this.pageIndex === this.currentPage
+      ? rotRects(this.biFlash, this.rotationDeg) : [];
   }
 
   private oversOf(): BiOverlay[] {
-    return this.pageIndex === this.currentPage ? this.biOverlays : [];
+    return this.pageIndex === this.currentPage
+      ? rotBis(this.biOverlays, this.rotationDeg) : [];
   }
 
   /* P2-10 (0.9.36): translation overlays that belong in the bitmap. */
@@ -361,6 +546,13 @@ struct PageRenderer {
   /* P2-10 (0.9.36): translation data/mode/scope changed after the render -
    * recomposite from the retained bitmap, or revert to the plain page. */
   private onBiChanged(): void {
+    /* A1: this page just became current → viewport back to top-left */
+    if (this.currentPage === this.pageIndex) {
+      try {
+        this.hScroller.scrollTo({ xOffset: 0, yOffset: 0 });
+        this.vpScroller.scrollTo({ xOffset: 0, yOffset: 0 });
+      } catch (e) { /* scrollers not attached yet */ }
+    }
     if (this.baseData === undefined) {
       return;
     }
@@ -528,6 +720,10 @@ struct PageRenderer {
       }
       this.renderW = renderResult.width;
       this.renderH = renderResult.height;
+      /* A1: remember the bitmap aspect for the zoomed viewport */
+      this.lastW = renderResult.width;
+      this.lastH = renderResult.height;
+      this.calcFit();
       console.info(`[Reader] Page ${this.pageIndex} rendered OK: ${renderResult.width}x${renderResult.height}`);
       tlog('page_rendered', 'page=' + this.pageIndex + ' ' + renderResult.width + 'x' + renderResult.height);
     } catch (e) {
@@ -540,26 +736,185 @@ struct PageRenderer {
     }
   }
 
-  build() {
-    Column() {
-      if (this.isLoading) {
-        Row() {
-          Progress({ value: 30, total: 100 })
-            .width(48).height(48).color(Color.Blue)
-          Text('Rendering...')
-            .fontSize(12).fontColor(Color.Gray).margin({ left: 8 })
-        }
-        .justifyContent(FlexAlign.Center)
-      } else if (this.errorText.length > 0) {
-        Text(this.errorText)
-          .fontSize(14).fontColor(Color.Red).textAlign(TextAlign.Center)
-      } else if (this.pixelMap !== undefined) {
-        Stack() {
-          Image(this.pixelMap)
-            .objectFit(ImageFit.Contain)
-            .width('100%')
-            .borderRadius(2)
-            .colorFilter(new ColorFilter(contrastMatrix(this.contrastLevel)))
+  /** 0.9.74: ink gesture handling; points are normalized against the
+   * displayed (ImageFit.Contain) page rect on touch-up. */
+  private handleInkTouch(event: TouchEvent): void {
+    if (!this.drawEnabled) {
+      return;
+    }
+    if (event.type === TouchType.Up) {
+      const pts: TextRect[] = this.normalizeInk(this.inkPoints);
+      this.inkPoints = [];
+      if (pts.length > 1) {
+        this.onInkStroke(this.pageIndex, pts);
+      }
+      return;
+    }
+    if (event.touches.length === 0) {
+      return;
+    }
+    const t = event.touches[0];
+    const x: number = t.x;
+    const y: number = t.y;
+    if (event.type === TouchType.Down) {
+      this.inkPoints = [];
+      this.inkCtx.beginPath();
+      this.inkCtx.lineWidth = this.drawWidth * 2;
+      this.inkCtx.strokeStyle = this.drawColor;
+      this.inkCtx.lineCap = 'round';
+      this.inkCtx.lineJoin = 'round';
+      this.inkCtx.moveTo(x, y);
+      this.inkPoints.push({ x0: x, y0: y, x1: x, y1: y });
+    } else if (event.type === TouchType.Move) {
+      this.inkCtx.lineTo(x, y);
+      this.inkCtx.stroke();
+      this.inkPoints.push({ x0: x, y0: y, x1: x, y1: y });
+    }
+  }
+
+  /** Screen points -> normalized page coordinates (Contain letterbox aware). */
+  private normalizeInk(pts: TextRect[]): TextRect[] {
+    const out: TextRect[] = [];
+    const cw: number = this.viewW > 0 ? this.viewW : 1;
+    const ch: number = this.viewH > 0 ? this.viewH : 1;
+    const rw: number = this.renderW > 0 ? this.renderW : 1;
+    const rh: number = this.renderH > 0 ? this.renderH : 1;
+    const scale: number = Math.min(cw / rw, ch / rh);
+    const dw: number = rw * scale;
+    const dh: number = rh * scale;
+    const ox: number = (cw - dw) / 2;
+    const oy: number = (ch - dh) / 2;
+    for (let i = 0; i < pts.length; i++) {
+      const nx: number = (pts[i].x0 - ox) / dw;
+      const ny: number = (pts[i].y0 - oy) / dh;
+      const p: TextRect = unrotPoint(Math.max(0, Math.min(1, nx)),
+        Math.max(0, Math.min(1, ny)), this.rotationDeg);
+      out.push({ x0: p.x0, y0: p.y0, x1: 0, y1: 0 });
+    }
+    return out;
+  }
+
+  /* A2: stroke color from native (fallback: per-type default) */
+  private annColor(ann: AnnotationInfo, def: string): string {
+    return ann.color !== undefined && ann.color.length === 7 ? ann.color : def;
+  }
+
+  /* A2: line overlay geometry — bbox diagonal in px */
+  private annLineLen(ann: AnnotationInfo): number {
+    const dx: number = (ann.x1 - ann.x0) * this.viewW;
+    const dy: number = (ann.y1 - ann.y0) * this.viewH;
+    return Math.max(6, Math.sqrt(dx * dx + dy * dy));
+  }
+
+  private annLineAngle(ann: AnnotationInfo): number {
+    const dx: number = (ann.x1 - ann.x0) * this.viewW;
+    const dy: number = (ann.y1 - ann.y0) * this.viewH;
+    return Math.atan2(dy, dx) * 180 / Math.PI;
+  }
+
+  private clearShapeCanvas(): void {
+    const cw: number = this.viewW > 0 ? this.viewW : 1;
+    const ch: number = this.viewH > 0 ? this.viewH : 1;
+    this.shapeCtx.clearRect(0, 0, cw, ch);
+  }
+
+  /* A2: canvas px -> normalized page coords. The shape canvas covers the
+   * DISPLAYED page area (the Stack wrapping the page image), so the mapping
+   * is a direct division by the Contain-fit size — no letterbox offsets
+   * (those would only apply if the canvas spanned the whole column). */
+  private normShapePoint(px: number, py: number): TextRect {
+    const cw: number = this.viewW > 0 ? this.viewW : 1;
+    const ch: number = this.viewH > 0 ? this.viewH : 1;
+    const rw: number = this.renderW > 0 ? this.renderW : 1;
+    const rh: number = this.renderH > 0 ? this.renderH : 1;
+    const scale: number = Math.min(cw / rw, ch / rh);
+    const dw: number = Math.max(1, rw * scale);
+    const dh: number = Math.max(1, rh * scale);
+    const nx: number = px / dw;
+    const ny: number = py / dh;
+    const p: TextRect = unrotPoint(Math.max(0, Math.min(1, nx)),
+      Math.max(0, Math.min(1, ny)), this.rotationDeg);
+    return { x0: p.x0, y0: p.y0, x1: 0, y1: 0 };
+  }
+
+  /** A2: shape gesture — Down stores the anchor, Move previews, Up commits. */
+  private handleShapeTouch(event: TouchEvent): void {
+    if (!this.shapeEnabled || this.shapeKind <= 0) {
+      return;
+    }
+    if (event.type === TouchType.Up) {
+      if (this.shapeDownX < 0) {
+        return;
+      }
+      const sx: number = this.shapeDownX;
+      const sy: number = this.shapeDownY;
+      const ex: number = event.changedTouches.length > 0 ? event.changedTouches[0].x : sx;
+      const ey: number = event.changedTouches.length > 0 ? event.changedTouches[0].y : sy;
+      this.shapeDownX = -1;
+      this.shapeDownY = -1;
+      this.clearShapeCanvas();
+      const a: TextRect = this.normShapePoint(sx, sy);
+      const b: TextRect = this.normShapePoint(ex, ey);
+      if (this.shapeKind === 4) {
+        this.onShapeCommit(this.pageIndex, 4, a.x0, a.y0, 0, 0);
+      } else {
+        this.onShapeCommit(this.pageIndex, this.shapeKind, a.x0, a.y0, b.x0, b.y0);
+      }
+      return;
+    }
+    if (event.touches.length === 0) {
+      return;
+    }
+    const t = event.touches[0];
+    const x: number = t.x;
+    const y: number = t.y;
+    if (event.type === TouchType.Down) {
+      this.shapeDownX = x;
+      this.shapeDownY = y;
+      return;
+    }
+    if (event.type === TouchType.Move && this.shapeDownX >= 0) {
+      this.clearShapeCanvas();
+      this.shapeCtx.lineWidth = 2;
+      this.shapeCtx.strokeStyle = this.drawColor;
+      this.shapeCtx.setLineDash([6, 4]);
+      if (this.shapeKind === 1) {
+        this.shapeCtx.strokeRect(Math.min(this.shapeDownX, x), Math.min(this.shapeDownY, y),
+          Math.abs(x - this.shapeDownX), Math.abs(y - this.shapeDownY));
+      } else if (this.shapeKind === 2) {
+        this.shapeCtx.beginPath();
+        this.shapeCtx.ellipse((this.shapeDownX + x) / 2, (this.shapeDownY + y) / 2,
+          Math.abs(x - this.shapeDownX) / 2, Math.abs(y - this.shapeDownY) / 2,
+          0, 0, Math.PI * 2);
+        this.shapeCtx.stroke();
+      } else if (this.shapeKind === 3) {
+        this.shapeCtx.beginPath();
+        this.shapeCtx.moveTo(this.shapeDownX, this.shapeDownY);
+        this.shapeCtx.lineTo(x, y);
+        this.shapeCtx.stroke();
+      } else if (this.shapeKind === 4) {
+        this.shapeCtx.strokeRect(this.shapeDownX, this.shapeDownY - 28, 92, 28);
+        this.shapeCtx.font = '12px sans-serif';
+        this.shapeCtx.fillStyle = this.drawColor;
+        this.shapeCtx.fillText(this.stampName, this.shapeDownX + 6, this.shapeDownY - 8);
+      }
+    }
+  }
+
+  /* A1: fit-page size inside the renderer area for the current bitmap. */
+  private calcFit(): void {
+    if (this.lastW <= 0 || this.lastH <= 0 || this.viewW <= 0 || this.viewH <= 0) {
+      return;
+    }
+    const aspect: number = this.lastW / this.lastH;
+    this.fitW = Math.min(this.viewW, this.viewH * aspect);
+    this.fitH = this.fitW / aspect;
+  }
+
+  /* A1: overlays shared by the 1× and zoomed branches (percent positioned,
+   * so they follow the pan/zoom by construction). */
+  @Builder
+  pageOverlays() {
           /* search hit highlights (yellow) */
           ForEach(this.hitsOf(), (hit: TextRect) => {
             Column()
@@ -608,6 +963,37 @@ struct PageRenderer {
               Text('💬')
                 .fontSize(16)
                 .width(20).height(20)
+                .position({ x: `${ann.x0 * 100}%`, y: `${ann.y0 * 100}%` })
+                .hitTestBehavior(HitTestMode.None)
+            } else if (ann.type === 'square') {
+              Column()
+                .width(`${(ann.x1 - ann.x0) * 100}%`)
+                .height(`${(ann.y1 - ann.y0) * 100}%`)
+                .position({ x: `${ann.x0 * 100}%`, y: `${ann.y0 * 100}%` })
+                .border({ width: 2, color: this.annColor(ann, '#d32f2f') })
+                .hitTestBehavior(HitTestMode.None)
+            } else if (ann.type === 'circle') {
+              Column()
+                .width(`${(ann.x1 - ann.x0) * 100}%`)
+                .height(`${(ann.y1 - ann.y0) * 100}%`)
+                .position({ x: `${ann.x0 * 100}%`, y: `${ann.y0 * 100}%` })
+                .borderRadius('50%')
+                .border({ width: 2, color: this.annColor(ann, '#1e88e5') })
+                .hitTestBehavior(HitTestMode.None)
+            } else if (ann.type === 'line') {
+              Row()
+                .width(this.annLineLen(ann)).height(2)
+                .position({ x: ((ann.x0 + ann.x1) / 2) * this.viewW,
+                  y: ((ann.y0 + ann.y1) / 2) * this.viewH })
+                .markAnchor({ x: '50%', y: '50%' })
+                .rotate({ angle: this.annLineAngle(ann) })
+                .backgroundColor(this.annColor(ann, '#43a047'))
+                .hitTestBehavior(HitTestMode.None)
+            } else if (ann.type === 'stamp') {
+              Text(ann.contents.length > 0 ? ann.contents : 'STAMP')
+                .fontSize(11).fontColor(this.annColor(ann, '#e53935'))
+                .border({ width: 2, color: this.annColor(ann, '#e53935') })
+                .borderRadius(4).padding({ left: 6, right: 6, top: 2, bottom: 2 })
                 .position({ x: `${ann.x0 * 100}%`, y: `${ann.y0 * 100}%` })
                 .hitTestBehavior(HitTestMode.None)
             }
@@ -671,8 +1057,95 @@ struct PageRenderer {
             }, (ov: BiOverlay) => `bio_${ov.idx}_${ov.dst.length}`)
           }
 
-        }
+          /* 0.9.74 P0: freehand ink canvas (topmost in the page stack) */
+          if (this.drawEnabled) {
+            Canvas(this.inkCtx)
+              .width('100%').height('100%')
+              .onTouch((e: TouchEvent) => this.handleInkTouch(e))
+          }
+
+          /* A2: shape-annotation canvas (above the ink canvas) */
+          if (this.shapeEnabled && this.shapeKind > 0) {
+            Canvas(this.shapeCtx)
+              .width('100%').height('100%')
+              .onTouch((e: TouchEvent) => this.handleShapeTouch(e))
+          }
+  }
+
+  /* A1: 1× branch — byte-for-byte the pre-A1 layout (zero regression risk). */
+  @Builder
+  pageFit() {
+    Stack() {
+      Image(this.pixelMap)
+        .objectFit(ImageFit.Contain)
         .width('100%')
+        .borderRadius(2)
+        .colorFilter(new ColorFilter(contrastMatrix(this.contrastLevel)))
+      this.pageOverlays()
+    }
+    .width('100%')
+  }
+
+  /* A1: zoomed branch — exact-size page stack; Image fills it exactly. */
+  @Builder
+  pageZoomed(cw: number, ch: number) {
+    Stack() {
+      Image(this.pixelMap)
+        .objectFit(ImageFit.Fill)
+        .width('100%').height('100%')
+        .borderRadius(2)
+        .colorFilter(new ColorFilter(contrastMatrix(this.contrastLevel)))
+      this.pageOverlays()
+    }
+    .width(cw)
+    .height(ch)
+  }
+
+  build() {
+    Column() {
+      if (this.isLoading) {
+        Row() {
+          Progress({ value: 30, total: 100 })
+            .width(48).height(48).color(Color.Blue)
+          Text('Rendering...')
+            .fontSize(12).fontColor(Color.Gray).margin({ left: 8 })
+        }
+        .justifyContent(FlexAlign.Center)
+      } else if (this.errorText.length > 0) {
+        Text(this.errorText)
+          .fontSize(14).fontColor(Color.Red).textAlign(TextAlign.Center)
+      } else if (this.pixelMap !== undefined) {
+        /* A1: >1× renders through a pan/zoom viewport (vertical + horizontal
+         * nested scrolls over an exact-size page stack); 1× keeps the plain
+         * fit path. */
+        if (this.viewZoom > 1.001 && this.fitW > 0) {
+          Scroll(this.vpScroller) {
+            Scroll(this.hScroller) {
+              this.pageZoomed(this.fitW * this.viewZoom, this.fitH * this.viewZoom)
+            }
+            .scrollable(ScrollDirection.Horizontal)
+            .width('100%')
+            .height(this.fitH * this.viewZoom)
+            .edgeEffect(EdgeEffect.None)
+          }
+          .scrollable(ScrollDirection.Vertical)
+          .width('100%').height('100%')
+          .edgeEffect(EdgeEffect.None)
+          .gesture(
+            GestureGroup(GestureMode.Exclusive,
+              PinchGesture({ fingers: 2 })
+                .onActionEnd((event: PinchGestureEvent) => {
+                  this.onContentPinchEnd(event.scale);
+                }),
+              TapGesture({ count: 2 })
+                .onAction(() => {
+                  this.onContentDoubleTap();
+                })
+            )
+          )
+        } else {
+          this.pageFit()
+        }
       } else {
         Column() {
           Text(`Page ${this.pageIndex + 1}`)
@@ -693,6 +1166,7 @@ struct PageRenderer {
         const pw: number = typeof n.width === 'number' ? n.width : 0;
         const ph: number = typeof n.height === 'number' ? n.height : 0;
         this.viewW = pw; /* P2-10 (0.9.36): bitmap-px-per-vp for canvas fonts */
+        this.viewH = ph; /* 0.9.74: ink normalization needs both axes */
         this.onPageArea(px, py, pw, ph);
       } catch (e) { /* geometry report is best-effort */ }
     })
@@ -771,25 +1245,78 @@ struct TocPanel {
  * Double-page renderer: left page = pageIndex*2, right page = pageIndex*2+1.
  * Used in double-page (双页) reading mode.
  */
+/**
+ * Double-page renderer. 0.9.74: the pair index maps to pages 2i/2i+1;
+ * coverDouble keeps page 0 alone on the first view (1/2, 3/4, ...).
+ * Also forwards the full overlay props so annotations, search hits and
+ * contrast work in double mode (Android parity).
+ */
 @Component
 struct DoublePageRenderer {
-  pageIndex: number = 0; /* the pair index */
+  pageIndex: number = 0; /* the view/pair index */
   dataSource: PageDataSource = new PageDataSource();
   @Prop nightInvert: boolean = false;
+  @Prop coverDouble: boolean = false;
+  @Prop contrastLevel: number = 50;
+  @Prop leftAnnotations: AnnotationInfo[] = [];
+  @Prop rightAnnotations: AnnotationInfo[] = [];
+  @Prop searchHitPage: number = -1;
+  @Prop searchHits: TextRect[] = [];
+  @Prop biMode: number = PDF_TRANS_REFLOW;
+  @Prop rotationDeg: number = 0;
+  onRendered: (page: number, ok: boolean) => void = (p: number, ok: boolean): void => {};
   @State leftPage: number = 0;
-  @State rightPage: number = 0;
+  @State rightPage: number = -1;
 
   aboutToAppear(): void {
-    this.leftPage = this.pageIndex * 2;
-    this.rightPage = this.pageIndex * 2 + 1;
+    if (this.coverDouble) {
+      this.leftPage = this.pageIndex === 0 ? 0 : this.pageIndex * 2 - 1;
+      this.rightPage = this.pageIndex === 0 ? -1 : this.pageIndex * 2;
+    } else {
+      this.leftPage = this.pageIndex * 2;
+      this.rightPage = this.pageIndex * 2 + 1;
+    }
   }
 
   build() {
     Row({ space: 2 }) {
-      PageRenderer({ pageIndex: this.leftPage, dataSource: this.dataSource, nightInvert: this.nightInvert })
-        .layoutWeight(1)
-      if (this.rightPage < this.dataSource.getPageCount()) {
-        PageRenderer({ pageIndex: this.rightPage, dataSource: this.dataSource, nightInvert: this.nightInvert })
+      if (this.leftPage >= 0 && this.leftPage < this.dataSource.getPageCount()) {
+        PageRenderer({
+          pageIndex: this.leftPage,
+          dataSource: this.dataSource,
+          currentPage: this.leftPage,
+          searchHitPage: this.searchHitPage,
+          searchHits: this.searchHits,
+          annotations: this.leftAnnotations,
+          selPreview: [],
+          contrastLevel: this.contrastLevel,
+          nightInvert: this.nightInvert,
+          rotationDeg: this.rotationDeg,
+          biMode: this.biMode,
+          onRendered: this.onRendered
+        })
+          .layoutWeight(1)
+      } else {
+        Column()
+          .layoutWeight(1)
+          .height('100%')
+          .backgroundColor('#F5F5F5')
+      }
+      if (this.rightPage >= 0 && this.rightPage < this.dataSource.getPageCount()) {
+        PageRenderer({
+          pageIndex: this.rightPage,
+          dataSource: this.dataSource,
+          currentPage: this.rightPage,
+          searchHitPage: this.searchHitPage,
+          searchHits: this.searchHits,
+          annotations: this.rightAnnotations,
+          selPreview: [],
+          contrastLevel: this.contrastLevel,
+          nightInvert: this.nightInvert,
+          rotationDeg: this.rotationDeg,
+          biMode: this.biMode,
+          onRendered: this.onRendered
+        })
           .layoutWeight(1)
       } else {
         Column()
@@ -815,17 +1342,18 @@ struct MusicianPageRenderer {
   pageIndex: number = 0;
   dataSource: PageDataSource = new PageDataSource();
   @Prop nightInvert: boolean = false;
+  @Prop rotationDeg: number = 0;
   @State half: number = 0; /* 0=top half, 1=bottom half */
   onHalfChange: (page: number, half: number) => void = () => {};
 
   build() {
     Column() {
       if (this.half === 0) {
-        PageRenderer({ pageIndex: this.pageIndex, dataSource: this.dataSource, cropRect: MUSICIAN_TOP, nightInvert: this.nightInvert })
+        PageRenderer({ pageIndex: this.pageIndex, dataSource: this.dataSource, cropRect: MUSICIAN_TOP, nightInvert: this.nightInvert, rotationDeg: this.rotationDeg })
           .width('100%')
           .height('100%')
       } else {
-        PageRenderer({ pageIndex: this.pageIndex, dataSource: this.dataSource, cropRect: MUSICIAN_BOTTOM, nightInvert: this.nightInvert })
+        PageRenderer({ pageIndex: this.pageIndex, dataSource: this.dataSource, cropRect: MUSICIAN_BOTTOM, nightInvert: this.nightInvert, rotationDeg: this.rotationDeg })
           .width('100%')
           .height('100%')
       }
@@ -844,6 +1372,10 @@ const ZIP_IMAGE_EXTS: string[] = ['jpg', 'jpeg', 'png', 'gif', 'bmp', 'webp', 't
 const ZIP_BOOK_EXTS: string[] = ['epub', 'pdf', 'fb2', 'txt', 'azw3', 'azw', 'mobi', 'prc',
   'doc', 'docx', 'rtf', 'cbz', 'cbr', 'xps', 'oxps', 'djvu', 'djv', 'html', 'htm', 'md'];
 
+/* 0.9.74 P0: TTS language picker (Web Speech BCP-47 tags) */
+const TTS_LANGS: string[] = ['', 'zh-CN', 'en-US', 'ja-JP', 'ko-KR', 'fr-FR', 'de-DE', 'ru-RU', 'es-ES'];
+const TTS_LANG_NAMES: string[] = ['跟随设置', '中文', 'English', '日本語', '한국어', 'Français', 'Deutsch', 'Русский', 'Español'];
+
 const TRANS_SRC: string[] = ['\u81EA\u52A8\u68C0\u6D4B', '\u4E2D\u6587', '\u82F1\u6587', '\u65E5\u6587', '\u6CD5\u6587', '\u5FB7\u6587', '\u4FC4\u6587', '\u897F\u73ED\u7259\u6587'];
 const TRANS_DST: string[] = ['\u4E2D\u6587', '\u82F1\u6587', '\u65E5\u6587', '\u6CD5\u6587', '\u5FB7\u6587', '\u4FC4\u6587', '\u897F\u73ED\u7259\u6587'];
 
@@ -853,7 +1385,8 @@ struct Reader {
 
   /* Round 6: resolve a string resource into a plain string */
   private L(r: Resource): string {
-    return getContext(this).resourceManager.getStringSync(r);
+    /* P2: honour the app-preferred language, not the system locale */
+    return localizedString(getContext(this).resourceManager, r);
   }
   @State currentPage: number = 0;
   @State totalPages: number = 0;
@@ -925,6 +1458,10 @@ struct Reader {
   @State zoomLevel: number = 1.5;
   /* 2026-09-20 port: the comfortable baseline zoom (Android ADJUST_PAGE target) */
   @State fitZoom: number = 1.5;
+  /* 0.9.77 A1: viewport zoom layer (display = fit size × viewZoom; 1× = fit) */
+  @State viewZoom: number = 1.0;
+  @State zoomEpoch: number = 0;           /* bumps force visible-cell re-render */
+  private maxRenderScale: number = 0;     /* per-page pixel budget cap; 0 = unlimited */
   @State nightMode: boolean = false;
   @State showToc: boolean = false;
   @State tocEntries: TocEntry[] = [];
@@ -992,6 +1529,13 @@ struct Reader {
   @State annScanning: boolean = false;
   /* Round 5: page split (wide pages shown as two halves) */
   @State pageSplit: boolean = false;
+  /* 0.9.76 P2 */
+  @State pageRotation: number = 0;
+  @State ttsReplaceEnabled: boolean = true;
+  @State ttsReplaceRules: ReplaceRule[] = [];
+  @State reflowCancelled: boolean = false;
+  @State reflowMaxPages: number = 800;
+  private autoTtsPending: boolean = false;
   /* Round 5: contrast 0..100 (50 = neutral) */
   @State contrastLevel: number = 50;
   /* Round 5: page thumbnail grid */
@@ -1004,6 +1548,7 @@ struct Reader {
   /* 0.9.60 (Android ShareDialog/NoteEditDialog parity): bottom-bar book menu,
    * note editor, playlist picker, AI intro */
   @State showBookMenu: boolean = false;    /* ShareDialog-style book menu (bottom-bar ⋮) */
+  @State showShare: boolean = false;       /* B3: share panel (page image / file / text) */
   @State showNoteEdit: boolean = false;    /* NoteEditDialog (bottom-bar ✏) */
   @State noteEditText: string = '';
   @State showPlPick: boolean = false;      /* add-to-playlist picker */
@@ -1027,6 +1572,10 @@ struct Reader {
   @State annotations: AnnotationInfo[] = []; /* current page annotations */
   @State drawMode: boolean = false;         /* freehand drawing mode */
   @State drawPoints: TextRect[] = [];
+  /* ---- A2: shape/stamp annotations ---- */
+  @State shapeMode: boolean = false;        /* shape drawing mode (kind > 0) */
+  @State shapeKind: number = 0;             /* 0 off 1 square 2 circle 3 line 4 stamp */
+  @State stampName: string = 'Approved';
   private flipTimerId: number = -1;
   private scrollTimerId: number = -1;
   private vScroller: Scroller = new Scroller();
@@ -1050,6 +1599,11 @@ struct Reader {
   private ttsPollId: number = -1;
   private ttsPollBusy: boolean = false;
   private ttsAdvancing: boolean = false;
+  /* ---- A3: TTS sleep timer (Android ttsTimer parity) ---- */
+  @State ttsSleepMin: number = 0;          /* persisted choice; 0 = off */
+  @State ttsSleepLeftSec: number = 0;
+  private ttsSleepTimerId: number = -1;
+  private ttsSleepStopPending: boolean = false;   /* stop after the current sentence */
 
   /* ---- Speed reading RSVP (D2) ---- */
   @State showRsvp: boolean = false;
@@ -1069,6 +1623,25 @@ struct Reader {
 
   /* Hidden ArkWeb host that exposes speechSynthesis for TTS */
   private webController: webview.WebviewController = new webview.WebviewController();
+
+  /* 0.9.75 P1: configurable in-app web dictionary panel (selection → 网络词典) */
+  @State showDict: boolean = false;
+  @State dictUrl: string = '';
+  @State dictCurrentUrl: string = '';
+  @State dictTitle: string = '';
+  @State dictText: string = '';
+  @State dictLoading: boolean = false;
+  @State dictError: string = '';
+  @State showDictPick: boolean = false;
+  @State dictPickKind: number = 0;
+  @State dictPickItems: DictProvider[] = [];
+  @State dictLastId: string = 'youdao';
+  private dictWebCtl: webview.WebviewController = new webview.WebviewController();
+  private dictProviders: DictProvider[] = [];
+  private dictFromLang: string = 'en';
+  private dictToLang: string = 'zh-CN';
+  private dictRemember: boolean = false;
+  private dictDefaultId: string = 'youdao';
 
   /* ---- Settings & theme (sprint E) ---- */
   @State theme: number = 0;             /* 0=light 1=dark 2=oled 3=ink */
@@ -1135,6 +1708,20 @@ struct Reader {
   @State blueLightFilter: number = 0;         /* I5: 0=off, 1-100=intensity % */
   @State bgImagePath: string = '';            /* I6: custom background image path */
   @State bgImageAlpha: number = 30;           /* I6: background opacity 0-100 */
+  /* 0.9.74 P0 (Android reader UI parity) */
+  @State showPageMode: boolean = false;      /* 分页弹窗 (Single/Two/Cover/Half/Rotate) */
+  @State showReadingTools: boolean = false;  /* 阅读工具面板 */
+  @State coverDouble: boolean = false;       /* 封面单独的双页 */
+  @State keepScreenOn: boolean = true;       /* 阅读时保持屏幕常亮 */
+  @State drawColor: string = '#000000';      /* 手绘颜色 */
+  @State drawWidth: number = 2;              /* 手绘线宽 */
+  @State annotationDirty: boolean = false;   /* 批注未落盘 */
+  @State annotationSaving: boolean = false;  /* 批注保存中 */
+  @State ttsLangMode: number = 0;            /* 0=全局 1=按书（保留） */
+  @State ttsVoiceLangs: string[] = [];       /* 音色语言表（与 ttsVoices 对齐） */
+  @State viewIndex: number = 0;              /* Swiper 视图序号（双页=对序号） */
+  @State rightAnnotations: AnnotationInfo[] = []; /* 双页右页批注 */
+  private annotationSaveTimer: number = -1;
   @State rtlEnabled: boolean = false;         /* I2: right-to-left reading direction */
   /* Round 9: unified tap-zone action codes (shared across zones):
    * 0=prev 1=next 2=menu 3=toc 4=bookmark 5=brightness 6=fullscreen 7=none */
@@ -1152,7 +1739,14 @@ struct Reader {
 
   /* Round 9: volume keys: 0=off, 1=page turn, 2=zoom (auto-scroll speed while scrolling) */
   private volumeKeyAction: number = 1;
-  @State showTextReplace: boolean = false;    /* I7: text replacement panel */
+  @State showTextReplace: boolean = false;
+  /* 0.9.76 P2: TTS replacement rule editor */
+  @State showRuleEdit: boolean = false;
+  @State ruleEditIdx: number = -1;
+  @State ruleEditFrom: string = '';
+  @State ruleEditTo: string = '';
+  @State ruleEditRegex: boolean = false;
+  @State ruleEditError: string = '';    /* I7: text replacement panel */
   @State replaceFrom: string = '';            /* I7: search text */
   @State replaceTo: string = '';              /* I7: replacement text */
   @State einkDetected: boolean = false;       /* I8: E-ink device auto-detect */
@@ -1462,6 +2056,9 @@ struct Reader {
           if (params['logicalPath'] !== undefined) {
             this.logicalPath = String(params['logicalPath']);
           }
+          if (params['autoTts'] === '1') {
+            this.autoTtsPending = true;
+          }
           console.info(`[Reader] Opening picked file: ${this.documentPath}`);
         } else {
           this.documentPath = ctx.cacheDir + '/test.pdf';
@@ -1534,6 +2131,14 @@ struct Reader {
       this.firstPaintTimer = -1;
     }
     tlog('first_paint_release', 'reason=' + reason);
+    if (this.autoTtsPending) {
+      this.autoTtsPending = false;
+      setTimeout((): void => {
+        if (this.documentPath.length > 0 && !this.showTts) {
+          this.openTtsPanel();
+        }
+      }, 400);
+    }
   }
 
   /** Load persisted settings and apply them to the runtime state. */
@@ -1541,6 +2146,8 @@ struct Reader {
     const s: ReaderSettings = await loadSettings(ctx);
     this.applySettings(s);
     this.settingsLoaded = true;
+    /* 0.9.74: honour the keep-screen preference from the first moment */
+    this.applyKeepScreenOn(s.keepScreenOn);
     this.pdfBiMode = s.pdfTransMode >= 0 && s.pdfTransMode <= 3 ? s.pdfTransMode : 0;
     /* I8: E-ink device auto-detection (heuristic: theme=3 means ink/OLED) */
       this.einkDetected = (this.theme === 3);
@@ -1559,6 +2166,21 @@ struct Reader {
         }
         this.reminderTimerId = -1;
       }, s.readReminderMinutes * 60000);
+    }
+  }
+
+  /** 0.9.74 P0: keep the screen awake while reading (Android parity). */
+  private applyKeepScreenOn(on: boolean): void {
+    try {
+      window.getLastWindow(getContext(this)).then((win: window.Window) => {
+        win.setWindowKeepScreenOn(on).catch((e: Error) => {
+          console.warn('[Reader] setWindowKeepScreenOn failed: ' + e.message);
+        });
+      }).catch((e: Error) => {
+        console.warn('[Reader] getLastWindow failed: ' + e.message);
+      });
+    } catch (e) {
+      console.warn('[Reader] keep-screen helper failed');
     }
   }
 
@@ -1597,6 +2219,34 @@ struct Reader {
     }
     this.blueLightFilter = s.blueLightFilter;
     this.bgImagePath = s.bgImagePath;
+    /* 0.9.74: reader P0 persisted state */
+    this.contrastLevel = s.contrastLevel;
+    this.pageSplit = s.pageSplit;
+    this.coverDouble = s.coverDouble;
+    this.pageRotation = s.pageRotation;
+    this.ttsReplaceEnabled = s.ttsReplaceEnabled;
+    this.ttsReplaceRules = parseReplaceRules(s.ttsReplaceRules);
+    this.ttsSleepMin = s.ttsSleepMin;
+    this.reflowMaxPages = s.reflowMaxPages;
+    this.bgImageAlpha = s.bgImageAlpha;
+    this.keepScreenOn = s.keepScreenOn;
+    this.ttsLangMode = s.ttsLangMode;
+    this.ttsVoiceIndex = s.ttsVoiceIndex;
+    this.ttsLang = s.ttsLang;
+    /* 0.9.75 P1: web dictionary providers / languages */
+    this.dictProviders = parseDictProviders(s.dictProviders);
+    this.dictFromLang = s.dictFromLang.length > 0 ? s.dictFromLang : 'en';
+    this.dictToLang = s.dictToLang.length > 0 ? s.dictToLang : 'zh-CN';
+    this.dictRemember = s.dictRemember;
+    this.dictDefaultId = s.dictDefaultId;
+    this.dictLastId = s.dictLastId;
+    this.dataSource.setViewStep(this.scrollMode === 1 ? 1 : (this.pageMode === 1 ? 2 : 1),
+      this.coverDouble);
+    /* P2: rotation is a fixed-layout (PDF/CBZ) feature; a reflowable doc
+     *  ignores it (isReflow is only known after the open probe, which
+     *  re-applies this below). */
+    this.dataSource.setRotation(this.isReflow ? 0 : this.pageRotation);
+    this.viewIndex = this.pageToView(this.currentPage);
     /* Round 9: tap-zone actions from the gesture panel (unified codes);
      * prefs singleTapAction still overrides the center zone like Android
      * readingMode: 0 = reader-panel default (keep the panel value),
@@ -1756,6 +2406,12 @@ struct Reader {
       readReminderMinutes: this.restRemindMin,
       blueLightFilter: this.blueLightFilter,
       bgImagePath: this.bgImagePath,
+      contrastLevel: this.contrastLevel,
+      pageSplit: this.pageSplit,
+      coverDouble: this.coverDouble,
+      bgImageAlpha: this.bgImageAlpha,
+      keepScreenOn: this.keepScreenOn,
+      ttsLangMode: this.ttsLangMode,
       proxyHost: cur.proxyHost,
       proxyPort: cur.proxyPort,
       proxyType: cur.proxyType,
@@ -1898,7 +2554,24 @@ struct Reader {
       starShowBooks: cur.starShowBooks,
       bmViewMode: cur.bmViewMode,
       bmShowQuick: cur.bmShowQuick,
-      bmOnlyExisting: cur.bmOnlyExisting
+      bmOnlyExisting: cur.bmOnlyExisting,
+      /* 0.9.75 P1: storage/backup pass-through + dictionary memory */
+      downloadLocation: cur.downloadLocation,
+      backupIncludeSecrets: cur.backupIncludeSecrets,
+      dictProviders: cur.dictProviders,
+      dictDefaultId: cur.dictDefaultId,
+      dictRemember: cur.dictRemember,
+      dictFromLang: cur.dictFromLang,
+      dictToLang: cur.dictToLang,
+      dictLastId: this.dictLastId,
+      /* 0.9.76 P2 */
+      pageRotation: this.pageRotation,
+      ttsReplaceEnabled: this.ttsReplaceEnabled,
+      ttsReplaceRules: serializeReplaceRules(this.ttsReplaceRules),
+      ttsSleepMin: this.ttsSleepMin,
+      bodyReplaceEnabled: cur.bodyReplaceEnabled,
+      bodyReplaceRules: cur.bodyReplaceRules,
+      reflowMaxPages: cur.reflowMaxPages
     };
     await saveSettings(ctx, s);
   }
@@ -1919,7 +2592,9 @@ struct Reader {
       }
       const target: string = importUriToSandbox(ctx, uris[0]);
       this.bgImagePath = target;
-      this.bgImageAlpha = 60;
+      if (this.bgImageAlpha <= 0) {
+        this.bgImageAlpha = 60;
+      }
       this.persistSettings();
       console.info(`[Reader] Background image set: ${target}`);
     } catch (e) {
@@ -2146,47 +2821,59 @@ struct Reader {
     }
   }
 
-  /* 0.9.73 P2-6: PDF -> reflowable EPUB. Each page is extracted as semantic
-   * XHTML (docOp 18) and packaged as a spine item; the reader then opens the
-   * EPUB through the normal reflow path so its text can be restyled. */
+  /* 0.9.76 P2: PDF -> reflowable EPUB with images, progress/cancel and a
+   * persistent output under filesDir/reflow (Android openPDFInTextReflow). */
   private async reflowPdfToEpub(): Promise<void> {
     const src: string = this.logicalPath.length > 0 ? this.logicalPath : this.documentPath;
-    let key: string = src.substring(src.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
-      .replace(/[^A-Za-z0-9_-]/g, '_').substring(0, 40);
+    this.reflowCancelled = false;
+    this.reflowMsg = this.L($r('app.string.reflow_progress')).replace('%d', '0');
+    /* P2: give ArkUI one frame to paint the progress/cancel overlay before
+     * the conversion loop starts (the loop's native awaits starve vsync on
+     * the emulator, so without this the overlay never became visible). */
+    await new Promise<void>((resolve: () => void): void => {
+      setTimeout(resolve, 60);
+    });
+    const maxPages: number = this.reflowMaxPages > 0 ? this.reflowMaxPages : 800;
     try {
-      const st = fs.statSync(src);
-      key = key + '_' + st.size + '_' + Math.floor(st.mtime);
-    } catch (e) {
-      key = key + '_' + Date.now();
-    }
-    const cap: number = Math.min(this.totalPages > 0 ? this.totalPages : 800, 800);
-    try {
-      const pages: string[] = [];
-      for (let i = 0; i < cap; i++) {
-        this.reflowMsg = `正在重排页面 ${i + 1}/${cap} …`;
-        const xhtml: string | undefined = await this.docOp(18, i);
-        pages.push(xhtml === undefined ? '' : xhtml);
-        if (i % 20 === 19) {
-          await new Promise<void>((resolve: () => void): void => {
-            setTimeout(resolve, 0);
-          });
-        }
-      }
-      this.reflowMsg = '正在打包 EPUB …';
-      const epub: string = await buildEpubFromPages(getContext(this), key, this.docTitle, pages);
-      tlog('reflow_pdf_ok', 'pages=' + cap);
+      const res: ReflowResult = await convertPdfToEpub(getContext(this), src, this.docTitle, {
+        maxPages: maxPages,
+        includeImages: true,
+        fontSizePx: this.fontSize,
+        onProgress: (p): void => {
+          this.reflowMsg = p.phase === 2
+            ? this.L($r('app.string.reflow_packing'))
+            : this.L($r('app.string.reflow_progress'))
+              .replace('%d', String(p.done)).replace('%d', String(p.total));
+        },
+        isCancelled: (): boolean => this.reflowCancelled
+      });
       this.reflowMsg = '';
+      if (res.cancelled) {
+        promptAction.showToast({ message: this.L($r('app.string.reflow_cancelled')) });
+        tlog('reflow_pdf_cancel', 'pages=' + res.pages);
+        return;
+      }
+      tlog('reflow_pdf_ok', 'pages=' + res.pages + ' images=' + res.images);
       if (this.logicalPath.length === 0) {
         this.logicalPath = src;
       }
-      this.documentPath = epub;
+      this.documentPath = res.epubPath;
       this.currentPage = 0;
       this.initReader();
+      if (res.truncated) {
+        promptAction.showToast({
+          message: this.L($r('app.string.reflow_truncated')).replace('%d', String(res.pages))
+        });
+      } else {
+        promptAction.showToast({ message: this.L($r('app.string.reflow_done')) });
+      }
     } catch (e) {
       this.reflowMsg = '';
       const msg: string = e instanceof Error ? e.message : String(e);
       tlog('reflow_pdf_fail', 'err=' + msg.substring(0, 160));
-      promptAction.showToast({ message: `重排失败：${msg}` });
+      promptAction.showToast({
+        message: this.L($r('app.string.reflow_failed')).replace('%s', msg)
+      });
     }
   }
 
@@ -2243,6 +2930,28 @@ struct Reader {
           this.isReflow = false;
         }
         tlog('bench_reflow_probe', 'ms=' + (Date.now() - benchT0) + ' reflow=' + this.isReflow);
+      }
+      /* P2: the probe above decides whether page rotation applies (fixed
+       * layout only); applySettings ran before it and used isReflow=false. */
+      this.dataSource.setRotation(this.isReflow ? 0 : this.pageRotation);
+      /* A1: viewport zoom render cap (needs the opened page size; 1× unaffected;
+       * effectiveRenderZoom lazily retries when this probe ran too early) */
+      this.zoomCapTried = false;
+      try {
+        const hp: ESObject | undefined = this.dataSource.getDocHandle();
+        if (hp !== undefined && !this.isReflow) {
+          const ps: TextRect = getPageSize(hp, 0);
+          const pw: number = ps.x1 - ps.x0;
+          const ph: number = ps.y1 - ps.y0;
+          if (Number.isFinite(pw) && Number.isFinite(ph) && pw > 1 && ph > 1) {
+            const cap: number = Math.sqrt(RENDER_PIXEL_BUDGET / Math.max(1, pw * ph));
+            this.maxRenderScale = cap > this.zoomLevel ? cap : this.zoomLevel;
+          }
+        } else {
+          this.maxRenderScale = 0;
+        }
+      } catch (e) {
+        this.maxRenderScale = 0;
       }
       if (!this.isReflow) {
         /* pdf and friends: chapter-lazy counting does not apply; the plain
@@ -2384,9 +3093,9 @@ struct Reader {
        * was already the restored value at the Swiper's first (empty)
        * build. Nudge 0 -> target: the Swiper is at 0, so the intermediate
        * value causes no visible move. (0.9.22 fix2) */
-      this.currentPage = 0;
+      this.viewIndex = 0;
       setTimeout(() => {
-        this.currentPage = target;
+        this.viewIndex = this.pageToView(target);
       }, 50);
     }, 200);
   }
@@ -2397,6 +3106,8 @@ struct Reader {
     for (let i = 0; i < this.totalPages; i++) {
       this.pageList.push(i);
     }
+    /* 0.9.74: keep the Swiper's view binding aligned with the page count */
+    this.viewIndex = this.pageToView(Math.min(this.currentPage, Math.max(0, this.totalPages - 1)));
     this.reflowVersion++;
   }
 
@@ -2629,6 +3340,7 @@ struct Reader {
     this.stopTtsPoll();
     stopTtsBackgroundTask(getContext(this));
     cancelTtsNotification();
+    destroyTtsSession();
     this.webController.runJavaScript('ttsStop()').then((r: string) => {
     }).catch(() => {
     });
@@ -2652,10 +3364,22 @@ struct Reader {
       };
       saveRecentBook(ctx, book);
     }
+    /* 0.9.74 P0: flush pending annotations before the document closes */
+    if (this.annotationSaveTimer >= 0) {
+      clearTimeout(this.annotationSaveTimer);
+      this.annotationSaveTimer = -1;
+    }
+    this.applyKeepScreenOn(false);
     /* 0.9.20: tear down the PDF translation session + drop stale streams */
     this.stopPdfBi('destroy');
     this.transToken++;
-    this.dataSource.closeDoc();
+    if (this.annotationDirty) {
+      this.flushAnnotationSave(false).finally(() => {
+        this.dataSource.closeDoc();
+      });
+    } else {
+      this.dataSource.closeDoc();
+    }
     /* Round 8: tear down the remote stream session after the document */
     if (this.remoteSession !== undefined) {
       this.remoteSession.close();
@@ -2764,60 +3488,97 @@ struct Reader {
     }
   }
 
-  /* 0.9.68: the whole zoom channel (pinch / volume-key zoom mode / double
-   * tap / the align key) previously mutated zoom state silently — reflow
-   * books have no zoom semantics at all (layout is font-size driven) and the
-   * PDF scaled-viewport viewer is a later release, so NOTHING on screen ever
-   * changed and the keys felt dead. Gate them with an honest toast now. */
-  private zoomGate(): boolean {
+  /* 0.9.77 A1: two-layer zoom — zoomLevel stays the bitmap base rate
+   * (settings); viewZoom (1..4) is the viewport multiplier on top of it.
+   * The effective render rate is clamped by the per-page pixel budget so a
+   * 4× pinch on a huge page cannot OOM (clarity caps, display keeps growing). */
+  private zoomActive(): boolean {
+    return this.viewZoom > 1.001;
+  }
+
+  private zoomCapTried: boolean = false;
+  private effectiveRenderZoom(): number {
+    const want: number = this.zoomLevel * this.viewZoom;
+    /* A1: per-page pixel budget, computed lazily — at open time the page
+     * size can still be unavailable (NaN) and must not clamp to the base. */
+    if (!this.zoomCapTried) {
+      this.zoomCapTried = true;
+      try {
+        const hp: ESObject | undefined = this.dataSource.getDocHandle();
+        if (hp !== undefined && !this.isReflow) {
+          const ps: TextRect = getPageSize(hp, this.currentPage);
+          const pw: number = ps.x1 - ps.x0;
+          const ph: number = ps.y1 - ps.y0;
+          if (Number.isFinite(pw) && Number.isFinite(ph) && pw > 1 && ph > 1) {
+            const cap: number = Math.sqrt(RENDER_PIXEL_BUDGET / Math.max(1, pw * ph));
+            this.maxRenderScale = cap > this.zoomLevel ? cap : this.zoomLevel;
+          }
+        }
+      } catch (e) {
+        /* leave 0 = unlimited */
+      }
+    }
+    if (this.maxRenderScale > 0 && want > this.maxRenderScale) {
+      return this.maxRenderScale;
+    }
+    return want;
+  }
+
+  private commitViewZoom(): void {
+    this.dataSource.setZoom(this.effectiveRenderZoom());
+    this.zoomEpoch++;
+    tlog('view_zoom', this.viewZoom.toFixed(2));
+    console.info(`[Reader] viewZoom=${this.viewZoom.toFixed(2)} render=${this.effectiveRenderZoom().toFixed(2)}`);
+  }
+
+  private resetViewZoom(): void {
+    if (!this.zoomActive()) {
+      return;
+    }
+    this.viewZoom = 1.0;
+    this.commitViewZoom();
+  }
+
+  /* A1: fixed-layout + single-page horizontal mode only; everything else
+   * gets an honest toast (reflow keeps its font-size guidance). */
+  private zoomAvailable(): boolean {
     if (this.isReflow) {
-      promptAction.showToast({ message: $r('app.string.zoom_reflow_hint') });
+      promptAction.showToast({ message: this.L($r('app.string.zoom_reflow_hint')) });
       return false;
     }
-    promptAction.showToast({ message: $r('app.string.zoom_pdf_todo') });
-    return false;
+    if (this.scrollMode !== 0 || this.pageMode !== 0 || this.pageSplit) {
+      promptAction.showToast({ message: this.L($r('app.string.zoom_mode_hint')) });
+      return false;
+    }
+    return true;
   }
 
   private zoomIn(): void {
-    if (!this.zoomGate()) {
+    if (!this.zoomAvailable()) {
       return;
     }
-    const newZoom = Math.min(this.zoomLevel + ZOOM_STEP, MAX_ZOOM);
-    if (newZoom !== this.zoomLevel) {
-      this.zoomLevel = newZoom;
-      this.dataSource.setZoom(newZoom);
-      console.info(`[Reader] Zoom in: ${this.zoomLevel.toFixed(2)}x`);
-    }
+    this.viewZoom = Math.min(MAX_VIEW_ZOOM, this.viewZoom * 1.25);
+    this.commitViewZoom();
   }
 
   private zoomOut(): void {
-    if (!this.zoomGate()) {
+    if (!this.zoomAvailable()) {
       return;
     }
-    const newZoom = Math.max(this.zoomLevel - ZOOM_STEP, MIN_ZOOM);
-    if (newZoom !== this.zoomLevel) {
-      this.zoomLevel = newZoom;
-      this.dataSource.setZoom(newZoom);
-      console.info(`[Reader] Zoom out: ${this.zoomLevel.toFixed(2)}x`);
+    this.viewZoom = this.viewZoom / 1.25;
+    if (this.viewZoom < 1.001) {
+      this.viewZoom = 1.0;
     }
+    this.commitViewZoom();
   }
 
-  /* 2026-09-20 port: Android DOUBLE_CLICK_ADJUST_PAGE ("\u7F29\u653E\u5230\u5408\u9002\u5927\u5C0F") -
-   * 0.9.68: gated like zoomIn/zoomOut (see zoomGate) — reflow books guide to
-   * the font-size preference, PDF gets the scaled-viewport notice. The zoom
-   * flip below stays as the future scaled-viewport hook. */
+  /* A1: double tap flips fit(1×) ↔ 2× (Android quickZoom parity). */
   private doubleTapFit(): void {
-    if (!this.zoomGate()) {
+    if (!this.zoomAvailable()) {
       return;
     }
-    const target: number = this.zoomLevel > this.fitZoom + 0.01 ? this.fitZoom
-      : Math.min(this.fitZoom * 2, MAX_ZOOM);
-    if (Math.abs(target - this.zoomLevel) < 0.001) {
-      return;
-    }
-    this.zoomLevel = target;
-    this.dataSource.setZoom(target);
-    console.info(`[Reader] Double-tap zoom: ${target.toFixed(2)}x`);
+    this.viewZoom = this.zoomActive() ? 1.0 : 2.0;
+    this.commitViewZoom();
   }
 
   private toggleNightMode(): void {
@@ -2853,24 +3614,155 @@ struct Reader {
     }, 700);
   }
 
+  /* 0.9.74 P0: page/view mapping shared by Swiper, TTS, auto-flip and
+   * every jump entry. In double mode the Swiper index is the pair index. */
+  private pageStep(): number {
+    /* vertical mode always lists one page per row */
+    return this.pageMode === 1 && this.scrollMode === 0 ? 2 : 1;
+  }
+
+  private viewCount(): number {
+    const n: number = this.totalPages;
+    if (this.pageMode !== 1) {
+      return n;
+    }
+    if (this.coverDouble) {
+      return n <= 0 ? 0 : 1 + Math.ceil((n - 1) / 2);
+    }
+    return Math.ceil(n / 2);
+  }
+
+  private viewToPage(v: number): number {
+    const maxP: number = Math.max(0, this.totalPages - 1);
+    if (this.pageMode !== 1) {
+      return Math.max(0, Math.min(v, maxP));
+    }
+    const p: number = this.coverDouble ? (v <= 0 ? 0 : v * 2 - 1) : v * 2;
+    return Math.max(0, Math.min(p, maxP));
+  }
+
+  private pageToView(p: number): number {
+    if (this.pageMode !== 1) {
+      return p;
+    }
+    if (this.coverDouble) {
+      return p <= 0 ? 0 : Math.floor((p + 1) / 2);
+    }
+    return Math.floor(p / 2);
+  }
+
+  private onViewChanged(v: number): void {
+    const page: number = this.viewToPage(v);
+    this.viewIndex = v;
+    if (page === this.currentPage) {
+      return; /* seekToPage already handled this page */
+    }
+    this.onPageChanged(page);
+    tlog('view_change', 'view=' + v + ' page=' + (this.currentPage + 1));
+  }
+
   private toggleScrollMode(): void {
     /* 0.9.64: carry the reading position across the switch — the vertical
      * List has no index binding, so switching into it previously always
      * showed page 1 (same root as the bookmark-jump / reopen reports). */
     const keep: number = this.currentPage;
     this.scrollMode = this.scrollMode === 0 ? 1 : 0;
-    if (this.scrollMode === 1 && this.totalPages > 0) {
-      this.landAfterModeSwitch(keep);
+    if (this.scrollMode === 1) {
+      /* 0.9.74: vertical mode is one page per row regardless of pageMode */
+      if (this.autoFlip) {
+        this.autoFlip = false;
+        this.stopAutoFlip();
+      }
+      this.dataSource.setViewStep(1, false);
+      if (this.totalPages > 0) {
+        this.landAfterModeSwitch(keep);
+      }
+    } else {
+      this.autoScroll = false;
+      this.stopAutoScroll();
+      this.dataSource.setViewStep(this.pageMode === 1 ? 2 : 1, this.coverDouble);
+      this.viewIndex = this.pageToView(keep);
     }
     console.info(`[Reader] Scroll mode: ${this.scrollMode === 0 ? 'horizontal' : 'vertical'}`);
   }
 
   private togglePageMode(): void {
     this.pageMode = (this.pageMode + 1) % 3;
+    if (this.pageMode !== 1) {
+      this.coverDouble = false;
+    }
+    this.dataSource.setViewStep(this.pageMode === 1 ? 2 : 1, this.coverDouble);
     /* keep the current page visible after mode switch */
     this.currentPage = Math.min(this.currentPage, this.totalPages - 1);
+    this.viewIndex = this.pageToView(this.currentPage);
     const names: string[] = ['single', 'double', 'musician'];
     console.info(`[Reader] Page mode: ${names[this.pageMode]}`);
+  }
+
+  /** 0.9.74: Android onModeChange parity — one entry for all five modes. */
+  private setPageMode(mode: number): void {
+    this.showPageMode = false;
+    if (mode === 4) {
+      this.cycleOrientation();
+      return;
+    }
+    if ((mode === 1 || mode === 2) && this.pageRotation !== 0) {
+      promptAction.showToast({ message: $r('app.string.page_rotate_unsupported') });
+      return;
+    }
+    this.stopAutoFlip();
+    this.stopAutoScroll();
+    this.autoFlip = false;
+    this.autoScroll = false;
+    if (this.scrollMode === 1) {
+      this.scrollMode = 0;
+    }
+    if (mode === 0) {
+      this.pageMode = 0;
+      this.pageSplit = false;
+      this.coverDouble = false;
+    } else if (mode === 1) {
+      this.pageMode = 1;
+      this.pageSplit = false;
+      this.coverDouble = false;
+    } else if (mode === 2) {
+      if (this.isReflow) {
+        promptAction.showToast({ message: '封面双页仅适用于固定版式文档（PDF/CBZ 等）' });
+        return;
+      }
+      this.pageMode = 1;
+      this.pageSplit = false;
+      this.coverDouble = true;
+    } else if (mode === 3) {
+      this.pageMode = 0;
+      this.pageSplit = true;
+      this.coverDouble = false;
+    }
+    this.dataSource.setViewStep(this.pageMode === 1 ? 2 : 1, this.coverDouble);
+    this.viewIndex = this.pageToView(this.currentPage);
+    this.refreshAnnotations();
+    this.applyKeepScreenOn(this.keepScreenOn);
+    this.persistSettings();
+    tlog('page_mode_set', 'mode=' + mode + ' pm=' + this.pageMode + ' cover=' + this.coverDouble + ' split=' + this.pageSplit);
+    console.info(`[Reader] Page layout mode ${mode}: pageMode=${this.pageMode} coverDouble=${this.coverDouble} split=${this.pageSplit}`);
+  }
+
+  /** P2: cycle page content rotation (0/90/180/270), fixed-layout only. */
+  private cyclePageRotation(): void {
+    if (this.isReflow) {
+      promptAction.showToast({ message: $r('app.string.page_rotate_unsupported') });
+      return;
+    }
+    if (this.pageMode === 1 || this.pageSplit) {
+      promptAction.showToast({ message: $r('app.string.page_rotate_unsupported') });
+      return;
+    }
+    this.resetViewZoom();   /* A1: rotation re-renders at fit scale */
+    this.pageRotation = (this.pageRotation + 90) % 360;
+    this.dataSource.setRotation(this.pageRotation);
+    this.persistSettings();
+    tlog('page_rotate_content', 'deg=' + this.pageRotation);
+    console.info('[Reader] Page content rotation: ' + this.pageRotation);
   }
 
   private openSearch(): void {
@@ -3427,11 +4319,28 @@ struct Reader {
        * documents alike. The sync getAnnotations() call here used to block
        * the UI thread on g_mu behind queued page renders - THREAD_BLOCK_6S
        * appfreeze on rapid page turns of large PDFs (2026-09-21). */
-      const j = await this.docOp(11, this.currentPage);
-      this.annotations = j !== undefined ? JSON.parse(j) as AnnotationInfo[] : [];
-      console.info(`[Reader] Page ${this.currentPage + 1} annotations: ${this.annotations.length}`);
+      if (this.pageMode === 1 && this.totalPages > 0) {
+        /* 0.9.74: double page needs both sides of the pair */
+        const lp: number = this.viewToPage(this.pageToView(this.currentPage));
+        const rp: number = this.coverDouble ? (lp === 0 ? -1 : lp + 1) : lp + 1;
+        const j = await this.docOp(11, lp);
+        this.annotations = j !== undefined ? JSON.parse(j) as AnnotationInfo[] : [];
+        if (rp >= 0 && rp < this.totalPages) {
+          const jr = await this.docOp(11, rp);
+          this.rightAnnotations = jr !== undefined ? JSON.parse(jr) as AnnotationInfo[] : [];
+        } else {
+          this.rightAnnotations = [];
+        }
+        console.info(`[Reader] Pair annotations: L${lp + 1}=${this.annotations.length} R${rp + 1}=${this.rightAnnotations.length}`);
+      } else {
+        const j = await this.docOp(11, this.currentPage);
+        this.annotations = j !== undefined ? JSON.parse(j) as AnnotationInfo[] : [];
+        this.rightAnnotations = [];
+        console.info(`[Reader] Page ${this.currentPage + 1} annotations: ${this.annotations.length}`);
+      }
     } catch (e) {
       this.annotations = [];
+      this.rightAnnotations = [];
       console.error('[Reader] getAnnotations failed');
     }
   }
@@ -3456,6 +4365,7 @@ struct Reader {
     try {
       addHighlight(handle, this.currentPage, x0, y0, x1, y1, '#ffff00');
       await this.refreshAnnotations();
+      this.markAnnotationsDirty();
       console.info(`[Reader] Highlight added on page ${this.currentPage + 1}`);
     } catch (e) {
       console.error('[Reader] addHighlight failed');
@@ -3474,15 +4384,64 @@ struct Reader {
     try {
       deleteAnnotation(handle, this.currentPage, index);
       await this.refreshAnnotations();
+      this.markAnnotationsDirty();
       console.info(`[Reader] Annotation ${index} deleted`);
     } catch (e) {
       console.error('[Reader] deleteAnnotation failed');
     }
   }
 
+  /* ---- 0.9.74 P0: annotation autosave (Android auto-save parity) ---- */
+  private markAnnotationsDirty(): void {
+    this.annotationDirty = true;
+    if (this.annotationSaveTimer >= 0) {
+      clearTimeout(this.annotationSaveTimer);
+    }
+    this.annotationSaveTimer = setTimeout(() => {
+      this.annotationSaveTimer = -1;
+      this.flushAnnotationSave(false);
+    }, 800);
+  }
+
+  /** Write pending annotations to the PDF (shared by autosave/exit/menu). */
+  private async flushAnnotationSave(showToast: boolean): Promise<void> {
+    if (!this.annotationDirty) {
+      return;
+    }
+    if (this.annotationSaving) {
+      /* a save is already running: make sure a later flush still happens */
+      this.markAnnotationsDirty();
+      return;
+    }
+    if (this.isRemote || fileExtOf(this.documentPath) !== 'pdf') {
+      this.annotationDirty = false;
+      if (showToast && !this.isRemote) {
+        promptAction.showToast({ message: '当前格式不支持写入批注' });
+      } else if (showToast && this.isRemote) {
+        promptAction.showToast({ message: '远程文档暂不支持批注编辑（下载后可编辑）' });
+      }
+      return;
+    }
+    this.annotationSaving = true;
+    try {
+      await this.saveAnnotatedDoc();
+      this.annotationDirty = false;
+      if (showToast) {
+        promptAction.showToast({ message: '批注已保存' });
+      }
+      tlog('annot_saved', 'page=' + (this.currentPage + 1));
+    } finally {
+      this.annotationSaving = false;
+    }
+  }
+
   private async saveAnnotatedDoc(): Promise<void> {
     if (this.isRemote) {
       promptAction.showToast({ message: '远程文档暂不支持批注编辑（下载后可编辑）' });
+      return;
+    }
+    if (fileExtOf(this.documentPath) !== 'pdf') {
+      promptAction.showToast({ message: '当前格式不支持写入批注' });
       return;
     }
     const handle: ESObject | undefined = this.dataSource.getDocHandle();
@@ -3556,6 +4515,7 @@ struct Reader {
       deleteAnnotation(handle, this.annPages[idx], this.annAll[idx].index);
       await this.openAnnPanel();
       await this.refreshAnnotations();
+      this.markAnnotationsDirty();
     } catch (e) {
       console.error('[Reader] ann entry delete failed');
     }
@@ -3609,6 +4569,9 @@ struct Reader {
    * stayed put (bookmark-jump / reopen-position reports). */
   private seekToPage(target: number, forceScroll: boolean = false): void {
     const t: number = Math.max(0, Math.min(target, this.totalPages - 1));
+    /* 0.9.74: in double mode always land on the pair's left page */
+    const page: number = this.pageMode === 1 && this.scrollMode === 0
+      ? this.viewToPage(this.pageToView(t)) : t;
     if (this.scrollMode === 1 && (forceScroll || t !== this.currentPage)) {
       try {
         this.vScroller.scrollToIndex(t, false);
@@ -3619,8 +4582,11 @@ struct Reader {
          * / landAfterModeSwitch) */
       }
     }
-    this.currentPage = t;
-    this.onPageChanged(t);
+    this.currentPage = page;
+    if (this.scrollMode === 0) {
+      this.viewIndex = this.pageToView(page);
+    }
+    this.onPageChanged(page);
   }
 
   /* ---- Round 6: jump-to-page dialog + vertical fast-scroll rail ---- */
@@ -3684,6 +4650,10 @@ struct Reader {
   /* ---- Round 5: page thumbnail grid (Android page thumbnails parity) ---- */
 
   private openThumbs(): void {
+    if (this.isRemote) {
+      promptAction.showToast({ message: '远程书请先下载后再使用缩略图' });
+      return;
+    }
     this.showThumbs = true;
     this.renderThumbWindow(this.currentPage);
   }
@@ -3697,6 +4667,12 @@ struct Reader {
     const first: number = Math.max(0, Math.min(start, this.totalPages - 1));
     this.thumbStart = first;
     this.thumbBusy = true;
+    /* 0.9.74: release the previous window's bitmaps before rebuilding */
+    for (let k = 0; k < this.thumbMaps.length; k++) {
+      try {
+        this.thumbMaps[k].release();
+      } catch (e) { /* already released */ }
+    }
     this.thumbMaps = [];
     try {
       const count: number = Math.min(THUMB_WINDOW, this.totalPages - first);
@@ -3727,50 +4703,111 @@ struct Reader {
 
   // ---- Freehand drawing (C3) ----
   private toggleDrawMode(): void {
+    this.resetViewZoom();   /* A1: ink stays in the 1× coordinate space this phase */
     this.drawMode = !this.drawMode;
     this.drawPoints = [];
+    if (this.drawMode) {
+      /* A2: ink and shape modes are mutually exclusive */
+      this.shapeKind = 0;
+      this.shapeMode = false;
+      promptAction.showToast({ message: '手绘已开启：在页面上画线，抬手后自动写入' });
+    }
     console.info(`[Reader] Draw mode: ${this.drawMode ? 'ON' : 'OFF'}`);
   }
 
-  private onDrawTouch(event: TouchEvent): void {
-    if (!this.drawMode) {
+  /** 0.9.74 P0: a finished ink stroke from the page canvas. Points are
+   * already normalized to the page rectangle by PageRenderer. */
+  private async commitInk(page: number, points: TextRect[]): Promise<void> {
+    if (this.isRemote) {
+      promptAction.showToast({ message: '远程文档暂不支持批注编辑（下载后可编辑）' });
       return;
     }
-    if (event.touches.length > 0) {
-      const t = event.touches[0];
-      const x = t.x;
-      const y = t.y;
-      /* capture points as normalized coords approximated via container size */
-      this.drawPoints.push({ x0: x, y0: y, x1: x, y1: y });
+    const handle: ESObject | undefined = this.dataSource.getDocHandle();
+    if (handle === undefined || points.length < 2) {
+      return;
     }
-    if (event.type === TouchType.Up && this.drawPoints.length > 1) {
-      this.finishInkStroke();
+    try {
+      addInkStroke(handle, page, points, this.drawColor, this.drawWidth);
+      await this.refreshAnnotations();
+      this.markAnnotationsDirty();
+      /* re-render so the freshly written stroke appears immediately */
+      this.reflowVersion++;
+      console.info(`[Reader] Ink stroke saved: page ${page + 1}, ${points.length} points`);
+      tlog('ink_saved', 'page=' + (page + 1) + ' pts=' + points.length);
+    } catch (e) {
+      console.error('[Reader] addInkStroke failed');
+      promptAction.showToast({ message: '手绘写入失败' });
     }
   }
 
-  private async finishInkStroke(): Promise<void> {
-    const handle: ESObject | undefined = this.dataSource.getDocHandle();
-    if (handle === undefined || this.drawPoints.length < 2) {
-      this.drawPoints = [];
+  /** A2: pick a shape kind; reuses the ink panel's color/width. */
+  private setShapeKind(k: number): void {
+    if (k > 0) {
+      if (this.isReflow) {
+        promptAction.showToast({ message: this.L($r('app.string.shape_not_pdf')) });
+        return;
+      }
+      if (this.pageRotation !== 0) {
+        promptAction.showToast({ message: this.L($r('app.string.shape_rot_hint')) });
+        return;
+      }
+      if (this.drawMode) {
+        this.drawMode = false;
+      }
+      this.resetViewZoom();   /* A1: shapes stay in the 1× coordinate space */
+    }
+    this.shapeKind = k;
+    this.shapeMode = k > 0;
+    console.info(`[Reader] Shape kind: ${k}`);
+  }
+
+  /** A2: commit a shape/stamp drawn on the page canvas (or from selection). */
+  private async commitShape(page: number, kind: number,
+    x0: number, y0: number, x1: number, y1: number): Promise<void> {
+    if (this.pageRotation !== 0) {
+      promptAction.showToast({ message: this.L($r('app.string.shape_rot_hint')) });
       return;
     }
-    /* normalize using a nominal 1000x1500 coordinate space (matches reader area) */
-    const norm: TextRect[] = [];
-    for (let i = 0; i < this.drawPoints.length; i++) {
-      norm.push({
-        x0: this.drawPoints[i].x0 / 1000.0,
-        y0: this.drawPoints[i].y0 / 1500.0,
-        x1: 0, y1: 0
-      });
+    const handle: ESObject | undefined = this.dataSource.getDocHandle();
+    if (handle === undefined) {
+      return;
     }
     try {
-      addInkStroke(handle, this.currentPage, norm);
+      if (kind === 4) {
+        addStampAnnotation(handle, page, x0, y0, this.stampName, this.drawColor);
+      } else {
+        const type: string = kind === 1 ? 'square' : (kind === 2 ? 'circle' : 'line');
+        addShapeAnnotation(handle, page, type, x0, y0, x1, y1, this.drawColor,
+          this.drawWidth, kind === 3 ? 1 : 0);
+      }
       await this.refreshAnnotations();
-      console.info(`[Reader] Ink stroke saved (${norm.length} points)`);
+      this.markAnnotationsDirty();
+      console.info(`[Reader] shape annot kind=${kind} on page ${page + 1}`);
+      tlog('shape_saved', `page=${page + 1} kind=${kind}`);
     } catch (e) {
-      console.error('[Reader] addInkStroke failed');
+      const msg = e instanceof Error ? e.message : String(e);
+      console.error(`[Reader] shape annot failed: ${msg}`);
+      promptAction.showToast({
+        message: msg.indexOf('NOT_PDF') >= 0 ? this.L($r('app.string.shape_not_pdf'))
+          : this.L($r('app.string.shape_failed'))
+      });
     }
-    this.drawPoints = [];
+  }
+
+  /** A2: shape shortcuts on the current text selection. */
+  private async applySelShape(kind: number): Promise<void> {
+    if (this.selPreview.length === 0) {
+      return;
+    }
+    const r: TextRect = this.selPreview[0];
+    if (kind === 3) {
+      await this.commitShape(this.currentPage, 3, r.x0, r.y0, r.x1, r.y1);
+    } else if (kind === 4) {
+      await this.commitShape(this.currentPage, 4, r.x0, r.y0, 0, 0);
+    } else {
+      await this.commitShape(this.currentPage, kind, r.x0, r.y0, r.x1, r.y1);
+    }
+    this.exitSelMode();
   }
 
   private setBrightness(level: number): void {
@@ -3794,18 +4831,23 @@ struct Reader {
     } else {
       this.stopAutoFlip();
     }
+    this.applyKeepScreenOn(this.autoFlip || this.keepScreenOn);
     console.info(`[Reader] Auto-flip: ${this.autoFlip ? 'ON' : 'OFF'} (${this.autoFlipInterval}s)`);
   }
 
   private startAutoFlip(): void {
     this.stopAutoFlip();
     this.flipTimerId = setInterval(() => {
-      if (this.totalPages > 0 && this.currentPage < this.totalPages - 1) {
-        this.seekToPage(this.currentPage + 1);
+      const step: number = this.pageStep();
+      if (this.totalPages > 0 && this.currentPage + step < this.totalPages) {
+        this.seekToPage(this.currentPage + step);
+      } else if (this.loopPaging && this.totalPages > 1) {
+        this.seekToPage(0);
       } else {
         /* reached the end: stop */
         this.autoFlip = false;
         this.stopAutoFlip();
+        this.applyKeepScreenOn(this.keepScreenOn);
         console.info('[Reader] Auto-flip: finished (last page)');
       }
     }, this.autoFlipInterval * 1000);
@@ -3822,6 +4864,7 @@ struct Reader {
 
   private toggleAutoScroll(): void {
     this.autoScroll = !this.autoScroll;
+    this.applyKeepScreenOn(this.autoScroll || this.keepScreenOn);
     if (this.autoScroll) {
       if (this.scrollMode === 0) {
         /* scrolling needs the vertical List; switch automatically */
@@ -3861,8 +4904,15 @@ struct Reader {
     this.ttsStopped = false;
     this.ttsPaused = false;
     this.ttsIndex = 0;
+    this.ttsSleepLeftSec = 0;   /* A3: show the last choice, no auto countdown */
     this.ttsStatus = this.L($r('app.string.tts_preparing'));
     this.probeTtsEngine();
+    this.loadTtsVoices();
+    /* B1: system media card for lock screen / media center (silent degrade) */
+    initTtsSession(getContext(this)).then(() => {
+      updateTtsMetadata(this.docTitle, '', 0);
+    });
+    this.applyKeepScreenOn(true);
     this.loadTtsSentences(this.currentPage).then(() => {
       console.info(`[Reader] TTS panel opened: page ${this.currentPage + 1}, ${this.ttsSentences.length} sentences`);
       if (this.showTts && !this.ttsStopped) {
@@ -3873,13 +4923,16 @@ struct Reader {
 
   private closeTtsPanel(): void {
     this.ttsStopped = true;
+    this.clearTtsSleep();   /* A3: closing the panel cancels the timer */
     this.stopTtsPoll();
     this.webController.runJavaScript('ttsStop()').then((r: string) => {
     }).catch(() => {
     });
     stopTtsBackgroundTask(getContext(this));
     cancelTtsNotification();
+    destroyTtsSession();
     this.showTts = false;
+    this.applyKeepScreenOn(this.keepScreenOn);
     console.info('[Reader] TTS panel closed');
   }
 
@@ -3900,6 +4953,46 @@ struct Reader {
       this.ttsStatus = this.L($r('app.string.tts_web_unavailable'));
       console.error('[Reader] TTS probe failed');
     }
+  }
+
+  /** 0.9.74: load the system voice list for the TTS panel. */
+  private async loadTtsVoices(): Promise<void> {
+    try {
+      const json: string = await this.webController.runJavaScript('ttsListVoices()');
+      const arr: object[] = JSON.parse(json) as object[];
+      const names: string[] = [];
+      const langs: string[] = [];
+      for (let i = 0; i < arr.length; i++) {
+        const r = arr[i] as Record<string, Object>;
+        const n: string = typeof r['name'] === 'string' ? r['name'] as string : '';
+        const l: string = typeof r['lang'] === 'string' ? r['lang'] as string : '';
+        names.push(`${n} (${l})`);
+        langs.push(l);
+      }
+      this.ttsVoices = names;
+      this.ttsVoiceLangs = langs;
+      if (this.ttsVoiceIndex >= names.length) {
+        this.ttsVoiceIndex = 0;
+      }
+      console.info(`[Reader] TTS voices: ${names.length}`);
+    } catch (e) {
+      this.ttsVoices = [];
+      this.ttsVoiceLangs = [];
+      console.warn('[Reader] TTS voice list failed');
+    }
+  }
+
+  private ttsVoiceLabel(): string {
+    if (this.ttsVoices.length === 0) {
+      return '默认音色';
+    }
+    const i: number = Math.min(Math.max(0, this.ttsVoiceIndex), this.ttsVoices.length - 1);
+    return this.ttsVoices[i];
+  }
+
+  private ttsLangLabel(): string {
+    const i: number = TTS_LANGS.indexOf(this.ttsLang);
+    return i >= 0 && i < TTS_LANG_NAMES.length ? TTS_LANG_NAMES[i] : TTS_LANG_NAMES[0];
   }
 
   /** Page text via sync getText (local) or docOpAsync (remote-stream safe). */
@@ -3937,7 +5030,12 @@ struct Reader {
     }
     try {
       const raw: string = await this.pageText(page);
-      this.ttsSentences = TextUtils.splitSentences(TextUtils.normalize(raw));
+      let text: string = TextUtils.normalize(raw);
+      /* P2: Android lineTTSReplacements3 parity - replace before splitting */
+      if (this.ttsReplaceEnabled) {
+        text = applyReplaceRules(text, this.ttsReplaceRules);
+      }
+      this.ttsSentences = TextUtils.splitSentences(text);
       this.ttsIndex = 0;
     } catch (e) {
       this.ttsSentences = [];
@@ -3960,8 +5058,14 @@ struct Reader {
       return;
     }
     try {
-      const res: string = await this.webController.runJavaScript(
-        `ttsSpeak(${JSON.stringify(sent)},${this.ttsRate},${this.ttsPitch},${this.ttsIndex})`);
+      /* 0.9.74: prefer the voice/language aware entry when available */
+      const useVoice: boolean = this.ttsLang.length > 0
+        || (this.ttsVoiceIndex >= 0 && this.ttsVoiceIndex < this.ttsVoiceLangs.length);
+      const res: string = useVoice
+        ? await this.webController.runJavaScript(
+          `ttsSpeakWithVoice(${JSON.stringify(sent)},${this.ttsRate},${this.ttsPitch},${this.ttsVoiceIndex},${JSON.stringify(this.ttsLang)})`)
+        : await this.webController.runJavaScript(
+          `ttsSpeak(${JSON.stringify(sent)},${this.ttsRate},${this.ttsPitch},${this.ttsIndex})`);
       const code: number = parseInt(res, 10);
       if (code !== 0) {
         this.ttsEngineOk = false;
@@ -4010,6 +5114,21 @@ struct Reader {
     } else if (cmd === 'toggle') {
       this.ttsTogglePause();
       this.refreshTtsNotification();
+    } else if (cmd === 'resume') {
+      /* B1: media card play button */
+      if (this.ttsPaused) {
+        this.ttsTogglePause();
+      }
+      this.refreshTtsNotification();
+    } else if (cmd === 'pause') {
+      /* B1: media card pause button (idempotent) */
+      if (!this.ttsPaused && !this.ttsStopped) {
+        this.ttsTogglePause();
+      }
+      this.refreshTtsNotification();
+    } else if (cmd === 'stop') {
+      /* B1: media card stop button */
+      this.ttsStop();
     }
   }
 
@@ -4017,9 +5136,15 @@ struct Reader {
   private refreshTtsNotification(): void {
     const sent: string = this.ttsIndex >= 0 && this.ttsIndex < this.ttsSentences.length
       ? this.ttsSentences[this.ttsIndex] : '';
-    showTtsNotification(getContext(this), this.docTitle, sent, this.ttsPaused);
+    /* A3: countdown suffix while the sleep timer runs */
+    const t: string = this.docTitle + (this.ttsSleepLeftSec > 0
+      ? ' · ⏱' + Math.ceil(this.ttsSleepLeftSec / 60) + 'min' : '');
+    showTtsNotification(getContext(this), t, sent, this.ttsPaused);
+    /* B1: keep the system media card in sync (position is page-approximated) */
+    updateTtsPlayback(!this.ttsStopped && !this.ttsPaused, this.ttsPaused,
+      (this.currentPage + 1) * 1000);
     /* Round 6: mirror the state to the TtsCard desktop card */
-    syncTtsCardState(getContext(this), this.docTitle, sent, !this.ttsStopped && !this.ttsPaused);
+    syncTtsCardState(getContext(this), t, sent, !this.ttsStopped && !this.ttsPaused);
   }
 
   private stopTtsPoll(): void {
@@ -4053,6 +5178,11 @@ struct Reader {
       }
       /* idle (0) or engine gone (-1): current sentence finished → speak next */
       this.ttsPaused = false;
+      /* A3: sleep timer fired — Android parity: finish this sentence, then stop */
+      if (this.ttsSleepStopPending) {
+        this.doTtsSleepStop();
+        return;
+      }
       this.ttsIndex++;
       this.ttsSpeakCurrent();
     } catch (e) {
@@ -4088,16 +5218,88 @@ struct Reader {
   private ttsStop(): void {
     this.ttsStopped = true;
     this.ttsPaused = false;
+    this.clearTtsSleep();   /* A3: a manual stop cancels the timer */
     this.stopTtsPoll();
     this.webController.runJavaScript('ttsStop()').then((r: string) => {
     }).catch(() => {
     });
     stopTtsBackgroundTask(getContext(this));
     cancelTtsNotification();
+    /* B1: media card -> STOP (kept until the panel closes) */
+    updateTtsPlayback(false, false, 0);
     /* Round 6: clear the TtsCard state */
     syncTtsCardState(getContext(this), this.docTitle, '', false);
     this.ttsStatus = this.L($r('app.string.tts_stopped'));
     console.info('[Reader] TTS stopped');
+  }
+
+  /* ---- A3: sleep timer ---- */
+  private ttsSleepValue(): string {
+    if (this.ttsSleepMin <= 0) {
+      return this.L($r('app.string.tts_sleep_off'));
+    }
+    if (this.ttsSleepLeftSec <= 0) {
+      return `${this.ttsSleepMin} min`;
+    }
+    const mm: number = Math.floor(this.ttsSleepLeftSec / 60);
+    const ss: number = this.ttsSleepLeftSec % 60;
+    return `${this.ttsSleepMin} min · ${mm}:${ss < 10 ? '0' : ''}${ss}`;
+  }
+
+  private clearTtsSleep(): void {
+    if (this.ttsSleepTimerId >= 0) {
+      clearInterval(this.ttsSleepTimerId);
+      this.ttsSleepTimerId = -1;
+    }
+    this.ttsSleepLeftSec = 0;
+    this.ttsSleepStopPending = false;
+  }
+
+  private applyTtsSleep(min: number): void {
+    this.clearTtsSleep();
+    this.ttsSleepMin = min;
+    this.persistSettings();
+    if (min <= 0 || this.ttsStopped || !this.showTts) {
+      this.refreshTtsNotification();
+      return;
+    }
+    this.ttsSleepLeftSec = min * 60;
+    this.ttsSleepTimerId = setInterval(() => this.ttsSleepTick(), 1000);
+    this.refreshTtsNotification();
+    tlog('tts_sleep_set', String(min));
+    console.info(`[Reader] TTS sleep timer: ${min} min`);
+  }
+
+  private ttsSleepTick(): void {
+    this.ttsSleepLeftSec--;
+    if (this.ttsSleepLeftSec <= 0) {
+      this.fireTtsSleep();
+      return;
+    }
+    if (this.ttsSleepLeftSec % 30 === 0) {
+      this.refreshTtsNotification();
+    }
+  }
+
+  private fireTtsSleep(): void {
+    this.clearTtsSleep();
+    promptAction.showToast({ message: this.L($r('app.string.tts_sleep_done')) });
+    /* Android TTSService parity: finish the current sentence, then stop */
+    if (!this.ttsStopped && this.showTts && !this.ttsPaused) {
+      this.ttsSleepStopPending = true;
+      return;
+    }
+    this.doTtsSleepStop();
+  }
+
+  private doTtsSleepStop(): void {
+    this.ttsSleepStopPending = false;
+    if (!this.ttsStopped && this.showTts) {
+      this.ttsStop();
+      this.closeTtsPanel();
+    }
+    this.saveProgress(this.currentPage);
+    tlog('tts_sleep_fire', '');
   }
 
   private ttsPrevSentence(): void {
@@ -4690,8 +5892,11 @@ struct Reader {
     if (this.pageAreaW <= 0 || this.pageAreaH <= 0 || this.selLines.length === 0) {
       return;
     }
-    const nx = (globalX - this.pageGlobalX) / this.pageAreaW;
-    const ny = (globalY - this.pageGlobalY) / this.pageAreaH;
+    const rx = (globalX - this.pageGlobalX) / this.pageAreaW;
+    const ry = (globalY - this.pageGlobalY) / this.pageAreaH;
+    const p: TextRect = unrotPoint(rx, ry, this.pageRotation);
+    const nx: number = p.x0;
+    const ny: number = p.y0;
     const li = this.findLineAt(ny);
     if (li < 0) {
       return;
@@ -4738,6 +5943,7 @@ struct Reader {
     try {
       addMarkupAnnotation(handle, this.currentPage, rects, type, color);
       await this.refreshAnnotations();
+      this.markAnnotationsDirty();
       console.info(`[Reader] ${type} annotation added: ${this.selPreview.length} quads`);
       this.exitSelMode();
     } catch (e) {
@@ -4761,6 +5967,7 @@ struct Reader {
     try {
       addTextNote(handle, this.currentPage, x, y, this.selNoteInput, '#43a047');
       await this.refreshAnnotations();
+      this.markAnnotationsDirty();
       console.info('[Reader] Text note added');
       this.selNoteInput = '';
       this.showSelNoteInput = false;
@@ -4805,17 +6012,202 @@ struct Reader {
     return '\u2699';
   }
 
-  /** K1: Share the current book file via system share sheet. */
+  /** B3: share entry. The 0.9.x implementation was a stub (console only) -
+   *  it now opens a panel with page-image / book-file / title+progress. */
   private async shareBook(): Promise<void> {
+    this.openSharePanel();
+  }
+
+  /* ---- B3: share panel (Android ShareDialog / ExtUtils.sharePage parity) ---- */
+  private openSharePanel(): void {
+    this.showShare = true;
+    tlog('share_panel', 'page=' + (this.currentPage + 1));
+  }
+
+  @Builder
+  shareRow(label: Resource, rowId: string, action: () => void) {
+    Row({ space: 10 }) {
+      Text(label).fontSize(14).fontColor('#333').layoutWeight(1)
+    }
+    .width('100%').height(44).padding({ left: 12, right: 12 })
+    .backgroundColor('#f5f5f5').borderRadius(6)
+    .id(rowId)
+    .onClick(action)
+  }
+
+  @Builder
+  buildShareDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column().width('100%').height('100%').backgroundColor('#66000000')
+        .onClick(() => { this.showShare = false; })
+      Column({ space: 8 }) {
+        Text($r('app.string.share_title')).fontSize(16).fontWeight(FontWeight.Bold).width('100%')
+        this.shareRow($r('app.string.share_page_image'), 'share_img', () => {
+          this.showShare = false;
+          this.sharePageImage();
+        })
+        this.shareRow($r('app.string.share_book_file'), 'share_file', () => {
+          this.showShare = false;
+          this.sendBookFile();
+        })
+        this.shareRow($r('app.string.share_text'), 'share_text', () => {
+          this.showShare = false;
+          this.shareBookText();
+        })
+        Button($r('app.string.common_cancel')).width('100%').height(36)
+          .backgroundColor('#e0e0e0').fontColor('#333')
+          .onClick(() => { this.showShare = false; })
+      }
+      .width('78%').padding(16).backgroundColor(Color.White).borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
+  /** B3: share title + reading progress as plain text. */
+  private shareBookText(): void {
     try {
-      const ctx = getContext(this);
-      /* Use want to launch system share - simplified: log + clipboard fallback */
-      const fileName = this.docTitle;
-      console.info(`[Reader] Share: ${fileName} (${this.documentPath})`);
-      /* In production, use @ohos.app.ability.wantAgent or systemShare API */
-      /* For now, show a confirmation via hilog (system share requires additional setup) */
+      const percent: string = this.totalPages > 0
+        ? Math.round((this.currentPage + 1) * 100 / this.totalPages) + '%' : '';
+      const rec: systemShare.SharedRecord = {
+        utd: 'general.text',
+        content: this.docTitle + (percent.length > 0 ? ' · ' + percent : ''),
+        title: this.docTitle
+      };
+      const data = new systemShare.SharedData(rec);
+      new systemShare.ShareController(data).show(getContext(this) as common.UIAbilityContext, {}).catch(() => {
+      });
+      tlog('share_text', 'page=' + (this.currentPage + 1));
     } catch (e) {
-      console.error('[Reader] Share failed: ' + JSON.stringify(e));
+      console.error('[Reader] shareBookText failed: ' + JSON.stringify(e));
+    }
+  }
+
+  /** B3: render the current page (annotations included by fz_run_page), pack
+   *  it to a JPEG under cacheDir/share and hand it to the system share sheet. */
+  private sharePageImage(): void {
+    this.doSharePageImage().catch((e: Object) => {
+      console.error('[Reader] sharePageImage failed: ' + JSON.stringify(e));
+      promptAction.showToast({ message: this.L($r('app.string.share_failed')) });
+    });
+  }
+
+  private async doSharePageImage(): Promise<void> {
+    const handle: ESObject | undefined = this.dataSource.getDocHandle();
+    if (handle === undefined) {
+      promptAction.showToast({ message: this.L($r('app.string.share_failed')) });
+      return;
+    }
+    const ctx = getContext(this);
+    /* 1) target width = screen width x1.5 (Android ExtUtils.sharePage), capped */
+    let screenW: number = 1080;
+    try {
+      const d = display.getDefaultDisplaySync();
+      screenW = Math.round(d.width);
+    } catch (e) {
+      /* keep default */
+    }
+    let wantW: number = Math.round(screenW * 1.5);
+    if (wantW > 2400) {
+      wantW = 2400;
+    }
+    let pageW: number = 595;
+    let pageH: number = 842;
+    try {
+      const ps: TextRect = getPageSize(handle, this.currentPage);
+      pageW = Math.max(1, ps.x1 - ps.x0);
+      pageH = Math.max(1, ps.y1 - ps.y0);
+    } catch (e) {
+      /* keep A4 default */
+    }
+    let zoom: number = wantW / pageW;
+    /* 8M px budget (same figure as the A1 viewport budget) */
+    const maxZoom: number = Math.sqrt(8000000 / (pageW * pageH));
+    if (zoom > maxZoom) {
+      zoom = maxZoom;
+    }
+    if (zoom < 0.5) {
+      zoom = 0.5;
+    }
+    const res: RenderResult = await renderPageAsync(handle, this.currentPage, {
+      zoom: zoom,
+      rotationDeg: this.pageRotation,
+      invert: this.nightMode
+    });
+    const dir: string = ctx.cacheDir + '/share';
+    try {
+      if (!fs.accessSync(dir)) {
+        fs.mkdirSync(dir);
+      }
+    } catch (e) {
+      /* exists */
+    }
+    const safe: string = this.docTitle.replace(/[\\/:*?"<>|]+/g, '_').substring(0, 40);
+    const name: string = (safe.length > 0 ? safe : 'page') + '.' + (this.currentPage + 1) + '.jpg';
+    const path: string = dir + '/' + name;
+    let pm: image.PixelMap | undefined = undefined;
+    let packer: image.ImagePacker | undefined = undefined;
+    try {
+      pm = await image.createPixelMap(res.data, {
+        size: { width: res.width, height: res.height },
+        pixelFormat: image.PixelMapFormat.RGBA_8888
+      });
+      packer = image.createImagePacker();
+      const f: fs.File = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      try {
+        await packer.packToFile(pm, f.fd, { format: 'image/jpeg', quality: 100 });
+      } finally {
+        fs.closeSync(f);
+      }
+    } finally {
+      if (packer !== undefined) {
+        packer.release().catch(() => {
+        });
+      }
+      if (pm !== undefined) {
+        pm.release().catch(() => {
+        });
+      }
+    }
+    this.trimShareCache(dir, 5);
+    const rec: systemShare.SharedRecord = {
+      utd: 'general.image',
+      uri: fileUri.getUriFromPath(path),
+      title: this.docTitle + ' p' + (this.currentPage + 1)
+    };
+    const data = new systemShare.SharedData(rec);
+    new systemShare.ShareController(data).show(ctx as common.UIAbilityContext, {}).catch(() => {
+    });
+    tlog('share_page_image', 'w=' + res.width + ' h=' + res.height + ' name=' + name);
+  }
+
+  /** Keep the newest N files in the share cache (cheap, runs on demand). */
+  private trimShareCache(dir: string, keep: number): void {
+    try {
+      const names: string[] = fs.listFileSync(dir);
+      if (names.length <= keep) {
+        return;
+      }
+      const stats: Array<Record<string, string | number>> = [];
+      for (let i = 0; i < names.length; i++) {
+        try {
+          const st: fs.Stat = fs.statSync(dir + '/' + names[i]);
+          const e: Record<string, string | number> = { 'n': names[i], 't': st.mtime * 1000 };
+          stats.push(e);
+        } catch (e) {
+          /* skip */
+        }
+      }
+      stats.sort((a: Record<string, string | number>, b: Record<string, string | number>): number =>
+        Number(b['t']) - Number(a['t']));
+      for (let i = keep; i < stats.length; i++) {
+        try {
+          fs.unlinkSync(dir + '/' + String(stats[i]['n']));
+        } catch (e) {
+          /* best effort */
+        }
+      }
+    } catch (e) {
+      /* best effort */
     }
   }
 
@@ -5026,6 +6418,37 @@ struct Reader {
 
   /* 0.9.59: 返回手势关闭书籍时需确认 (排版选项; Android showTheBookCloseDialog) */
   onBackPress(): boolean {
+    /* P2: a running PDF reflow is cancelled by Back (the overlay's cancel
+     * button is the primary path; Back is the always-available fallback). */
+    if (this.reflowMsg.length > 0) {
+      this.reflowCancelled = true;
+      this.reflowMsg = this.L($r('app.string.reflow_cancelled'));
+      return true;
+    }
+    /* 0.9.75 P1: the dictionary panel consumes Back first (web history, then
+     * close), mirroring the system browser; the reader stays open. */
+    if (this.showDict) {
+      let canBack: boolean = false;
+      try {
+        canBack = this.dictWebCtl.accessBackward();
+      } catch (e) {
+        canBack = false;
+      }
+      if (canBack) {
+        try {
+          this.dictWebCtl.backward();
+        } catch (e) {
+          this.closeDict();
+        }
+      } else {
+        this.closeDict();
+      }
+      return true;
+    }
+    if (this.showDictPick) {
+      this.showDictPick = false;
+      return true;
+    }
     if (!this.backConfirmClose) {
       return false;
     }
@@ -5055,15 +6478,28 @@ struct Reader {
       return;
     }
     if (action === 0) {
-      /* previous page (0.9.59: 循环翻页 wraps at the ends) */
-      if (this.currentPage > 0) {
+      /* previous page (0.9.59: 循环翻页 wraps at the ends); 0.9.74:
+       * double mode turns by view (pair), not by single page */
+      if (this.pageMode === 1 && this.scrollMode === 0) {
+        if (this.viewIndex > 0) {
+          this.seekToPage(this.viewToPage(this.viewIndex - 1));
+        } else if (this.loopPaging && this.viewCount() > 1) {
+          this.seekToPage(this.viewToPage(this.viewCount() - 1));
+        }
+      } else if (this.currentPage > 0) {
         this.seekToPage(this.currentPage - 1);
       } else if (this.loopPaging && this.totalPages > 1) {
         this.seekToPage(this.totalPages - 1);
       }
     } else if (action === 1) {
       /* next page */
-      if (this.totalPages > 0 && this.currentPage < this.totalPages - 1) {
+      if (this.pageMode === 1 && this.scrollMode === 0) {
+        if (this.viewIndex < this.viewCount() - 1) {
+          this.seekToPage(this.viewToPage(this.viewIndex + 1));
+        } else if (this.loopPaging && this.viewCount() > 1) {
+          this.seekToPage(0);
+        }
+      } else if (this.totalPages > 0 && this.currentPage < this.totalPages - 1) {
         this.seekToPage(this.currentPage + 1);
       } else if (this.loopPaging && this.totalPages > 1) {
         this.seekToPage(0);
@@ -5106,7 +6542,10 @@ struct Reader {
       || this.showSelNoteInput || this.showFileInfo || this.showPref
       || this.showTextReplace || this.showBookMenu || this.showNoteEdit
       || this.showPlPick || this.showAiIntro
-      || this.showBmList || this.showBmAdd || this.showBmSort;
+      || this.showBmList || this.showBmAdd || this.showBmSort
+      || this.showTts || this.showRsvp || this.showPageMode
+      || this.showReadingTools || this.drawMode || this.shapeMode
+      || this.showDict || this.showDictPick;
   }
 
   private onVolumeKey(keyCode: number): boolean {
@@ -5214,6 +6653,116 @@ struct Reader {
     }, 1500);
   }
 
+  @State showMetaEdit: boolean = false;
+  @State metaEditKey: string = '';
+  @State metaEditLabel: string = '';
+  @State metaEditValue: string = '';
+
+  private openMetaEdit(key: string, label: string, value: string): void {
+    this.metaEditKey = key;
+    this.metaEditLabel = label;
+    this.metaEditValue = value;
+    this.showMetaEdit = true;
+  }
+
+  /** P2: write one Info key back to the PDF via docOp 19 + atomic save. */
+  private async savePdfMeta(): Promise<void> {
+    const key: string = this.metaEditKey;
+    if (key.length === 0 || this.isRemote) {
+      return;
+    }
+    const tmp: string = this.documentPath + '.meta-tmp';
+    this.showMetaEdit = false;
+    try {
+      /* MuPDF's info keys are case-sensitive: 'info:Title', not 'info:title'. */
+      const nativeKey: Record<string, string> = {
+        'title': 'Title', 'author': 'Author', 'subject': 'Subject', 'keywords': 'Keywords'
+      };
+      const nk: string | undefined = nativeKey[key];
+      if (nk === undefined) {
+        return;
+      }
+      const body: string = JSON.stringify({ key: 'info:' + nk, value: this.metaEditValue });
+      const setOk: string | undefined = await this.docOp(19, body);
+      if (setOk === undefined) {
+        throw new Error('set meta failed');
+      }
+      const saveOk: string | undefined = await this.docOp(17, tmp);
+      if (saveOk === undefined) {
+        throw new Error('save failed');
+      }
+      fs.renameSync(tmp, this.documentPath);
+      await this.openFileInfo();
+      await this.syncRecentMetaFromPdf();
+      promptAction.showToast({ message: this.L($r('app.string.meta_saved')) });
+      tlog('meta_saved', 'key=' + key);
+      console.info('[Reader] PDF metadata saved: ' + key);
+    } catch (e) {
+      try { if (fs.accessSync(tmp)) { fs.unlinkSync(tmp); } } catch (ee) { /* ignore */ }
+      promptAction.showToast({ message: this.L($r('app.string.meta_save_failed')) });
+      console.error('[Reader] PDF metadata save failed');
+    }
+  }
+
+  /** Keep the shelf row in sync with the file metadata (title/author). */
+  private async syncRecentMetaFromPdf(): Promise<void> {
+    const path: string = this.logicalPath.length > 0 ? this.logicalPath : this.documentPath;
+    const rec: RecentBook | undefined = await getRecentBookForPath(getContext(this), path);
+    if (rec === undefined) {
+      return;
+    }
+    let title: string = rec.title;
+    let author: string = rec.author;
+    for (let i = 0; i < this.fiRows.length; i++) {
+      if (this.fiRows[i].key === 'title' && this.fiRows[i].value.length > 0) {
+        title = this.fiRows[i].value;
+      } else if (this.fiRows[i].key === 'author') {
+        author = this.fiRows[i].value;
+      }
+    }
+    const book: RecentBook = {
+      path: rec.path, title: title, page: rec.page, totalPages: rec.totalPages,
+      lastRead: rec.lastRead, star: rec.star, coverPath: '', author: author,
+      tags: rec.tags, series: rec.series, genre: rec.genre, status: rec.status,
+      starTime: rec.starTime
+    };
+    await saveRecentBook(getContext(this), book);
+  }
+
+  @Builder
+  buildMetaEditDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => { this.showMetaEdit = false; })
+      Column({ space: 10 }) {
+        Text(this.metaEditLabel)
+          .fontSize(15).fontWeight(FontWeight.Bold).fontColor('#333').width('100%')
+        TextInput({ text: this.metaEditValue })
+          .fontSize(14).height(40).width('100%').id('meta_edit_input')
+          .onChange((v: string) => { this.metaEditValue = v; })
+        Row({ space: 12 }) {
+          Blank()
+          Button($r('app.string.common_cancel'))
+            .fontSize(14).height(36)
+            .backgroundColor('#e0e0e0').fontColor('#333')
+            .onClick(() => { this.showMetaEdit = false; })
+          Button($r('app.string.common_save'))
+            .fontSize(14).height(36).id('meta_edit_save')
+            .backgroundColor('#1a6aa8').fontColor(Color.White)
+            .onClick(() => { this.savePdfMeta(); })
+        }
+        .width('100%')
+      }
+      .width('82%')
+      .padding(16)
+      .backgroundColor(Color.White)
+      .borderRadius(10)
+    }
+    .width('100%').height('100%')
+  }
+
   private async openFileInfo(): Promise<void> {
     const rows: FiRow[] = [];
     try {
@@ -5221,35 +6770,42 @@ struct Reader {
       const meta: Record<string, string> = {};
       const h: ESObject | undefined = this.dataSource.getDocHandle();
       if (h !== undefined) {
-        if (this.isRemote) {
-          try {
-            const j = await this.docOp(8);
-            if (j !== undefined) {
-              const info = JSON.parse(j) as Record<string, string>;
-              meta['title'] = info['title'] !== undefined ? String(info['title']) : '';
-              meta['author'] = info['author'] !== undefined ? String(info['author']) : '';
-              meta['subject'] = info['subject'] !== undefined ? String(info['subject']) : '';
-              meta['producer'] = info['producer'] !== undefined ? String(info['producer']) : '';
-              meta['creationDate'] = info['creationDate'] !== undefined ? String(info['creationDate']) : '';
-            }
-          } catch (_e) { /* ignore */ }
-        } else {
-          try {
+        /* P2: docOp 8 now returns keywords too; use it for remote and
+         * local so the editable rows have complete data. */
+        try {
+          const j = await this.docOp(8);
+          if (j !== undefined) {
+            const info = JSON.parse(j) as Record<string, string>;
+            meta['title'] = info['title'] !== undefined ? String(info['title']) : '';
+            meta['author'] = info['author'] !== undefined ? String(info['author']) : '';
+            meta['subject'] = info['subject'] !== undefined ? String(info['subject']) : '';
+            meta['keywords'] = info['keywords'] !== undefined ? String(info['keywords']) : '';
+            meta['producer'] = info['producer'] !== undefined ? String(info['producer']) : '';
+            meta['creationDate'] = info['creationDate'] !== undefined ? String(info['creationDate']) : '';
+          } else if (!this.isRemote) {
             const info: DocumentInfo = getDocumentInfo(h);
             meta['title'] = info.title !== undefined ? info.title : '';
             meta['author'] = info.author !== undefined ? info.author : '';
             meta['subject'] = info.subject !== undefined ? info.subject : '';
             meta['producer'] = info.producer !== undefined ? info.producer : '';
             meta['creationDate'] = info.creationDate !== undefined ? info.creationDate : '';
-          } catch (_e) { /* ignore */ }
+          }
+        } catch (_e) {
+          /* ignore */
         }
       }
       const cd = meta['creationDate'] || '';
       const yi = cd.search(/\d{4}/);
       const year = yi >= 0 ? cd.substring(yi, yi + 4) : '';
-      rows.push({ label: this.L($r('app.string.fi_label_title')), value: meta['title'] || this.docTitle });
-      rows.push({ label: this.L($r('app.string.fi_label_author')), value: meta['author'] });
-      rows.push({ label: this.L($r('app.string.fi_label_subject')), value: meta['subject'] });
+      const canEdit: boolean = !this.isRemote && fileExtOf(this.documentPath) === 'pdf';
+      rows.push({ label: this.L($r('app.string.fi_label_title')), value: meta['title'] || this.docTitle,
+        key: 'title', editable: canEdit });
+      rows.push({ label: this.L($r('app.string.fi_label_author')), value: meta['author'],
+        key: 'author', editable: canEdit });
+      rows.push({ label: this.L($r('app.string.fi_label_subject')), value: meta['subject'],
+        key: 'subject', editable: canEdit });
+      rows.push({ label: this.L($r('app.string.meta_edit_keywords')), value: meta['keywords'] || '',
+        key: 'keywords', editable: canEdit });
       rows.push({ label: this.L($r('app.string.fi_label_year')), value: year });
       rows.push({ label: this.L($r('app.string.fi_label_publisher')), value: meta['producer'] });
       rows.push({ label: this.L($r('app.string.fi_label_isbn')), value: '' });
@@ -5448,6 +7004,37 @@ struct Reader {
     }
   }
 
+  /** 0.9.75 P1: export the ORIGINAL book file (logicalPath first) to a
+   *  user-picked location; converted intermediates are never exported. */
+  private async exportCurrentBookToStorage(): Promise<void> {
+    const src: string = this.logicalPath.length > 0 ? this.logicalPath : this.documentPath;
+    console.info('[Reader] export book start: ' + src);
+    if (this.isRemote || src.startsWith('remote://') || src.length === 0) {
+      promptAction.showToast({ message: this.L($r('app.string.export_remote_unavailable')) });
+      return;
+    }
+    try {
+      if (!fs.accessSync(src)) {
+        promptAction.showToast({ message: this.L($r('app.string.export_remote_unavailable')) });
+        return;
+      }
+    } catch (e) {
+      promptAction.showToast({ message: this.L($r('app.string.export_remote_unavailable')) });
+      return;
+    }
+    const name: string = src.substring(src.lastIndexOf('/') + 1);
+    const uri: string = await exportBookToUser(getContext(this), src, name);
+    console.info('[Reader] export book result: ' + uri);
+    if (uri.length > 0) {
+      const short: string = uri.substring(uri.lastIndexOf('/') + 1);
+      promptAction.showToast({
+        message: this.L($r('app.string.export_done_fmt')).replace('%s', short)
+      });
+      tlog('book_exported', 'name=' + name);
+      console.info('[Reader] Exported book to: ' + uri);
+    }
+  }
+
   /** Android DialogsPlaylist parity: playlist picker for the current book. */
   private openPlPick(): void {
     const metas: PlaylistMeta[] = getAllPlaylists(getContext(this));
@@ -5607,6 +7194,7 @@ struct Reader {
           }
         }
       }
+      this.dataSource.setRotation(this.isReflow ? 0 : this.pageRotation);
       this.pageList = [];
       this.totalPages = this.dataSource.getPageCount();
       for (let i = 0; i < this.totalPages; i++) {
@@ -6414,13 +8002,16 @@ struct Reader {
         });
         console.info('[Reader] Sent selection to AiChat page');
       } else if (action === 7) {
-        /* 网络搜索(谷歌等): open the browser */
-        this.openWebSearch(this.selText);
+        /* 0.9.75 P1: in-app search engine panel. Capture the text BEFORE
+         * exitSelMode (it clears selText), then open the picker. */
+        this.dictText = this.selText;
         this.exitSelMode();
+        this.openDictPick(1);
       } else if (action === 8) {
-        /* 网络词典(牛津词典等): open youdao in the browser */
-        this.openWebDictionary(this.selText);
+        /* 0.9.75 P1: in-app web dictionary panel (Android dialogWebView) */
+        this.dictText = this.selText;
         this.exitSelMode();
+        this.openDictPick(0);
       }
     })
   }
@@ -6436,20 +8027,266 @@ struct Reader {
     }
   }
 
-  private openWebSearch(text: string): void {
-    if (text.trim().length === 0) {
-      promptAction.showToast({ message: $r('app.string.sel_none') });
+  /** 0.9.75 P1: choose a provider. kind 0 = dictionary, 1 = search engine.
+   *  With dictRemember the last used provider opens directly (Android
+   *  isRememberDictionary). */
+  private openDictPick(kind: number): void {
+    if (this.dictText.trim().length === 0) {
+      promptAction.showToast({ message: $r('app.string.dict_none_selected') });
       return;
     }
-    this.openExternal('https://www.google.com/search?q=' + encodeURIComponent(text));
+    this.dictPickKind = kind;
+    const list: DictProvider[] = [];
+    for (let i = 0; i < this.dictProviders.length; i++) {
+      const p: DictProvider = this.dictProviders[i];
+      if (!p.enabled) {
+        continue;
+      }
+      if (kind === 0 && p.kind !== DICT_KIND_DICT) {
+        continue;
+      }
+      if (kind === 1 && p.kind !== DICT_KIND_SEARCH) {
+        continue;
+      }
+      list.push(p);
+    }
+    if (list.length === 0) {
+      promptAction.showToast({ message: $r('app.string.dict_empty') });
+      return;
+    }
+    const lastId: string = this.dictLastId.length > 0 ? this.dictLastId : this.dictDefaultId;
+    if (this.dictRemember) {
+      const remembered: DictProvider | undefined = findDictProvider(list, lastId);
+      if (remembered !== undefined) {
+        this.openDictProvider(remembered);
+        return;
+      }
+    }
+    if (list.length === 1) {
+      this.openDictProvider(list[0]);
+      return;
+    }
+    this.dictPickItems = list;
+    this.showDictPick = true;
   }
 
-  private openWebDictionary(text: string): void {
-    if (text.trim().length === 0) {
-      promptAction.showToast({ message: $r('app.string.sel_none') });
+  /** Open/switch a provider inside the in-app WebView panel. */
+  private openDictProvider(p: DictProvider): void {
+    const url: string = formatDictUrl(p.url, this.dictText, this.dictFromLang, this.dictToLang);
+    this.dictTitle = p.name;
+    this.dictCurrentUrl = url;
+    this.dictError = '';
+    this.dictLoading = true;
+    this.dictLastId = p.id;
+    this.persistSettings();
+    if (this.showDict) {
+      /* the Web component stays alive: navigate without rebuilding it */
+      try {
+        this.dictWebCtl.loadUrl(url);
+      } catch (e) {
+        this.dictLoading = false;
+        this.dictError = this.L($r('app.string.dict_load_failed'));
+      }
+    } else {
+      /* fresh controller per panel session (a destroyed Web keeps its binding) */
+      this.dictWebCtl = new webview.WebviewController();
+      this.dictUrl = url;
+      this.showDict = true;
+    }
+    tlog('dict_open', 'id=' + p.id + ' name=' + p.name);
+    console.info('[Reader] Dict open: ' + p.name + ' -> ' + url);
+  }
+
+  private closeDict(): void {
+    this.showDict = false;
+    this.showDictPick = false;
+    this.dictUrl = '';
+    this.dictCurrentUrl = '';
+    this.dictError = '';
+    this.dictLoading = false;
+  }
+
+  /* ---- 0.9.76 P2: TTS replacement rules editor ---- */
+
+  private openRuleEdit(idx: number): void {
+    if (idx >= 0 && idx < this.ttsReplaceRules.length) {
+      const r: ReplaceRule = this.ttsReplaceRules[idx];
+      this.ruleEditIdx = idx;
+      this.ruleEditFrom = r.from;
+      this.ruleEditTo = r.to;
+      this.ruleEditRegex = r.regex;
+    } else {
+      this.ruleEditIdx = -1;
+      this.ruleEditFrom = '';
+      this.ruleEditTo = '';
+      this.ruleEditRegex = false;
+    }
+    this.ruleEditError = '';
+    this.showRuleEdit = true;
+  }
+
+  private saveRule(): void {
+    const from: string = this.ruleEditFrom.trim();
+    if (from.length === 0) {
+      this.ruleEditError = this.L($r('app.string.replace_rule_invalid'));
       return;
     }
-    this.openExternal('https://dict.youdao.com/result?word=' + encodeURIComponent(text) + '&lang=en');
+    if (this.ruleEditRegex && !isValidRegex(from)) {
+      this.ruleEditError = this.L($r('app.string.replace_rule_invalid'));
+      return;
+    }
+    const list: ReplaceRule[] = cloneRules(this.ttsReplaceRules);
+    if (this.ruleEditIdx >= 0 && this.ruleEditIdx < list.length) {
+      list[this.ruleEditIdx] = {
+        from: from, to: this.ruleEditTo, regex: this.ruleEditRegex, enabled: true
+      };
+    } else {
+      list.push({ from: from, to: this.ruleEditTo, regex: this.ruleEditRegex, enabled: true });
+    }
+    this.ttsReplaceRules = list;
+    this.showRuleEdit = false;
+    this.persistSettings();
+    tlog('tts_replace_saved', 'n=' + list.length);
+  }
+
+  private deleteRule(idx: number): void {
+    if (idx < 0 || idx >= this.ttsReplaceRules.length) {
+      return;
+    }
+    const list: ReplaceRule[] = [];
+    for (let i = 0; i < this.ttsReplaceRules.length; i++) {
+      if (i !== idx) {
+        list.push(this.ttsReplaceRules[i]);
+      }
+    }
+    this.ttsReplaceRules = list;
+    this.persistSettings();
+  }
+
+  private toggleRule(idx: number, on: boolean): void {
+    if (idx < 0 || idx >= this.ttsReplaceRules.length) {
+      return;
+    }
+    const list: ReplaceRule[] = cloneRules(this.ttsReplaceRules);
+    list[idx].enabled = on;
+    this.ttsReplaceRules = list;
+    this.persistSettings();
+  }
+
+  private resetTtsRules(): void {
+    this.ttsReplaceRules = cloneRules(DEFAULT_TTS_RULES);
+    this.persistSettings();
+    promptAction.showToast({ message: this.L($r('app.string.replace_reset')) });
+  }
+
+  /** Export rules in the Android TTS-RegEx.txt format via the save picker. */
+  private async exportReplaceRules(): Promise<void> {
+    try {
+      const ctx = getContext(this);
+      const dv = new picker.DocumentViewPicker(ctx);
+      const opt = new picker.DocumentSaveOptions();
+      opt.newFileNames = ['TTS-RegEx.txt'];
+      const uris: string[] = await dv.save(opt);
+      if (uris.length === 0) {
+        return;
+      }
+      const body: string = exportRulesText(this.ttsReplaceRules);
+      const f = fs.openSync(uris[0], fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+      try {
+        fs.writeSync(f.fd, body);
+      } finally {
+        fs.closeSync(f);
+      }
+      promptAction.showToast({ message: this.L($r('app.string.replace_exported')) });
+    } catch (e) {
+      console.error('[Reader] export replace rules failed');
+    }
+  }
+
+  /** Import one TTS-RegEx.txt and append its usable rules. */
+  private async importReplaceRules(): Promise<void> {
+    try {
+      const ctx = getContext(this);
+      const dv = new picker.DocumentViewPicker(ctx);
+      const opt = new picker.DocumentSelectOptions();
+      opt.fileSuffixFilters = ['TXT|txt'];
+      opt.maxSelectNumber = 1;
+      const uris: string[] = await dv.select(opt);
+      if (uris.length === 0) {
+        return;
+      }
+      const tmp: string = ctx.cacheDir + '/tts-regex-import.txt';
+      const src = fs.openSync(uris[0], fs.OpenMode.READ_ONLY);
+      try {
+        fs.copyFileSync(src.fd, tmp);
+      } finally {
+        fs.closeSync(src);
+      }
+      const text: string = fs.readTextSync(tmp);
+      try { fs.unlinkSync(tmp); } catch (e) { /* ignore */ }
+      const res = importRulesText(text);
+      const list: ReplaceRule[] = cloneRules(this.ttsReplaceRules);
+      for (let i = 0; i < res.rules.length; i++) {
+        list.push(res.rules[i]);
+      }
+      this.ttsReplaceRules = list;
+      this.persistSettings();
+      promptAction.showToast({
+        message: this.L($r('app.string.replace_imported'))
+          .replace('%d', String(res.rules.length)).replace('%d', String(res.skipped))
+      });
+    } catch (e) {
+      console.error('[Reader] import replace rules failed');
+    }
+  }
+
+  @Builder
+  buildRuleEditDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => { this.showRuleEdit = false; })
+      Column({ space: 10 }) {
+        Text(this.ruleEditIdx >= 0 ? $r('app.string.replace_edit_rule')
+          : $r('app.string.replace_add_rule'))
+          .fontSize(15).fontWeight(FontWeight.Bold).fontColor('#333').width('100%')
+        TextInput({ text: this.ruleEditFrom, placeholder: $r('app.string.replace_rule_from') })
+          .fontSize(13).height(38).width('100%').id('tts_rule_from')
+          .onChange((v: string) => { this.ruleEditFrom = v; })
+        TextInput({ text: this.ruleEditTo, placeholder: $r('app.string.replace_rule_to') })
+          .fontSize(13).height(38).width('100%').id('tts_rule_to')
+          .onChange((v: string) => { this.ruleEditTo = v; })
+        Row({ space: 8 }) {
+          Checkbox({ name: 'chk_rule_regex', group: 'ttsrule' })
+            .select(this.ruleEditRegex)
+            .selectedColor('#1a6aa8')
+            .onChange((v: boolean) => { this.ruleEditRegex = v; })
+          Text($r('app.string.replace_rule_regex')).fontSize(12).fontColor('#333')
+        }
+        .width('100%')
+        if (this.ruleEditError.length > 0) {
+          Text(this.ruleEditError).fontSize(11).fontColor('#E05252').width('100%')
+        }
+        Row({ space: 12 }) {
+          Blank()
+          Button($r('app.string.common_cancel'))
+            .fontSize(14).height(36)
+            .backgroundColor('#e0e0e0').fontColor('#333')
+            .onClick(() => { this.showRuleEdit = false; })
+          Button($r('app.string.common_save'))
+            .fontSize(14).height(36).id('tts_rule_save')
+            .backgroundColor('#1a6aa8').fontColor(Color.White)
+            .onClick(() => { this.saveRule(); })
+        }
+        .width('100%')
+      }
+      .width('82%')
+      .padding(16)
+      .backgroundColor(Color.White)
+      .borderRadius(10)
+    }
+    .width('100%').height('100%')
   }
 
   /** System share sheet for the selected text; clipboard fallback. */
@@ -6493,7 +8330,7 @@ struct Reader {
   }
 
   @Builder
-  prefCheckRow(label: Resource, get: () => boolean, onTap: () => void) {
+  prefCheckRow(label: Resource, get: () => boolean, onTap: () => void, rowId: string = '') {
     Row({ space: 8 }) {
       Text(get() ? '☑' : '☐')
         .fontSize(17).fontColor(get() ? '#1a6aa8' : '#999999')
@@ -6506,6 +8343,7 @@ struct Reader {
         })
     }
     .width('100%').height(32)
+    .id(rowId)
   }
 
   @Builder
@@ -6650,6 +8488,38 @@ struct Reader {
           Column({ space: 12 }) {
             if (this.prefTab === 0) {
               this.prefLinkRow($r('app.string.pf_orientation'), (): string => { return this.orientName(); }, (): void => { this.cycleOrientation(); })
+              this.prefLinkRow($r('app.string.page_rotate_content'), (): string => {
+                return this.pageRotation + '°';
+              }, (): void => {
+                this.cyclePageRotation();
+              })
+              /* 0.9.74 P0: contrast + background image (Android visual prefs) */
+              this.prefSliderRow($r('app.string.menu_contrast'), 0, 100, 5,
+                (): number => { return this.contrastLevel; }, (v: number): void => {
+                  this.contrastLevel = Math.round(v);
+                  this.persistSettings();
+                }, '')
+              Row({ space: 8 }) {
+                Text($r('app.string.reader_bgimage')).fontSize(13).fontColor('#333').layoutWeight(1)
+                Button($r('app.string.reader_bgimage_on')).fontSize(12).height(30)
+                  .onClick(() => {
+                    this.pickBgImage();
+                  })
+                Button($r('app.string.reader_bg_clear')).fontSize(12).height(30)
+                  .backgroundColor('#e57373').fontColor(Color.White)
+                  .onClick(() => {
+                    this.bgImagePath = '';
+                    this.bgImageAlpha = 0;
+                    this.persistSettings();
+                  })
+              }
+              .width('100%').height(34)
+              .id('pf_bg_image')
+              this.prefSliderRow($r('app.string.reader_bg_alpha'), 0, 100, 5,
+                (): number => { return this.bgImageAlpha; }, (v: number): void => {
+                  this.bgImageAlpha = Math.round(v);
+                  this.persistSettings();
+                }, '%')
               /* 字体大小 (dedicated row: CI id hooks on the -/+ buttons) */
               Row({ space: 6 }) {
                 Text($r('app.string.set_font_size')).fontSize(13).fontColor('#333').layoutWeight(1)
@@ -7024,6 +8894,13 @@ struct Reader {
               }, '')
             }
             if (this.prefTab === 3) {
+              /* 0.9.74 P0: keep the screen on while reading */
+              this.prefCheckRow($r('app.string.reader_keep_screen'),
+                (): boolean => { return this.keepScreenOn; }, (): void => {
+                  this.keepScreenOn = !this.keepScreenOn;
+                  this.applyKeepScreenOn(this.keepScreenOn);
+                  this.persistSettings();
+                }, 'reader_keep_screen')
               this.prefLinkRow($r('app.string.pf_left_side'), (): string => { return this.actionName(this.tapLeftAction); }, (): void => {
                 this.tapLeftAction = (this.tapLeftAction + 1) % 8;
                 this.persistSettings();
@@ -7422,6 +9299,15 @@ struct Reader {
                   .fontSize(14).fontColor('#222')
                   .width('100%')
                   .padding({ left: 14, right: 14, top: 6, bottom: 6 })
+                  .decoration(r.editable === true
+                    ? { type: TextDecorationType.Underline, color: '#1a6aa8' }
+                    : { type: TextDecorationType.None, color: Color.Transparent })
+                  .id(r.key !== undefined ? 'meta_edit_' + r.key : '')
+                  .onClick(() => {
+                    if (r.editable === true && r.key !== undefined) {
+                      this.openMetaEdit(r.key, r.label, r.value);
+                    }
+                  })
               }
               .width('100%')
             }, (r: FiRow) => r.label)
@@ -7472,7 +9358,7 @@ struct Reader {
   /* ===== 0.9.60 builders: book menu / note editor / playlist picker / AI intro ===== */
 
   @Builder
-  bmRow(label: Resource, onTap: () => void) {
+  bmRow(label: Resource, onTap: () => void, rowId: string = '') {
     Row() {
       Text(label)
         .fontSize(15).fontColor('#333')
@@ -7481,9 +9367,136 @@ struct Reader {
     .width('100%')
     .height(44)
     .padding({ left: 16, right: 16 })
+    .id(rowId)
     .onClick(() => {
       onTap();
     })
+  }
+
+  /* ---- 0.9.75 P1: in-app web dictionary panel (Android dialogWebView) ---- */
+  @Builder
+  buildDictPanel() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.closeDict();
+        })
+      Column() {
+        Row({ space: 10 }) {
+          Text(this.dictTitle)
+            .fontSize(16).fontColor('#333').layoutWeight(1).maxLines(1)
+          Image($r('app.media.ic_globe'))
+            .width(20).height(20).fillColor('#00897B')
+            .onClick(() => {
+              this.openExternal(this.dictCurrentUrl.length > 0 ? this.dictCurrentUrl : this.dictUrl);
+            })
+          Text('\u27F3').fontSize(18).fontColor('#00897B')
+            .onClick(() => {
+              this.dictLoading = true;
+              this.dictError = '';
+              try {
+                this.dictWebCtl.refresh();
+              } catch (e) {
+                this.dictLoading = false;
+                this.dictError = this.L($r('app.string.dict_load_failed'));
+              }
+            })
+          Image($r('app.media.ic_close'))
+            .width(20).height(20).fillColor('#888')
+            .onClick(() => {
+              this.closeDict();
+            })
+        }
+        .width('100%').height(44).padding({ left: 12, right: 12 })
+
+        if (this.dictLoading) {
+          Progress({ value: 30, total: 100, type: ProgressType.Ring })
+            .width(24).height(24)
+        }
+        if (this.dictError.length > 0) {
+          Text(this.dictError)
+            .fontSize(12).fontColor('#e57373')
+            .padding({ left: 12, right: 12, top: 2, bottom: 2 })
+            .width('100%')
+        }
+
+        Web({ src: this.dictUrl, controller: this.dictWebCtl })
+          .width('100%').layoutWeight(1)
+          .javaScriptAccess(true)
+          .domStorageAccess(true)
+          .fileAccess(false)
+          .imageAccess(true)
+          .onlineImageAccess(true)
+          .mixedMode(MixedMode.All)
+          .onPageEnd(() => {
+            this.dictLoading = false;
+          })
+          .onErrorReceive((event: OnErrorReceiveEvent) => {
+            this.dictLoading = false;
+            this.dictError = this.L($r('app.string.dict_load_failed'));
+          })
+      }
+      .width('94%').height('82%')
+      .backgroundColor(Color.White)
+      .borderRadius(10)
+      .clip(true)
+    }
+    .width('100%').height('100%')
+  }
+
+  @Builder
+  buildDictPickDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showDictPick = false;
+        })
+      Column() {
+        Text(this.dictPickKind === 0
+          ? $r('app.string.dict_choose') : $r('app.string.dict_choose_search'))
+          .fontSize(16).fontWeight(FontWeight.Bold).fontColor('#333')
+          .width('100%').padding(12)
+        Scroll() {
+          Column() {
+            ForEach(this.dictPickItems, (p: DictProvider) => {
+              Row({ space: 10 }) {
+                Image($r('app.media.ic_globe'))
+                  .width(20).height(20).fillColor('#00897B')
+                Text(p.name)
+                  .fontSize(15).fontColor('#333').layoutWeight(1)
+              }
+              .width('100%').height(46).padding({ left: 14, right: 14 })
+              .onClick(() => {
+                this.showDictPick = false;
+                this.openDictProvider(p);
+              })
+            }, (p: DictProvider) => 'dp_' + p.id)
+          }
+          .width('100%')
+        }
+        .width('100%')
+        .constraintSize({ maxHeight: 320 })
+        Row({ space: 10 }) {
+          Text($r('app.string.dict_manage_hint'))
+            .fontSize(11).fontColor('#888').layoutWeight(1)
+          Text($r('app.string.common_close'))
+            .fontSize(13).fontColor('#00897B')
+            .onClick(() => {
+              this.showDictPick = false;
+            })
+        }
+        .width('100%').padding(12)
+      }
+      .width('80%')
+      .backgroundColor(Color.White)
+      .borderRadius(10)
+      .clip(true)
+    }
+    .width('100%').height('100%')
   }
 
   @Builder
@@ -7496,7 +9509,31 @@ struct Reader {
           this.showBookMenu = false;
         })
 
-      Column() {
+      Scroll() {
+        Column() {
+        /* 0.9.74 P0 entries (Android reader UI parity) */
+        this.bmRow($r('app.string.menu_tts'), (): void => {
+          this.showBookMenu = false;
+          this.openTtsPanel();
+        }, 'reader_btn_tts')
+        this.bmRow($r('app.string.menu_thumbs'), (): void => {
+          this.showBookMenu = false;
+          this.openThumbs();
+        }, 'reader_btn_thumbs')
+        this.bmRow($r('app.string.reader_tools'), (): void => {
+          this.showBookMenu = false;
+          this.showReadingTools = true;
+        }, 'reader_btn_tools')
+        if (!this.isRemote && fileExtOf(this.documentPath) === 'pdf') {
+          this.bmRow($r('app.string.reader_save_annotation'), (): void => {
+            this.showBookMenu = false;
+            this.flushAnnotationSave(true);
+          }, 'reader_save_annotation')
+        }
+        this.bmRow($r('app.string.menu_history'), (): void => {
+          this.showBookMenu = false;
+          this.popPageHistory();
+        }, 'reader_btn_history')
         this.bmRow(this.scrollMode === 0 ? $r('app.string.bm_mode_book') : $r('app.string.bm_mode_scroll'), (): void => {
           this.showBookMenu = false;
           this.toggleScrollMode();
@@ -7524,6 +9561,10 @@ struct Reader {
           this.showBookMenu = false;
           this.sendBookFile();
         })
+        this.bmRow($r('app.string.export_to_storage'), (): void => {
+          this.showBookMenu = false;
+          this.exportCurrentBookToStorage();
+        }, 'reader_export_book')
         this.bmRow($r('app.string.bm_playlist'), (): void => {
           this.showBookMenu = false;
           this.openPlPick();
@@ -7538,16 +9579,298 @@ struct Reader {
           this.showBookMenu = false;
           this.showRewardAd();
         })
+        if (fileExtOf(this.logicalPath.length > 0 ? this.logicalPath : this.documentPath) === 'pdf'
+          && !this.documentPath.startsWith('remote://')) {
+          /* 0.9.73: PDF -> reflowable EPUB (local files only) */
+          Row() {
+            Text('重排为 EPUB')
+              .fontSize(15).fontColor('#333')
+              .layoutWeight(1)
+          }
+          .width('100%')
+          .height(44)
+          .padding({ left: 16, right: 16 })
+          .id('reader_btn_reflow')
+          .onClick(() => {
+            this.showBookMenu = false;
+            this.reflowPdfToEpub();
+          })
+        }
         this.bmRow($r('app.string.bm_file_info'), (): void => {
           this.showBookMenu = false;
           this.openFileInfo();
           this.showFileInfo = true;
         })
       }
-      .width('78%')
+      .width('100%')
       .padding({ top: 8, bottom: 8 })
       .backgroundColor(Color.White)
       .borderRadius(8)
+      .clip(true)
+      }
+      .width('78%')
+      .height('72%')
+      .align(Alignment.Center)
+      .scrollBar(BarState.Auto)
+    }
+    .width('100%').height('100%')
+  }
+
+  /* ---- 0.9.74 P0: page layout dialog (Android onModeChange parity) ---- */
+  @Builder
+  pageModeRow(rowId: string, label: string, active: boolean, action: () => void) {
+    Row({ space: 8 }) {
+      Text(active ? '✓' : '')
+        .fontSize(14).fontColor('#1a6aa8').width(18)
+      Text(label)
+        .fontSize(15).fontColor('#333').layoutWeight(1)
+    }
+    .width('100%').height(44)
+    .padding({ left: 16, right: 16 })
+    .id(rowId)
+    .onClick(() => {
+      action();
+    })
+  }
+
+  @Builder
+  buildPageModeDialog() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showPageMode = false;
+        })
+      Column() {
+        Text($r('app.string.page_mode_title'))
+          .fontSize(16).fontWeight(FontWeight.Bold)
+          .margin({ top: 12, bottom: 4 })
+        this.pageModeRow('reader_page_mode_single', this.L($r('app.string.page_single')),
+          this.pageMode === 0 && !this.pageSplit, (): void => this.setPageMode(0))
+        this.pageModeRow('reader_page_mode_two', this.L($r('app.string.page_double')),
+          this.pageMode === 1 && !this.coverDouble, (): void => this.setPageMode(1))
+        this.pageModeRow('reader_page_mode_cover', this.L($r('app.string.page_double_cover')),
+          this.pageMode === 1 && this.coverDouble, (): void => this.setPageMode(2))
+        this.pageModeRow('reader_page_mode_half', this.L($r('app.string.page_half')),
+          this.pageSplit, (): void => this.setPageMode(3))
+        /* P2: inline (not pageModeRow) so the degree label re-renders on
+         * every tap - by-value @Builder params are not reactive in ArkUI. */
+        Row({ space: 8 }) {
+          Text('').fontSize(14).width(18)
+          Text(this.L($r('app.string.page_rotate_content')) + ' · ' + this.pageRotation + '°')
+            .fontSize(15).fontColor('#333').layoutWeight(1)
+        }
+        .width('100%').height(44)
+        .padding({ left: 16, right: 16 })
+        .id('reader_btn_rotate_content')
+        .onClick(() => {
+          this.cyclePageRotation();
+        })
+        this.pageModeRow('reader_page_mode_rotate',
+          this.L($r('app.string.page_rotate')) + ' · ' + this.orientName(),
+          false, (): void => this.setPageMode(4))
+      }
+      .width('72%')
+      .padding({ top: 4, bottom: 12 })
+      .backgroundColor(Color.White)
+      .borderRadius(10)
+      .clip(true)
+    }
+    .width('100%').height('100%')
+  }
+
+  /* ---- 0.9.74 P0: 阅读工具 (auto-flip / auto-scroll / contrast / bg /
+   * ink / thumbs / history / save annotations) ---- */
+  @Builder
+  toolsCheckRow(rowId: string, label: Resource, get: () => boolean, onTap: () => void) {
+    Row({ space: 8 }) {
+      Text(get() ? '☑' : '☐')
+        .fontSize(17).fontColor(get() ? '#1a6aa8' : '#999999')
+      Text(label).fontSize(14).fontColor('#333').layoutWeight(1)
+    }
+    .width('100%').height(40)
+    .padding({ left: 16, right: 16 })
+    .id(rowId)
+    .onClick(() => {
+      onTap();
+    })
+  }
+
+  @Builder
+  toolsSliderRow(rowId: string, label: string, min: number, max: number, step: number,
+    get: () => number, set: (v: number) => void, suffix: string) {
+    Row({ space: 6 }) {
+      Text(label).fontSize(13).fontColor('#333').width(96).maxLines(2)
+      Text(`${get()}${suffix}`)
+        .fontSize(12).fontColor('#555').width(40).textAlign(TextAlign.Center)
+      Slider({ value: get(), min: min, max: max, step: step })
+        .layoutWeight(1).height(24)
+        .selectedColor('#3949AB').trackColor('#c5cae9').blockColor('#3949AB')
+        .onChange((value: number, mode: SliderChangeMode) => {
+          if (mode === SliderChangeMode.End || mode === SliderChangeMode.Click) {
+            set(Math.max(min, Math.min(max, value)));
+          }
+        })
+    }
+    .width('100%').height(36)
+    .padding({ left: 16, right: 16 })
+    .id(rowId)
+  }
+
+  @Builder
+  buildReadingTools() {
+    Stack({ alignContent: Alignment.Center }) {
+      Column()
+        .width('100%').height('100%')
+        .backgroundColor('#66000000')
+        .onClick(() => {
+          this.showReadingTools = false;
+        })
+      Scroll() {
+        Column({ space: 2 }) {
+          Text($r('app.string.reader_tools'))
+            .fontSize(16).fontWeight(FontWeight.Bold)
+            .margin({ top: 12, bottom: 6 })
+          this.toolsCheckRow('reader_tools_autoflip', $r('app.string.reader_autoflip'),
+            (): boolean => this.autoFlip, (): void => {
+              this.toggleAutoFlip();
+              this.persistSettings();
+            })
+          this.toolsSliderRow('reader_tools_autoflip_interval', '翻页间隔', 1, 10, 1,
+            (): number => this.autoFlipInterval, (v: number): void => {
+              this.autoFlipInterval = Math.round(v);
+              if (this.autoFlip) {
+                this.startAutoFlip();
+              }
+              this.persistSettings();
+            }, 's')
+          this.toolsCheckRow('reader_tools_autoscroll', $r('app.string.reader_autoscroll'),
+            (): boolean => this.autoScroll, (): void => {
+              this.toggleAutoScroll();
+              this.persistSettings();
+            })
+          this.toolsSliderRow('reader_tools_autoscroll_speed', '滚动速度', 2, 10, 2,
+            (): number => this.autoScrollSpeed, (v: number): void => {
+              this.autoScrollSpeed = Math.round(v);
+              this.persistSettings();
+            }, 'px')
+          this.toolsSliderRow('reader_tools_contrast', this.L($r('app.string.menu_contrast')),
+            0, 100, 5, (): number => this.contrastLevel, (v: number): void => {
+              this.contrastLevel = Math.round(v);
+              this.reflowVersion++;
+              this.persistSettings();
+            }, '')
+          Row({ space: 8 }) {
+            Text($r('app.string.reader_bgimage')).fontSize(13).fontColor('#333').layoutWeight(1)
+            Button($r('app.string.reader_bgimage_on')).fontSize(12).height(30)
+              .onClick(() => {
+                this.pickBgImage();
+              })
+            Button($r('app.string.reader_bg_clear')).fontSize(12).height(30)
+              .backgroundColor('#e57373').fontColor(Color.White)
+              .onClick(() => {
+                this.bgImagePath = '';
+                this.bgImageAlpha = 0;
+                this.persistSettings();
+              })
+          }
+          .width('100%').height(38)
+          .padding({ left: 16, right: 16 })
+          .id('reader_tools_bg')
+          this.toolsSliderRow('reader_tools_bg_alpha', '背景透明度', 0, 100, 5,
+            (): number => this.bgImageAlpha, (v: number): void => {
+              this.bgImageAlpha = Math.round(v);
+              this.persistSettings();
+            }, '%')
+          this.toolsCheckRow('reader_tools_ink', $r('app.string.ann_ink'),
+            (): boolean => this.drawMode, (): void => {
+              this.toggleDrawMode();
+            })
+          Row({ space: 10 }) {
+            Text('颜色').fontSize(13).fontColor('#333')
+            ForEach(['#000000', '#e53935', '#1e88e5', '#43a047', '#fb8c00'], (c: string) => {
+              Column()
+                .width(22).height(22).borderRadius(11)
+                .backgroundColor(c)
+                .border({ width: this.drawColor === c ? 3 : 1, color: this.drawColor === c ? '#1a6aa8' : '#bbbbbb' })
+                .onClick(() => {
+                  this.drawColor = c;
+                })
+            }, (c: string) => c)
+            Blank()
+          }
+          .width('100%').height(32)
+          .padding({ left: 16, right: 16 })
+          this.toolsSliderRow('reader_tools_ink_width', '线宽', 1, 8, 1,
+            (): number => this.drawWidth, (v: number): void => {
+              this.drawWidth = Math.round(v);
+            }, 'px')
+          /* A2: shape kind chips (share the ink color/width above) */
+          Row({ space: 8 }) {
+            Text($r('app.string.ann_shape')).fontSize(13).fontColor('#333').width(64)
+            ForEach([0, 1, 2, 3, 4], (k: number) => {
+              Text(SHAPE_KIND_GLYPHS[k])
+                .fontSize(14).width(34).height(30).textAlign(TextAlign.Center)
+                .border({ width: this.shapeKind === k ? 2 : 1,
+                  color: this.shapeKind === k ? '#1a6aa8' : '#bbbbbb' })
+                .borderRadius(4)
+                .id('reader_shape_kind_' + k)
+                .onClick(() => {
+                  this.setShapeKind(k);
+                })
+            }, (k: number) => `sk_${k}`)
+            Blank()
+          }
+          .width('100%').height(38)
+          .padding({ left: 16, right: 16 })
+          Row({ space: 8 }) {
+            Text($r('app.string.ann_stamp_name')).fontSize(13).fontColor('#333').width(64)
+            Text(this.stampName).fontSize(12).fontColor('#1a6aa8').layoutWeight(1)
+              .id('reader_stamp_name')
+              .onClick(() => {
+                const i: number = STAMP_NAMES.indexOf(this.stampName);
+                this.stampName = STAMP_NAMES[(i + 1) % STAMP_NAMES.length];
+                if (this.shapeKind === 0) {
+                  this.setShapeKind(4);
+                }
+              })
+          }
+          .width('100%').height(32)
+          .padding({ left: 16, right: 16 })
+          Row({ space: 8 }) {
+            Button($r('app.string.menu_thumbs')).fontSize(12).height(32)
+              .onClick(() => {
+                this.showReadingTools = false;
+                this.openThumbs();
+              })
+            Button($r('app.string.menu_history')).fontSize(12).height(32)
+              .onClick(() => {
+                this.showReadingTools = false;
+                this.popPageHistory();
+              })
+            Button($r('app.string.reader_save_annotation')).fontSize(12).height(32)
+              .backgroundColor('#2a7').fontColor(Color.White)
+              .onClick(() => {
+                this.flushAnnotationSave(true);
+              })
+          }
+          .width('100%').height(40)
+          .padding({ left: 16, right: 16 })
+          Button($r('app.string.common_close'))
+            .fontSize(13).height(36).width('86%').margin({ top: 6, bottom: 10 })
+            .backgroundColor('#f0f0f0').fontColor('#555')
+            .onClick(() => {
+              this.showReadingTools = false;
+            })
+        }
+        .width('100%')
+        .padding({ top: 4, bottom: 8 })
+      }
+      .width('86%')
+      .height('78%')
+      .backgroundColor(Color.White)
+      .borderRadius(10)
       .clip(true)
     }
     .width('100%').height('100%')
@@ -7736,25 +10059,50 @@ struct Reader {
               LazyForEach(this.dataSource, (pageIdx: number) => {
                 if (this.pageMode === 1) {
                   /* double-page: each swiper page shows a pair */
-                  DoublePageRenderer({ pageIndex: pageIdx, dataSource: this.dataSource, nightInvert: this.nightMode })
+                  DoublePageRenderer({
+                    pageIndex: pageIdx,
+                    dataSource: this.dataSource,
+                    nightInvert: this.nightMode,
+                    coverDouble: this.coverDouble,
+                    rotationDeg: this.pageRotation,
+                    contrastLevel: this.contrastLevel,
+                    leftAnnotations: this.annotations,
+                    rightAnnotations: this.rightAnnotations,
+                    searchHitPage: this.searchHitPage,
+                    searchHits: this.searchHits,
+                    biMode: this.pdfBiMode,
+                    onRendered: (p: number, ok: boolean): void => { this.releaseFirstPaint('render'); }
+                  })
                 } else if (this.pageSplit) {
                   /* Round 5: page split — one wide page shown as two halves side by side */
                   Row() {
                     PageRenderer({
                       pageIndex: pageIdx,
                       dataSource: this.dataSource,
+                      currentPage: this.currentPage,
+                      searchHitPage: this.searchHitPage,
+                      searchHits: this.searchHits,
+                      annotations: this.annotations,
+                      selPreview: this.selPreview,
                       onRendered: (p: number, ok: boolean): void => { this.releaseFirstPaint('render'); },
                       cropRect: SPLIT_LEFT,
                       contrastLevel: this.contrastLevel,
-                      nightInvert: this.nightMode
+                      nightInvert: this.nightMode,
+                      rotationDeg: this.pageRotation
                     }).layoutWeight(1)
                     PageRenderer({
                       pageIndex: pageIdx,
                       dataSource: this.dataSource,
+                      currentPage: this.currentPage,
+                      searchHitPage: this.searchHitPage,
+                      searchHits: this.searchHits,
+                      annotations: this.annotations,
+                      selPreview: this.selPreview,
                       onRendered: (p: number, ok: boolean): void => { this.releaseFirstPaint('render'); },
                       cropRect: SPLIT_RIGHT,
                       contrastLevel: this.contrastLevel,
-                      nightInvert: this.nightMode
+                      nightInvert: this.nightMode,
+                      rotationDeg: this.pageRotation
                     }).layoutWeight(1)
                   }
                   .width('100%').height('100%')
@@ -7778,28 +10126,56 @@ struct Reader {
                     annotations: this.annotations,
                     selPreview: this.selPreview,
                     contrastLevel: this.contrastLevel,
-                    nightInvert: this.nightMode
+                    nightInvert: this.nightMode,
+                    rotationDeg: this.pageRotation,
+                    drawEnabled: this.drawMode && pageIdx === this.currentPage,
+                    drawColor: this.drawColor,
+                    drawWidth: this.drawWidth,
+                    onInkStroke: (p: number, pts: TextRect[]): void => {
+                      this.commitInk(p, pts);
+                    },
+                    shapeEnabled: this.shapeMode && pageIdx === this.currentPage,
+                    shapeKind: this.shapeKind,
+                    stampName: this.stampName,
+                    onShapeCommit: (p: number, k: number, x0: number, y0: number,
+                      x1: number, y1: number): void => {
+                      this.commitShape(p, k, x0, y0, x1, y1);
+                    },
+                    viewZoom: this.viewZoom,
+                    zoomEpoch: this.zoomEpoch,
+                    onContentPinchEnd: (s: number): void => {
+                      if (!this.zoomAvailable()) {
+                        return;
+                      }
+                      const nz: number = s > 1.05 ? this.viewZoom * 1.25
+                        : (s < 0.95 ? this.viewZoom / 1.25 : this.viewZoom);
+                      this.viewZoom = Math.min(MAX_VIEW_ZOOM, Math.max(1, nz));
+                      this.commitViewZoom();
+                    },
+                    onContentDoubleTap: (): void => {
+                      this.doubleTapFit();
+                    }
                   })
                 }
-              }, (item: number) => `${item}_${this.zoomLevel}_${this.nightMode}_${this.pageMode}_${this.reflowVersion}_${this.pageSplit}_${this.contrastLevel}_${this.renderEpoch}`)
+              }, (item: number) => `${item}_${this.zoomLevel}_${this.nightMode}_${this.pageMode}_${this.reflowVersion}_${this.pageSplit}_${this.contrastLevel}_${this.coverDouble}_${this.renderEpoch}_${this.viewZoom.toFixed(2)}_${this.zoomEpoch}`)
             }
-            .index(this.rtlEnabled ? (this.totalPages - 1 - this.currentPage) : this.currentPage)
+            .index(this.rtlEnabled ? (this.viewCount() - 1 - this.viewIndex) : this.viewIndex)
             .width('100%').height('100%')
             .loop(false).indicator(false).autoPlay(false)
-            .disableSwipe(this.inputLocked)
+            .disableSwipe(this.inputLocked || this.drawMode || this.shapeMode || this.zoomActive())
             .cachedCount(1)
             .onChange((index: number) => {
               /* 0.9.65: un-mirror the physical index — .index() above binds
                * the RTL mirrored position, so the raw callback must be
                * mapped back before it becomes currentPage, or the first
                * swipe desyncs the binding */
-              this.onPageChanged(this.rtlEnabled ? this.totalPages - 1 - index : index);
+              this.onViewChanged(this.rtlEnabled ? this.viewCount() - 1 - index : index);
             })
 
             /* Pinch gesture for zoom */
             Column()
               .width('100%').height('100%')
-              .hitTestBehavior(this.zonesDisabled() ? HitTestMode.None : HitTestMode.Default)
+              .hitTestBehavior((this.zonesDisabled() || this.zoomActive()) ? HitTestMode.None : HitTestMode.Default)
               .gesture(
                 GestureGroup(GestureMode.Parallel,
                   PinchGesture({ fingers: 2 })
@@ -7825,7 +10201,7 @@ struct Reader {
                * pinch layer's no-op tap and never fired. */
               .position({ x: 0, y: 0 })
               .backgroundColor(Color.Transparent)
-              .hitTestBehavior(this.zonesDisabled() ? HitTestMode.None : HitTestMode.Default)
+              .hitTestBehavior((this.zonesDisabled() || this.zoomActive()) ? HitTestMode.None : HitTestMode.Default)
               .onClick(() => {
                 this.onTapZoneAction(this.tapLeftAction);
               })
@@ -7838,7 +10214,7 @@ struct Reader {
                * sat centered); explicit percent position works. */
               .position({ x: `${(1 - this.edgeRatio()) * 100}%`, y: 0 })
               .backgroundColor(Color.Transparent)
-              .hitTestBehavior(this.zonesDisabled() ? HitTestMode.None : HitTestMode.Default)
+              .hitTestBehavior((this.zonesDisabled() || this.zoomActive()) ? HitTestMode.None : HitTestMode.Default)
               .onClick(() => {
                 this.onTapZoneAction(this.tapRightAction);
               })
@@ -7850,7 +10226,7 @@ struct Reader {
                * not rely on Stack alignment — see the left/right zone fix). */
               .position({ x: `${this.edgeRatio() * 100}%`, y: 0 })
               .backgroundColor(Color.Transparent)
-              .hitTestBehavior(this.zonesDisabled() ? HitTestMode.None : HitTestMode.Default)
+              .hitTestBehavior((this.zonesDisabled() || this.zoomActive()) ? HitTestMode.None : HitTestMode.Default)
               .gesture(
                 GestureGroup(GestureMode.Exclusive,
                   TapGesture({ count: 2 })
@@ -7879,13 +10255,21 @@ struct Reader {
                     if (this.longTapActionPref === 3) {
                       return;
                     }
-                    this.loadTextRects();
-                    this.parseSelLines();
-                    this.selMode = true;
-                    if (event !== undefined && event.fingerList.length > 0) {
-                      this.setSelAnchor(event.fingerList[0].globalX, event.fingerList[0].globalY, true);
-                    }
-                    console.info(`[Reader] Text selection activated on page ${this.currentPage}`);
+                    /* 0.9.75: wait for the text rects before parsing/anchoring —
+                     * the old fire-and-forget call made the FIRST long-press
+                     * select nothing on every fresh page. */
+                    const gx: number = event !== undefined && event.fingerList.length > 0
+                      ? event.fingerList[0].globalX : 0;
+                    const gy: number = event !== undefined && event.fingerList.length > 0
+                      ? event.fingerList[0].globalY : 0;
+                    this.loadTextRects().then(() => {
+                      this.parseSelLines();
+                      this.selMode = true;
+                      if (gx > 0 && gy > 0) {
+                        this.setSelAnchor(gx, gy, true);
+                      }
+                      console.info(`[Reader] Text selection activated on page ${this.currentPage}`);
+                    });
                   }),
                   TapGesture({ count: 1 })
                     .onAction(() => {
@@ -7946,6 +10330,18 @@ struct Reader {
                   )
                 )
             }
+
+            /* A1: floating reset chip while zoomed (tap = back to fit) */
+            if (this.zoomActive() && this.scrollMode === 0 && !this.isReflow) {
+              Button(`${Math.round(this.viewZoom * 100)}%`)
+                .id('reader_zoom_fit')
+                .fontSize(12).height(30).padding({ left: 10, right: 10 })
+                .backgroundColor('#66000000').fontColor(Color.White)
+                .position({ x: '78%', y: '88%' })
+                .onClick(() => {
+                  this.resetViewZoom();
+                })
+            }
           }
           .width('100%').height('100%')
           .onAreaChange((oldArea: Area, newArea: Area) => {
@@ -7966,9 +10362,14 @@ struct Reader {
                     pageIndex: pageIdx,
                     dataSource: this.dataSource,
                     currentPage: this.currentPage,
+                    searchHitPage: this.searchHitPage,
+                    searchHits: this.searchHits,
+                    annotations: this.annotations,
+                    selPreview: this.selPreview,
                     onRendered: (p: number, ok: boolean): void => { this.releaseFirstPaint('render'); },
                     contrastLevel: this.contrastLevel,
                     nightInvert: this.nightMode,
+                    rotationDeg: this.pageRotation,
                     biOverlays: this.pdfBiParas,
                     biMode: this.pdfBiMode,
                     biFlash: this.pdfBiFlash,
@@ -8053,7 +10454,7 @@ struct Reader {
               .width('100%').height(`${this.edgeRatio() * 100}%`)
               .position({ x: 0, y: 0 })
               .backgroundColor(Color.Transparent)
-              .hitTestBehavior(this.zonesDisabled() ? HitTestMode.None : HitTestMode.Default)
+              .hitTestBehavior((this.zonesDisabled() || this.zoomActive()) ? HitTestMode.None : HitTestMode.Default)
               .onClick(() => {
                 this.onTapZoneAction(this.tapTopAction);
               })
@@ -8065,7 +10466,7 @@ struct Reader {
                * explicit percent position is the dump-proven mechanism here. */
               .position({ x: 0, y: `${(1 - this.edgeRatio()) * 100}%` })
               .backgroundColor(Color.Transparent)
-              .hitTestBehavior(this.zonesDisabled() ? HitTestMode.None : HitTestMode.Default)
+              .hitTestBehavior((this.zonesDisabled() || this.zoomActive()) ? HitTestMode.None : HitTestMode.Default)
               .onClick(() => {
                 this.onTapZoneAction(this.tapBottomAction);
               })
@@ -8191,7 +10592,10 @@ struct Reader {
               .width(22).height(22).fillColor(Color.White)
               .id('reader_btn_close')
               .onClick(() => {
-                router.back();
+                /* 0.9.74: never lose the last annotation edits */
+                this.flushAnnotationSave(false).finally(() => {
+                  router.back();
+                });
                 console.info('[Reader] Close reader');
               })
           }
@@ -8284,7 +10688,7 @@ struct Reader {
          * 搜索/选择/书签开关/目录/触摸锁定/书籍菜单; the extra keys moved to
          * the book menu (TTS/缩略图/历史/滚动模式) */
         if (this.barsVisible && !this.isFullscreen) {
-          Row({ space: 22 }) {
+          Row({ space: 18 }) {
             Image($r('app.media.ic_rdr_search'))
               .width(22).height(22).fillColor(Color.White)
               .id('reader_btn_search')
@@ -8316,6 +10720,14 @@ struct Reader {
               .onClick(() => {
                 this.showToc = true;
                 console.info('[Reader] TOC opened (bottom bar)');
+              })
+
+            Image($r('app.media.ic_two_pages'))
+              .width(22).height(22).fillColor(Color.White)
+              .id('reader_btn_page_mode')
+              .onClick(() => {
+                this.showPageMode = true;
+                console.info('[Reader] Page mode dialog opened');
               })
 
             Image(this.inputLocked ? $r('app.media.ic_rdr_lock') : $r('app.media.ic_rdr_lock_open'))
@@ -8446,6 +10858,28 @@ struct Reader {
             .width('100%')
             .padding({ left: 14, right: 14, bottom: 6 })
 
+            /* A2: shape shortcuts (selection rect / diagonal / start point) */
+            Row({ space: 6 }) {
+              Button($r('app.string.ann_square'))
+                .fontSize(11).height(30).layoutWeight(1).padding({ left: 0, right: 0 })
+                .backgroundColor('#d32f2f').fontColor(Color.White)
+                .onClick(() => this.applySelShape(1))
+              Button($r('app.string.ann_circle'))
+                .fontSize(11).height(30).layoutWeight(1).padding({ left: 0, right: 0 })
+                .backgroundColor('#1e88e5').fontColor(Color.White)
+                .onClick(() => this.applySelShape(2))
+              Button($r('app.string.ann_line'))
+                .fontSize(11).height(30).layoutWeight(1).padding({ left: 0, right: 0 })
+                .backgroundColor('#43a047').fontColor(Color.White)
+                .onClick(() => this.applySelShape(3))
+              Button($r('app.string.ann_stamp'))
+                .fontSize(11).height(30).layoutWeight(1).padding({ left: 0, right: 0 })
+                .backgroundColor('#e53935').fontColor(Color.White)
+                .onClick(() => this.applySelShape(4))
+            }
+            .width('100%')
+            .padding({ left: 14, right: 14, bottom: 6 })
+
             if (this.showSelNoteInput) {
               Row({ space: 8 }) {
                 TextInput({ text: this.selNoteInput, placeholder: $r('app.string.sel_note_hint') })
@@ -8509,7 +10943,7 @@ struct Reader {
             Button('A-')
               .fontSize(14).height(36).width(50)
               .onClick(() => this.zoomOut())
-            Text(`${Math.round(this.zoomLevel * 100)}%`)
+            Text(`${Math.round(this.zoomLevel * this.viewZoom * 100)}%`)
               .fontSize(14).fontColor('#333').width(50).textAlign(TextAlign.Center)
             Button('A+')
               .fontSize(14).height(36).width(50)
@@ -8811,18 +11245,6 @@ struct Reader {
               })
           }
 
-          /* 0.9.73: PDF -> reflowable EPUB (local files only) */
-          if (fileExtOf(this.logicalPath.length > 0 ? this.logicalPath : this.documentPath) === 'pdf'
-            && !this.documentPath.startsWith('remote://')) {
-            Button('重排为 EPUB').id('reader_btn_reflow')
-              .fontSize(13).height(36)
-              .backgroundColor('#26a69a').fontColor(Color.White)
-              .onClick(() => {
-                this.showMenu = false;
-                this.reflowPdfToEpub();
-              })
-          }
-
           // File info (sprint G6)
           Button($r('app.string.reader_file_info'))
             .fontSize(13).height(36)
@@ -8855,59 +11277,13 @@ struct Reader {
         }
       }
 
-      if (this.showTextReplace) {
-        Stack({ alignContent: Alignment.Center }) {
-          Column()
-            .width('100%').height('100%')
-            .backgroundColor('#66000000')
-            .onClick(() => { this.showTextReplace = false; })
-
-          Column({ space: 12 }) {
-            Text($r('app.string.repl_title'))
-              .fontSize(15).fontWeight(FontWeight.Bold)
-
-            TextInput({ placeholder: $r('app.string.repl_find_placeholder') })
-              .fontSize(13).height(36)
-              .onChange((v: string) => { this.replaceFrom = v; })
-
-            TextInput({ placeholder: $r('app.string.repl_replace') })
-              .fontSize(13).height(36)
-              .onChange((v: string) => { this.replaceTo = v; })
-
-            Row({ space: 8 }) {
-              Button($r('app.string.common_apply'))
-                .fontSize(12).height(32).layoutWeight(1)
-                .backgroundColor('#2a7').fontColor(Color.White)
-                .onClick(() => {
-                  /* Apply text replacement via CSS content or post-processing */
-                  console.info(`[Reader] Text replace: '${this.replaceFrom}' -> '${this.replaceTo}'`);
-                  this.showTextReplace = false;
-                })
-              Row() {
-                Button($r('app.string.repl_export'))
-                  .fontSize(12).height(30)
-                  .onClick(() => { this.exportTtsText(); })
-              }.width('90%').margin({ top: 8 })
-
-              Button($r('app.string.common_close'))
-                .fontSize(12).height(32).layoutWeight(1)
-                .backgroundColor('#e0e0e0').fontColor('#333')
-                .onClick(() => { this.showTextReplace = false; })
-            }
-
-            Text($r('app.string.repl_hint'))
-              .fontSize(10).fontColor('#999')
-          }
-          .width('80%')
-          .padding(20)
-          .backgroundColor(Color.White)
-          .borderRadius(12)
-        }
-      }
-
       /* 0.9.61: file info (Android FileInformationDialog parity) */
       if (this.showFileInfo) {
         this.buildFileInfoDialog()
+      }
+
+      if (this.showMetaEdit) {
+        this.buildMetaEditDialog()
       }
 
       /* TOC sidebar (slides in from right) */
@@ -9089,6 +11465,14 @@ struct Reader {
                 .fontSize(13).fontColor(this.thm())
                 .onClick(() => {
                   this.openAnnPanel();
+                })
+              Button($r('app.string.reader_save_annotation'))
+                .fontSize(12).height(28)
+                .backgroundColor(this.annotationDirty ? '#2a7' : '#b0bec5')
+                .fontColor(Color.White)
+                .id('reader_save_annotation')
+                .onClick(() => {
+                  this.flushAnnotationSave(true);
                 })
             }
             .width('100%')
@@ -9287,6 +11671,14 @@ struct Reader {
         .width('100%').height('100%')
       }
 
+      /* 0.9.75 P1: in-app web dictionary (selection menu action 7/8) */
+      if (this.showDict) {
+        this.buildDictPanel()
+      }
+      if (this.showDictPick) {
+        this.buildDictPickDialog()
+      }
+
       /* Hidden ArkWeb host exposing speechSynthesis for TTS (sprint D) */
       Web({ src: $rawfile('tts.html'), controller: this.webController })
         .width(1).height(1)
@@ -9383,6 +11775,63 @@ struct Reader {
                   .fontSize(11).fontColor('#777').width(36)
               }
 
+              /* 0.9.74: voice + language pickers */
+              Row({ space: 8 }) {
+                Text($r('app.string.reader_tts_voice'))
+                  .fontSize(13).fontColor('#555').width(64)
+                Text(this.ttsVoiceLabel())
+                  .fontSize(12).fontColor('#1a6aa8').layoutWeight(1).maxLines(1)
+                  .id('reader_tts_voice')
+                  .onClick(() => {
+                    const n: number = this.ttsVoiceLangs.length;
+                    if (n === 0) {
+                      promptAction.showToast({ message: '系统未提供可选音色' });
+                      return;
+                    }
+                    this.ttsVoiceIndex = (this.ttsVoiceIndex + 1) % n;
+                    this.persistSettings();
+                    tlog('tts_voice', 'idx=' + this.ttsVoiceIndex);
+                  })
+              }
+              Row({ space: 8 }) {
+                Text($r('app.string.reader_tts_lang'))
+                  .fontSize(13).fontColor('#555').width(64)
+                Text(this.ttsLangLabel())
+                  .fontSize(12).fontColor('#1a6aa8').layoutWeight(1)
+                  .id('reader_tts_lang')
+                  .onClick(() => {
+                    const i: number = TTS_LANGS.indexOf(this.ttsLang);
+                    this.ttsLang = TTS_LANGS[(i + 1) % TTS_LANGS.length];
+                    this.persistSettings();
+                    tlog('tts_lang', 'lang=' + this.ttsLang);
+                  })
+              }
+
+              Row({ space: 8 }) {
+                Text($r('app.string.replace_tts_tab'))
+                  .fontSize(13).fontColor('#555').width(64)
+                Text(this.ttsReplaceEnabled
+                  ? $r('app.string.remote_state_on') : $r('app.string.remote_state_off'))
+                  .fontSize(12).fontColor('#1a6aa8').layoutWeight(1)
+                  .id('tts_replace_entry')
+                  .onClick(() => {
+                    this.showTextReplace = true;
+                  })
+              }
+
+              /* A3: sleep timer (click cycles off → 5 → 15 → 30 → 60 → 120 → off) */
+              Row({ space: 8 }) {
+                Text($r('app.string.tts_sleep'))
+                  .fontSize(13).fontColor('#555').width(64)
+                Text(this.ttsSleepValue())
+                  .fontSize(12).fontColor('#1a6aa8').layoutWeight(1)
+                  .id('tts_sleep_value')
+                  .onClick(() => {
+                    const i: number = TTS_SLEEP_CHOICES.indexOf(this.ttsSleepMin);
+                    this.applyTtsSleep(TTS_SLEEP_CHOICES[(i + 1) % TTS_SLEEP_CHOICES.length]);
+                  })
+              }
+
               Row({ space: 8 }) {
                 Button($r('app.string.tts_switch_rsvp'))
                   .fontSize(12).height(36)
@@ -9407,6 +11856,95 @@ struct Reader {
           .borderRadius(12)
           .shadow({ radius: 16, color: '#40000000', offsetX: 0, offsetY: 4 })
         }
+      }
+
+      /* P2 z-order move: replace/rules dialogs above the TTS panel */
+      if (this.showTextReplace) {
+        Stack({ alignContent: Alignment.Center }) {
+          Column()
+            .width('100%').height('100%')
+            .backgroundColor('#66000000')
+            .onClick(() => { this.showTextReplace = false; })
+          Column({ space: 8 }) {
+            Row({ space: 8 }) {
+              Text($r('app.string.replace_tts_tab'))
+                .fontSize(15).fontWeight(FontWeight.Bold).fontColor('#333').layoutWeight(1)
+              Checkbox({ name: 'chk_tts_replace', group: 'ttsreplace' })
+                .select(this.ttsReplaceEnabled)
+                .selectedColor('#1a6aa8')
+                .onChange((v: boolean) => {
+                  this.ttsReplaceEnabled = v;
+                  this.persistSettings();
+                })
+              Text($r('app.string.replace_reset'))
+                .fontSize(12).fontColor('#1a6aa8').onClick(() => { this.resetTtsRules(); })
+            }
+            .width('100%')
+
+            Scroll() {
+              Column({ space: 2 }) {
+                ForEach(this.ttsReplaceRules, (r: ReplaceRule, idx: number) => {
+                  Row({ space: 6 }) {
+                    Checkbox({ name: 'chk_rule_' + idx, group: 'ttsrules' })
+                      .select(r.enabled)
+                      .selectedColor('#1a6aa8')
+                      .onChange((v: boolean) => { this.toggleRule(idx, v); })
+                    Column({ space: 1 }) {
+                      Text(r.from + ' → ' + r.to)
+                        .fontSize(12).fontColor('#333').maxLines(1)
+                      if (r.regex) {
+                        Text('RegExp').fontSize(9).fontColor('#999')
+                      }
+                    }
+                    .layoutWeight(1).alignItems(HorizontalAlign.Start)
+                    Text($r('app.string.dict_edit'))
+                      .fontSize(11).fontColor('#1a6aa8')
+                      .onClick(() => { this.openRuleEdit(idx); })
+                    Text($r('app.string.dict_delete'))
+                      .fontSize(11).fontColor('#E05252')
+                      .onClick(() => { this.deleteRule(idx); })
+                  }
+                  .width('100%').padding({ top: 6, bottom: 6 })
+                }, (r: ReplaceRule, idx: number) => idx + '_' + r.from + '_' + r.enabled)
+              }
+              .width('100%')
+            }
+            .width('100%')
+            .constraintSize({ maxHeight: 300 })
+
+            Row({ space: 8 }) {
+              Button($r('app.string.replace_add_rule'))
+                .fontSize(12).height(34).id('tts_rule_add')
+                .backgroundColor('#1a6aa8').fontColor(Color.White)
+                .onClick(() => { this.openRuleEdit(-1); })
+              Button($r('app.string.replace_import'))
+                .fontSize(12).height(34)
+                .backgroundColor('#e0e0e0').fontColor('#333')
+                .onClick(() => { this.importReplaceRules(); })
+              Button($r('app.string.replace_export'))
+                .fontSize(12).height(34)
+                .backgroundColor('#e0e0e0').fontColor('#333')
+                .onClick(() => { this.exportReplaceRules(); })
+            }
+            .width('100%')
+
+            Text($r('app.string.replace_rule_hint'))
+              .fontSize(10).fontColor('#999').width('100%')
+            Button($r('app.string.common_close'))
+              .fontSize(12).height(32).width('100%')
+              .backgroundColor('#f0f0f0').fontColor('#555')
+              .onClick(() => { this.showTextReplace = false; })
+          }
+          .width('86%')
+          .padding(16)
+          .backgroundColor(Color.White)
+          .borderRadius(10)
+        }
+        .width('100%').height('100%')
+      }
+
+      if (this.showRuleEdit) {
+        this.buildRuleEditDialog()
       }
 
       /* Speed reading RSVP panel (modal) */
@@ -9509,8 +12047,18 @@ struct Reader {
       }
 
       /* 0.9.60 (Android ShareDialog parity): bottom-bar ⋮ book menu */
+      if (this.showPageMode) {
+        this.buildPageModeDialog()
+      }
+      if (this.showReadingTools) {
+        this.buildReadingTools()
+      }
       if (this.showBookMenu) {
         this.buildBookMenuDialog()
+      }
+      /* B3: share panel */
+      if (this.showShare) {
+        this.buildShareDialog()
       }
       /* 0.9.60 (Android NoteEditDialog parity): bottom-bar ✏ note editor */
       if (this.showNoteEdit) {
@@ -9561,6 +12109,15 @@ struct Reader {
           Text(this.reflowMsg.length > 0 ? this.reflowMsg : this.nativeConvertMsg)
             .fontSize(13).fontColor(Color.White).textAlign(TextAlign.Center)
             .maxLines(3)
+          if (this.reflowMsg.length > 0) {
+            Button($r('app.string.reflow_cancel'))
+              .fontSize(12).height(32).id('reader_btn_reflow_cancel')
+              .backgroundColor('#33ffffff').fontColor(Color.White)
+              .onClick(() => {
+                this.reflowCancelled = true;
+                this.reflowMsg = this.L($r('app.string.reflow_cancelled'));
+              })
+          }
         }
         .justifyContent(FlexAlign.Center)
         .width('100%').height('100%')

@@ -149,3 +149,54 @@ export function addToPlaylist(ctx: Context, name: string, bookPath: string): boo
   updatePlaylist(ctx, name, items);
   return true;
 }
+
+/* ---- 0.9.75 P1: backup payload (name -> ordered book paths) ---- */
+
+/** All user playlists as a JSON-friendly map (virtual '.' lists excluded). */
+export function exportPlaylistsPayload(ctx: Context): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  const metas: PlaylistMeta[] = getAllPlaylists(ctx);
+  for (let i = 0; i < metas.length; i++) {
+    const name: string = metas[i].name;
+    if (name.startsWith('.')) {
+      continue;
+    }
+    out[name] = getPlaylistItems(ctx, name);
+  }
+  return out;
+}
+
+/** Restore playlists; replace=true also deletes user lists absent from the payload. */
+export function importPlaylistsPayload(ctx: Context, payload: Record<string, string[]>,
+  replace: boolean): void {
+  try {
+    ensureDir(ctx);
+    const names: string[] = Object.keys(payload);
+    if (replace) {
+      const metas: PlaylistMeta[] = getAllPlaylists(ctx);
+      for (let i = 0; i < metas.length; i++) {
+        const n: string = metas[i].name;
+        if (!n.startsWith('.') && names.indexOf(n) < 0) {
+          try {
+            fs.unlinkSync(playlistPath(ctx, n));
+          } catch (e) {
+            /* best effort */
+          }
+        }
+      }
+    }
+    for (let i = 0; i < names.length; i++) {
+      const n: string = validName(names[i]);
+      if (n.length === 0) {
+        continue;
+      }
+      const items: string[] = payload[names[i]];
+      if (Array.isArray(items)) {
+        updatePlaylist(ctx, n, items as string[]);
+      }
+    }
+    console.info('[Playlists] import payload: ' + names.length + ' lists (replace=' + replace + ')');
+  } catch (e) {
+    console.error('[Playlists] import payload failed');
+  }
+}

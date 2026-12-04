@@ -42,7 +42,7 @@ export interface BmAnchor {
 
 const PREF_NAME = 'librera_bookmarks';
 const KEY_BOOKMARKS = 'bookmarks';
-const MAX_BOOKMARKS = 200;
+const MAX_BOOKMARKS = 2000;
 /* ---- 0.9.39: bookmark deletion tombstones (Android WebDavSyncer dk parity) ----
  * A user deletion records bookName → creationKey(ms) → deleteTime(ms) so the
  * WebDAV interop sync can propagate it inside the per-book info "dk" map and
@@ -291,5 +291,59 @@ export async function replaceBookmarks(ctx: Context, list: Bookmark[]): Promise<
     console.info(`[Bookmarks] Restored ${trimmed.length} bookmarks from backup`);
   } catch (e) {
     console.error('[Bookmarks] replaceBookmarks failed');
+  }
+}
+
+/** 0.9.75 P1: drop tombstones that would suppress just-restored bookmarks
+ *  (keyed by book base name + creation ms, Android dk semantics). */
+export async function clearBookmarkTombstonesFor(ctx: Context,
+  list: Bookmark[]): Promise<void> {
+  if (list.length === 0) {
+    return;
+  }
+  try {
+    const prefs = await getPrefs(ctx);
+    const json: string = await prefs.get(KEY_DK, '{}') as string;
+    const dk = JSON.parse(json) as Record<string, Record<string, number>>;
+    const drop: Record<string, Record<string, boolean>> = {};
+    for (let i = 0; i < list.length; i++) {
+      const bn: string = baseNameOf(list[i].path);
+      const ms: number = Date.parse(list[i].date);
+      if (ms > 0) {
+        let m: Record<string, boolean> | undefined = drop[bn];
+        if (m === undefined) {
+          const fresh: Record<string, boolean> = {};
+          drop[bn] = fresh;
+          m = fresh;
+        }
+        m['' + ms] = true;
+      }
+    }
+    const names: string[] = Object.keys(dk);
+    const out: Record<string, Record<string, number>> = {};
+    let changed = false;
+    for (let i = 0; i < names.length; i++) {
+      const name: string = names[i];
+      const m = dk[name];
+      const kept: Record<string, number> = {};
+      const keys: string[] = Object.keys(m);
+      const drops: Record<string, boolean> | undefined = drop[name];
+      for (let j = 0; j < keys.length; j++) {
+        if (drops !== undefined && drops[keys[j]] === true) {
+          changed = true;
+          continue;
+        }
+        kept[keys[j]] = m[keys[j]];
+      }
+      if (Object.keys(kept).length > 0) {
+        out[name] = kept;
+      }
+    }
+    if (changed) {
+      await prefs.put(KEY_DK, JSON.stringify(out));
+      await prefs.flush();
+    }
+  } catch (e) {
+    console.error('[Bookmarks] tombstone cleanup failed');
   }
 }

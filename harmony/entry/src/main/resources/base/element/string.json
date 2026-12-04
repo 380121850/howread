@@ -3479,6 +3479,614 @@
     {
       "name": "bm_cfg_share",
       "value": "Share"
+    },
+    {
+      "name": "page_mode_title",
+      "value": "Page layout"
+    },
+    {
+      "name": "page_double_cover",
+      "value": "Cover, Two Pages"
+    },
+    {
+      "name": "page_half",
+      "value": "Half-Page"
+    },
+    {
+      "name": "page_rotate",
+      "value": "Rotate"
+    },
+    {
+      "name": "reader_tools",
+      "value": "Reading tools"
+    },
+    {
+      "name": "reader_save_annotation",
+      "value": "Save annotations"
+    },
+    {
+      "name": "reader_tts",
+      "value": "Read aloud"
+    },
+    {
+      "name": "reader_tts_voice",
+      "value": "Voice"
+    },
+    {
+      "name": "reader_tts_lang",
+      "value": "Language"
+    },
+    {
+      "name": "reader_keep_screen",
+      "value": "Keep screen on while reading"
+    },
+    {
+      "name": "reader_bg_clear",
+      "value": "Clear background"
+    },
+    {
+      "name": "reader_bg_alpha",
+      "value": "Background opacity"
+    },
+    {
+      "name": "perm_download_reason",
+      "value": "Used to save downloaded books to the public Downloads folder"
+    },
+    {
+      "name": "set_download_location",
+      "value": "Download location"
+    },
+    {
+      "name": "set_dl_private",
+      "value": "App private folder"
+    },
+    {
+      "name": "set_dl_public",
+      "value": "Public Downloads (tablet/PC only)"
+    },
+    {
+      "name": "set_dl_ask",
+      "value": "Ask after each download"
+    },
+    {
+      "name": "set_dl_public_unsupported",
+      "value": "This device cannot write the public Downloads folder; use \"Export to phone storage\""
+    },
+    {
+      "name": "set_dl_current_path",
+      "value": "Current path"
+    },
+    {
+      "name": "export_to_storage",
+      "value": "Export to phone storage"
+    },
+    {
+      "name": "export_remote_unavailable",
+      "value": "Download this book locally first"
+    },
+    {
+      "name": "export_done_fmt",
+      "value": "Saved to: %s"
+    },
+    {
+      "name": "export_library_zip",
+      "value": "Export library as ZIP"
+    },
+    {
+      "name": "export_library_empty",
+      "value": "The library has no downloaded book files yet"
+    },
+    {
+      "name": "storage_migrating",
+      "value": "Organizing library…"
+    },
+    {
+      "name": "storage_migrate_done_fmt",
+      "value": "Moved %d books to the persistent library"
+    },
+    {
+      "name": "backup_include_secrets",
+      "value": "Include API keys and server passwords (plain text)"
+    },
+    {
+      "name": "backup_secrets_warn",
+      "value": "API keys, server and sync passwords in the backup are plain text. Keep the file in a private place."
+    },
+    {
+      "name": "backup_contents",
+      "value": "Backup contents: settings / library & tags / bookmarks & notes / playlists / reading stats / AI config / servers / sync config"
+    },
+    {
+      "name": "backup_restored_items_fmt",
+      "value": "Restored: %d books, %d bookmarks, %d notes, %d playlists"
+    },
+    {
+      "name": "backup_too_new",
+      "value": "This backup was made by a newer version. Please update the app first."
+    },
+    {
+      "name": "set_webdict",
+      "value": "Web dictionary"
+    },
+    {
+      "name": "dict_default",
+      "value": "Default dictionary"
+    },
+    {
+      "name": "dict_remember",
+      "value": "Remember the last dictionary (open directly without asking)"
+    },
+    {
+      "name": "dict_from_lang",
+      "value": "From language"
+    },
+    {
+      "name": "dict_to_lang",
+      "value": "To language"
+    },
+    {
+      "name": "dict_add",
+      "value": "Add dictionary"
+    },
+    {
+      "name": "dict_add_search",
+      "value": "Add search engine"
+    },
+    {
+      "name": "dict_list",
+      "value": "Dictionaries"
+    },
+    {
+      "name": "dict_search_list",
+      "value": "Search engines"
+    },
+    {
+      "name": "dict_name",
+      "value": "Name"
+    },
+    {
+      "name": "dict_url",
+      "value": "URL (%s = selected text)"
+    },
+    {
+      "name": "dict_url_rule",
+      "value": "Use %s for the selected text: 1 = text, 2 = source language + text, 3 = source language + target language + text"
+    },
+    {
+      "name": "dict_invalid_url",
+      "value": "The URL must start with http(s):// and contain 1-3 %s placeholders"
+    },
+    {
+      "name": "dict_name_empty",
+      "value": "Please enter a name"
+    },
+    {
+      "name": "dict_duplicate_name",
+      "value": "An entry with this name already exists"
+    },
+    {
+      "name": "dict_choose",
+      "value": "Choose dictionary"
+    },
+    {
+      "name": "dict_choose_search",
+      "value": "Choose search engine"
+    },
+    {
+      "name": "dict_manage",
+      "value": "Manage dictionaries…"
+    },
+    {
+      "name": "dict_manage_hint",
+      "value": "Manage dictionaries in Settings -> General -> Web dictionary"
+    },
+    {
+      "name": "dict_load_failed",
+      "value": "Failed to load the page. Check the network or the URL."
+    },
+    {
+      "name": "dict_open_browser",
+      "value": "Open in browser"
+    },
+    {
+      "name": "dict_none_selected",
+      "value": "Select some text first"
+    },
+    {
+      "name": "dict_restore_default",
+      "value": "Restore defaults"
+    },
+    {
+      "name": "dict_empty",
+      "value": "No dictionary is enabled. Add one in Settings -> General -> Web dictionary."
+    },
+    {
+      "name": "dict_edit",
+      "value": "Edit"
+    },
+    {
+      "name": "dict_delete",
+      "value": "Delete"
+    },
+    {
+      "name": "dict_builtin",
+      "value": "Built-in"
+    },
+    {
+      "name": "dict_saved",
+      "value": "Saved"
+    },
+    {
+      "name": "import_failed",
+      "value": "Import failed"
+    },
+    {
+      "name": "opds_search_hint",
+      "value": "Search catalog"
+    },
+    {
+      "name": "opds_search_title",
+      "value": "Search"
+    },
+    {
+      "name": "opds_next_page",
+      "value": "Next page"
+    },
+    {
+      "name": "opds_login_title",
+      "value": "Sign in to catalog"
+    },
+    {
+      "name": "opds_login_user",
+      "value": "Username"
+    },
+    {
+      "name": "opds_login_pass",
+      "value": "Password"
+    },
+    {
+      "name": "opds_login_remember",
+      "value": "Remember on this device"
+    },
+    {
+      "name": "opds_auth_failed",
+      "value": "Authentication failed"
+    },
+    {
+      "name": "opds_conn_failed",
+      "value": "Connection failed. Check the network."
+    },
+    {
+      "name": "opds_trust_cert",
+      "value": "Trust self-signed certificate"
+    },
+    {
+      "name": "opds_no_permission",
+      "value": "No permission (403)"
+    },
+    {
+      "name": "opds_not_found",
+      "value": "Catalog not found (404)"
+    },
+    {
+      "name": "opds_http_failed",
+      "value": "Server error: %d"
+    },
+    {
+      "name": "opds_download_failed",
+      "value": "Download failed: %d"
+    },
+    {
+      "name": "opds_downloaded",
+      "value": "Downloaded: %s"
+    },
+    {
+      "name": "opds_items_fmt",
+      "value": "%d items"
+    },
+    {
+      "name": "opds_downloading_fmt",
+      "value": "Downloading %s…"
+    },
+    {
+      "name": "reflow_progress",
+      "value": "Reflowing page %d/%d…"
+    },
+    {
+      "name": "reflow_packing",
+      "value": "Packing EPUB…"
+    },
+    {
+      "name": "reflow_cancel",
+      "value": "Cancel"
+    },
+    {
+      "name": "reflow_cancelled",
+      "value": "Reflow cancelled"
+    },
+    {
+      "name": "reflow_truncated",
+      "value": "Only the first %d pages were reflowed"
+    },
+    {
+      "name": "reflow_failed",
+      "value": "Reflow failed: %s"
+    },
+    {
+      "name": "reflow_done",
+      "value": "Reflowed EPUB opened"
+    },
+    {
+      "name": "reflow_scan_hint",
+      "value": "Scanned pages have no text layer; the reflow keeps them as images"
+    },
+    {
+      "name": "page_rotate_content",
+      "value": "Page rotation"
+    },
+    {
+      "name": "page_rotate_unsupported",
+      "value": "Page rotation only works for fixed-layout books in single-page mode"
+    },
+    {
+      "name": "meta_edit_title",
+      "value": "Edit book info"
+    },
+    {
+      "name": "meta_edit_author",
+      "value": "Author"
+    },
+    {
+      "name": "meta_edit_subject",
+      "value": "Subject"
+    },
+    {
+      "name": "meta_edit_keywords",
+      "value": "Keywords"
+    },
+    {
+      "name": "meta_edit_series",
+      "value": "Series"
+    },
+    {
+      "name": "meta_edit_tags",
+      "value": "Tags (comma separated)"
+    },
+    {
+      "name": "meta_edit_genre",
+      "value": "Genre"
+    },
+    {
+      "name": "meta_edit_hint",
+      "value": "Shelf display only; the book file is not modified"
+    },
+    {
+      "name": "meta_saved",
+      "value": "Saved"
+    },
+    {
+      "name": "meta_save_failed",
+      "value": "Save failed; the original file is unchanged"
+    },
+    {
+      "name": "replace_tts_tab",
+      "value": "Reading replacement"
+    },
+    {
+      "name": "replace_rule_from",
+      "value": "Find"
+    },
+    {
+      "name": "replace_rule_to",
+      "value": "Replace with"
+    },
+    {
+      "name": "replace_rule_regex",
+      "value": "Regular expression"
+    },
+    {
+      "name": "replace_rule_invalid",
+      "value": "Invalid rule (empty or bad regex)"
+    },
+    {
+      "name": "replace_add_rule",
+      "value": "+ Add rule"
+    },
+    {
+      "name": "replace_edit_rule",
+      "value": "Edit rule"
+    },
+    {
+      "name": "replace_import",
+      "value": "Import"
+    },
+    {
+      "name": "replace_export",
+      "value": "Export"
+    },
+    {
+      "name": "replace_reset",
+      "value": "Reset"
+    },
+    {
+      "name": "replace_rule_hint",
+      "value": "Rules are applied to spoken/shared text before reading."
+    },
+    {
+      "name": "replace_exported",
+      "value": "Rules exported"
+    },
+    {
+      "name": "replace_imported",
+      "value": "Imported %d rules (%d skipped)"
+    },
+    {
+      "name": "shortcut_continue",
+      "value": "Continue reading"
+    },
+    {
+      "name": "shortcut_tts",
+      "value": "Read last book aloud"
+    },
+    {
+      "name": "shortcut_search",
+      "value": "Search library"
+    },
+    {
+      "name": "shortcut_settings",
+      "value": "Reading settings"
+    },
+    {
+      "name": "shortcut_no_recent",
+      "value": "No recent book yet"
+    },
+    {
+      "name": "tts_sleep",
+      "value": "Sleep timer"
+    },
+    {
+      "name": "tts_sleep_off",
+      "value": "Off"
+    },
+    {
+      "name": "tts_sleep_done",
+      "value": "Sleep timer finished, reading stopped"
+    },
+    {
+      "name": "lib_batch_tag",
+      "value": "Batch tags"
+    },
+    {
+      "name": "batch_delete_confirm_fmt",
+      "value": "Delete %1$d book(s) and their files? This cannot be undone."
+    },
+    {
+      "name": "batch_delete_done_fmt",
+      "value": "Deleted %1$d (files %2$d, failed %3$d)"
+    },
+    {
+      "name": "batch_tag_done_fmt",
+      "value": "Added %2$d tag(s) to %1$d book(s)"
+    },
+    {
+      "name": "batch_tag_target_fmt",
+      "value": "%1$d selected"
+    },
+    {
+      "name": "batch_tag_apply_fmt",
+      "value": "Apply %1$d tag(s)"
+    },
+    {
+      "name": "ann_square",
+      "value": "Box"
+    },
+    {
+      "name": "ann_circle",
+      "value": "Circle"
+    },
+    {
+      "name": "ann_line",
+      "value": "Line"
+    },
+    {
+      "name": "ann_stamp",
+      "value": "Stamp"
+    },
+    {
+      "name": "ann_shape",
+      "value": "Shapes"
+    },
+    {
+      "name": "ann_stamp_name",
+      "value": "Stamp text"
+    },
+    {
+      "name": "shape_not_pdf",
+      "value": "Shapes need a PDF document"
+    },
+    {
+      "name": "shape_failed",
+      "value": "Failed to add the annotation"
+    },
+    {
+      "name": "shape_rot_hint",
+      "value": "Turn off page rotation before drawing shapes"
+    },
+    {
+      "name": "zoom_mode_hint",
+      "value": "Zoom works in single-page horizontal mode only"
+    },
+    {
+      "name": "dav_new_dir",
+      "value": "New folder"
+    },
+    {
+      "name": "dav_upload",
+      "value": "Upload"
+    },
+    {
+      "name": "dav_refresh",
+      "value": "Refresh"
+    },
+    {
+      "name": "dav_working",
+      "value": "Working…"
+    },
+    {
+      "name": "dav_uploading",
+      "value": "Uploading %s…"
+    },
+    {
+      "name": "dav_uploaded",
+      "value": "Uploaded %s"
+    },
+    {
+      "name": "dav_upload_failed",
+      "value": "Upload failed"
+    },
+    {
+      "name": "dav_bad_name",
+      "value": "Name cannot contain / or \\"
+    },
+    {
+      "name": "dav_dir_created",
+      "value": "Folder created"
+    },
+    {
+      "name": "dav_renamed",
+      "value": "Renamed"
+    },
+    {
+      "name": "dav_deleted_n",
+      "value": "Deleted %d item(s)"
+    },
+    {
+      "name": "dav_confirm_delete",
+      "value": "Delete %d item(s)? Files inside a folder are deleted too."
+    },
+    {
+      "name": "dav_delete_dir",
+      "value": "Delete this folder"
+    },
+    {
+      "name": "share_title",
+      "value": "Share"
+    },
+    {
+      "name": "share_page_image",
+      "value": "Page as image"
+    },
+    {
+      "name": "share_book_file",
+      "value": "Book file"
+    },
+    {
+      "name": "share_text",
+      "value": "Title and progress"
+    },
+    {
+      "name": "share_failed",
+      "value": "Share failed, please retry"
     }
   ]
 }

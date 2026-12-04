@@ -3471,6 +3471,614 @@
     {
       "name": "bm_cfg_share",
       "value": "分享"
+    },
+    {
+      "name": "page_mode_title",
+      "value": "分页方式"
+    },
+    {
+      "name": "page_double_cover",
+      "value": "封面双页"
+    },
+    {
+      "name": "page_half",
+      "value": "半页"
+    },
+    {
+      "name": "page_rotate",
+      "value": "旋转"
+    },
+    {
+      "name": "reader_tools",
+      "value": "阅读工具"
+    },
+    {
+      "name": "reader_save_annotation",
+      "value": "保存批注"
+    },
+    {
+      "name": "reader_tts",
+      "value": "朗读"
+    },
+    {
+      "name": "reader_tts_voice",
+      "value": "音色"
+    },
+    {
+      "name": "reader_tts_lang",
+      "value": "语言"
+    },
+    {
+      "name": "reader_keep_screen",
+      "value": "阅读时保持屏幕常亮"
+    },
+    {
+      "name": "reader_bg_clear",
+      "value": "清除背景图"
+    },
+    {
+      "name": "reader_bg_alpha",
+      "value": "背景透明度"
+    },
+    {
+      "name": "perm_download_reason",
+      "value": "用于将下载的书籍保存到公共“下载”目录"
+    },
+    {
+      "name": "set_download_location",
+      "value": "下载位置"
+    },
+    {
+      "name": "set_dl_private",
+      "value": "应用私有目录"
+    },
+    {
+      "name": "set_dl_public",
+      "value": "公共下载目录（仅平板/PC）"
+    },
+    {
+      "name": "set_dl_ask",
+      "value": "每次下载后询问"
+    },
+    {
+      "name": "set_dl_public_unsupported",
+      "value": "当前设备不支持直接写入公共下载目录，请使用“导出到手机存储”"
+    },
+    {
+      "name": "set_dl_current_path",
+      "value": "当前路径"
+    },
+    {
+      "name": "export_to_storage",
+      "value": "导出到手机存储"
+    },
+    {
+      "name": "export_remote_unavailable",
+      "value": "请先将该书下载到本地"
+    },
+    {
+      "name": "export_done_fmt",
+      "value": "已保存到：%s"
+    },
+    {
+      "name": "export_library_zip",
+      "value": "导出书库为 ZIP"
+    },
+    {
+      "name": "export_library_empty",
+      "value": "书库中还没有已下载的书籍文件"
+    },
+    {
+      "name": "storage_migrating",
+      "value": "正在整理书库…"
+    },
+    {
+      "name": "storage_migrate_done_fmt",
+      "value": "已迁移 %d 本书到持久目录"
+    },
+    {
+      "name": "backup_include_secrets",
+      "value": "包含 API Key 与服务器密码（明文）"
+    },
+    {
+      "name": "backup_secrets_warn",
+      "value": "备份文件中的 API Key、服务器密码与同步密码为明文，请保存到私有位置。"
+    },
+    {
+      "name": "backup_contents",
+      "value": "备份内容：设置 / 书库与标签 / 书签与笔记 / 播放列表 / 阅读统计 / AI 配置 / 服务器 / 同步配置"
+    },
+    {
+      "name": "backup_restored_items_fmt",
+      "value": "已恢复：%d 本书、%d 条书签、%d 条笔记、%d 个播放列表"
+    },
+    {
+      "name": "backup_too_new",
+      "value": "备份版本过新，请先升级应用。"
+    },
+    {
+      "name": "set_webdict",
+      "value": "网页词典"
+    },
+    {
+      "name": "dict_default",
+      "value": "默认词典"
+    },
+    {
+      "name": "dict_remember",
+      "value": "记住上次词典（直接打开，不再询问）"
+    },
+    {
+      "name": "dict_from_lang",
+      "value": "源语言"
+    },
+    {
+      "name": "dict_to_lang",
+      "value": "目标语言"
+    },
+    {
+      "name": "dict_add",
+      "value": "添加词典"
+    },
+    {
+      "name": "dict_add_search",
+      "value": "添加搜索引擎"
+    },
+    {
+      "name": "dict_list",
+      "value": "词典列表"
+    },
+    {
+      "name": "dict_search_list",
+      "value": "搜索引擎列表"
+    },
+    {
+      "name": "dict_name",
+      "value": "名称"
+    },
+    {
+      "name": "dict_url",
+      "value": "链接（%s 代表选中文字）"
+    },
+    {
+      "name": "dict_url_rule",
+      "value": "用 %s 代表选中文字：1 个=文字，2 个=源语言、文字，3 个=源语言、目标语言、文字"
+    },
+    {
+      "name": "dict_invalid_url",
+      "value": "链接必须以 http(s):// 开头，且包含 1-3 个 %s"
+    },
+    {
+      "name": "dict_name_empty",
+      "value": "请输入名称"
+    },
+    {
+      "name": "dict_duplicate_name",
+      "value": "同名条目已存在"
+    },
+    {
+      "name": "dict_choose",
+      "value": "选择词典"
+    },
+    {
+      "name": "dict_choose_search",
+      "value": "选择搜索引擎"
+    },
+    {
+      "name": "dict_manage",
+      "value": "管理词典…"
+    },
+    {
+      "name": "dict_manage_hint",
+      "value": "请在 设置→通用设置→网页词典 中管理词典"
+    },
+    {
+      "name": "dict_load_failed",
+      "value": "网页加载失败，请检查网络或链接"
+    },
+    {
+      "name": "dict_open_browser",
+      "value": "在浏览器中打开"
+    },
+    {
+      "name": "dict_none_selected",
+      "value": "请先选择文字"
+    },
+    {
+      "name": "dict_restore_default",
+      "value": "恢复默认"
+    },
+    {
+      "name": "dict_empty",
+      "value": "没有启用的词典，请到 设置→通用设置→网页词典 添加"
+    },
+    {
+      "name": "dict_edit",
+      "value": "编辑"
+    },
+    {
+      "name": "dict_delete",
+      "value": "删除"
+    },
+    {
+      "name": "dict_builtin",
+      "value": "内置"
+    },
+    {
+      "name": "dict_saved",
+      "value": "已保存"
+    },
+    {
+      "name": "import_failed",
+      "value": "导入失败"
+    },
+    {
+      "name": "opds_search_hint",
+      "value": "搜索目录"
+    },
+    {
+      "name": "opds_search_title",
+      "value": "搜索"
+    },
+    {
+      "name": "opds_next_page",
+      "value": "下一页"
+    },
+    {
+      "name": "opds_login_title",
+      "value": "登录 OPDS 目录"
+    },
+    {
+      "name": "opds_login_user",
+      "value": "账号"
+    },
+    {
+      "name": "opds_login_pass",
+      "value": "密码"
+    },
+    {
+      "name": "opds_login_remember",
+      "value": "记住到本机"
+    },
+    {
+      "name": "opds_auth_failed",
+      "value": "认证失败"
+    },
+    {
+      "name": "opds_conn_failed",
+      "value": "连接失败，请检查网络"
+    },
+    {
+      "name": "opds_trust_cert",
+      "value": "信任自签名证书"
+    },
+    {
+      "name": "opds_no_permission",
+      "value": "无权限访问（403）"
+    },
+    {
+      "name": "opds_not_found",
+      "value": "目录不存在（404）"
+    },
+    {
+      "name": "opds_http_failed",
+      "value": "服务器返回错误：%d"
+    },
+    {
+      "name": "opds_download_failed",
+      "value": "下载失败：%d"
+    },
+    {
+      "name": "opds_downloaded",
+      "value": "已下载：%s"
+    },
+    {
+      "name": "opds_items_fmt",
+      "value": "共 %d 项"
+    },
+    {
+      "name": "opds_downloading_fmt",
+      "value": "正在下载 %s…"
+    },
+    {
+      "name": "reflow_progress",
+      "value": "正在重排页面 %d/%d…"
+    },
+    {
+      "name": "reflow_packing",
+      "value": "正在打包 EPUB…"
+    },
+    {
+      "name": "reflow_cancel",
+      "value": "取消"
+    },
+    {
+      "name": "reflow_cancelled",
+      "value": "已取消重排"
+    },
+    {
+      "name": "reflow_truncated",
+      "value": "仅重排了前 %d 页"
+    },
+    {
+      "name": "reflow_failed",
+      "value": "重排失败：%s"
+    },
+    {
+      "name": "reflow_done",
+      "value": "重排完成，已打开 EPUB"
+    },
+    {
+      "name": "reflow_scan_hint",
+      "value": "扫描页没有文字层，重排后仍是图片"
+    },
+    {
+      "name": "page_rotate_content",
+      "value": "页面旋转"
+    },
+    {
+      "name": "page_rotate_unsupported",
+      "value": "页面旋转仅支持固定版式文档的单页模式"
+    },
+    {
+      "name": "meta_edit_title",
+      "value": "编辑信息"
+    },
+    {
+      "name": "meta_edit_author",
+      "value": "作者"
+    },
+    {
+      "name": "meta_edit_subject",
+      "value": "主题"
+    },
+    {
+      "name": "meta_edit_keywords",
+      "value": "关键词"
+    },
+    {
+      "name": "meta_edit_series",
+      "value": "系列"
+    },
+    {
+      "name": "meta_edit_tags",
+      "value": "标签（逗号分隔）"
+    },
+    {
+      "name": "meta_edit_genre",
+      "value": "体裁"
+    },
+    {
+      "name": "meta_edit_hint",
+      "value": "仅修改书库显示，不修改书文件"
+    },
+    {
+      "name": "meta_saved",
+      "value": "已保存"
+    },
+    {
+      "name": "meta_save_failed",
+      "value": "保存失败，原文件未改动"
+    },
+    {
+      "name": "replace_tts_tab",
+      "value": "朗读替换"
+    },
+    {
+      "name": "replace_rule_from",
+      "value": "查找"
+    },
+    {
+      "name": "replace_rule_to",
+      "value": "替换为"
+    },
+    {
+      "name": "replace_rule_regex",
+      "value": "正则表达式"
+    },
+    {
+      "name": "replace_rule_invalid",
+      "value": "规则无效（为空或正则错误）"
+    },
+    {
+      "name": "replace_add_rule",
+      "value": "+ 添加规则"
+    },
+    {
+      "name": "replace_edit_rule",
+      "value": "编辑规则"
+    },
+    {
+      "name": "replace_import",
+      "value": "导入"
+    },
+    {
+      "name": "replace_export",
+      "value": "导出"
+    },
+    {
+      "name": "replace_reset",
+      "value": "恢复默认"
+    },
+    {
+      "name": "replace_rule_hint",
+      "value": "规则在朗读/分享前应用到文本。"
+    },
+    {
+      "name": "replace_exported",
+      "value": "规则已导出"
+    },
+    {
+      "name": "replace_imported",
+      "value": "已导入 %d 条规则（跳过 %d 条）"
+    },
+    {
+      "name": "shortcut_continue",
+      "value": "继续阅读"
+    },
+    {
+      "name": "shortcut_tts",
+      "value": "朗读上次"
+    },
+    {
+      "name": "shortcut_search",
+      "value": "搜索书库"
+    },
+    {
+      "name": "shortcut_settings",
+      "value": "阅读设置"
+    },
+    {
+      "name": "shortcut_no_recent",
+      "value": "还没有最近阅读的书"
+    },
+    {
+      "name": "tts_sleep",
+      "value": "睡眠定时"
+    },
+    {
+      "name": "tts_sleep_off",
+      "value": "关"
+    },
+    {
+      "name": "tts_sleep_done",
+      "value": "睡眠定时已到，已停止朗读"
+    },
+    {
+      "name": "lib_batch_tag",
+      "value": "批量标签"
+    },
+    {
+      "name": "batch_delete_confirm_fmt",
+      "value": "将删除 %1$d 本书及其文件，不可恢复"
+    },
+    {
+      "name": "batch_delete_done_fmt",
+      "value": "已删除 %1$d 本（文件 %2$d，未删 %3$d）"
+    },
+    {
+      "name": "batch_tag_done_fmt",
+      "value": "已为 %1$d 本添加 %2$d 个标签"
+    },
+    {
+      "name": "batch_tag_target_fmt",
+      "value": "已选 %1$d 本"
+    },
+    {
+      "name": "batch_tag_apply_fmt",
+      "value": "应用 %1$d 个标签"
+    },
+    {
+      "name": "ann_square",
+      "value": "方框"
+    },
+    {
+      "name": "ann_circle",
+      "value": "圆圈"
+    },
+    {
+      "name": "ann_line",
+      "value": "直线"
+    },
+    {
+      "name": "ann_stamp",
+      "value": "图章"
+    },
+    {
+      "name": "ann_shape",
+      "value": "图形标注"
+    },
+    {
+      "name": "ann_stamp_name",
+      "value": "图章样式"
+    },
+    {
+      "name": "shape_not_pdf",
+      "value": "仅 PDF 支持图形标注"
+    },
+    {
+      "name": "shape_failed",
+      "value": "添加失败"
+    },
+    {
+      "name": "shape_rot_hint",
+      "value": "请先关闭页面旋转再绘制图形"
+    },
+    {
+      "name": "zoom_mode_hint",
+      "value": "双页/分页/垂直滚动模式下暂不支持缩放"
+    },
+    {
+      "name": "dav_new_dir",
+      "value": "新建文件夹"
+    },
+    {
+      "name": "dav_upload",
+      "value": "上传"
+    },
+    {
+      "name": "dav_refresh",
+      "value": "刷新"
+    },
+    {
+      "name": "dav_working",
+      "value": "处理中…"
+    },
+    {
+      "name": "dav_uploading",
+      "value": "正在上传 %s…"
+    },
+    {
+      "name": "dav_uploaded",
+      "value": "已上传 %s"
+    },
+    {
+      "name": "dav_upload_failed",
+      "value": "上传失败"
+    },
+    {
+      "name": "dav_bad_name",
+      "value": "名称不能包含 / 或 \\"
+    },
+    {
+      "name": "dav_dir_created",
+      "value": "文件夹已创建"
+    },
+    {
+      "name": "dav_renamed",
+      "value": "已重命名"
+    },
+    {
+      "name": "dav_deleted_n",
+      "value": "已删除 %d 项"
+    },
+    {
+      "name": "dav_confirm_delete",
+      "value": "确定删除 %d 项？文件夹内的文件也会被删除。"
+    },
+    {
+      "name": "dav_delete_dir",
+      "value": "删除此文件夹"
+    },
+    {
+      "name": "share_title",
+      "value": "分享"
+    },
+    {
+      "name": "share_page_image",
+      "value": "分享页面图片"
+    },
+    {
+      "name": "share_book_file",
+      "value": "分享书籍文件"
+    },
+    {
+      "name": "share_text",
+      "value": "分享书名与进度"
+    },
+    {
+      "name": "share_failed",
+      "value": "分享失败，请重试"
     }
   ]
 }

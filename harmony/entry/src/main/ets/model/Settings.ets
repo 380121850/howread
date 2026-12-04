@@ -1,6 +1,9 @@
 import preferences from '@ohos.data.preferences';
 import { storeName } from './Profiles';
 import { tlog } from './TestLog';
+import { DEFAULT_DICT_PROVIDERS } from './WebDict';
+import { defaultTtsRulesJson } from './TtsReplace';
+import { migrateLangCode } from './Lang';
 
 /**
  * Global reader settings persisted via @ohos.data.preferences (sprint E).
@@ -44,6 +47,8 @@ export interface ReaderSettings {
   ttsVoiceIndex: number;
   /** TTS language code ('' = auto, 'zh-CN', 'en-US', etc.) */
   ttsLang: string;
+  /** A3: TTS sleep timer choice in minutes (0 = off) */
+  ttsSleepMin: number;
   /** RSVP speed in wpm 100..800 */
   rsvpWpm: number;
   /** base font size (em) for reflowable docs, points */
@@ -325,6 +330,53 @@ export interface ReaderSettings {
   bmShowQuick: boolean;
   /** 书签笔记 config: only entries whose book file still exists */
   bmOnlyExisting: boolean;
+
+  /* ---- 0.9.74: reader P0 (Android reader UI parity) ---- */
+  /** Contrast 0..100 (50 = neutral, Android contrastImage) */
+  contrastLevel: number;
+  /** Half-page: one page split into left/right halves side by side */
+  pageSplit: boolean;
+  /** Double page with the cover alone on the first view */
+  coverDouble: boolean;
+  /** Reader background image alpha 0..100 */
+  bgImageAlpha: number;
+  /** Keep the screen on while reading */
+  keepScreenOn: boolean;
+  /** TTS language mode: 0 = global setting, 1 = per book (reserved) */
+  ttsLangMode: number;
+
+  /* ---- 0.9.75 P1: storage / backup / web dictionary ---- */
+  /** Where downloaded books are written: 0=app private filesDir/Books,
+   *  1=public Download/HowRead (tablet/PC only), 2=ask after each download */
+  downloadLocation: number;
+  /** Include API keys / server / sync passwords in the backup (plain text) */
+  backupIncludeSecrets: boolean;
+  /** Web dictionary + search providers, JSON string (see model/WebDict.ets) */
+  dictProviders: string;
+  /** Default dictionary id ('' = none) */
+  dictDefaultId: string;
+  /** Remember the last used provider (open directly, Android isRememberDictionary) */
+  dictRemember: boolean;
+  /** Source language (Android fromLang) */
+  dictFromLang: string;
+  /** Target language (Android toLang) */
+  dictToLang: string;
+  /** Last used provider id */
+  dictLastId: string;
+
+  /* ---- 0.9.76 P2: rotation / replace / reflow ---- */
+  /** Page content rotation 0/90/180/270 (Android AppState.rotate parity) */
+  pageRotation: number;
+  /** Apply the TTS replacement rules while loading spoken text */
+  ttsReplaceEnabled: boolean;
+  /** TTS replacement rules, JSON array of ReplaceRule */
+  ttsReplaceRules: string;
+  /** Body-text replacement switch (reserved; TXT pipeline phase 2) */
+  bodyReplaceEnabled: boolean;
+  /** Body-text replacement rules, JSON array of ReplaceRule */
+  bodyReplaceRules: string;
+  /** PDF reflow page cap (0 = all pages) */
+  reflowMaxPages: number;
 }
 
 const PREF_NAME = 'librera_settings';
@@ -512,7 +564,32 @@ export function defaultSettings(): ReaderSettings {
       /* 0.9.71: 书签笔记 defaults (Android bookmarksMode=BY_BOOK) */
       bmViewMode: 0,
       bmShowQuick: true,
-      bmOnlyExisting: false
+      bmOnlyExisting: false,
+      /* 0.9.74: reader P0 defaults */
+      contrastLevel: 50,
+      pageSplit: false,
+      coverDouble: false,
+      bgImageAlpha: 60,
+      keepScreenOn: true,
+      ttsLangMode: 0,
+      /* 0.9.75 P1 */
+      downloadLocation: 0,
+      backupIncludeSecrets: true,
+      dictProviders: JSON.stringify(DEFAULT_DICT_PROVIDERS),
+      dictDefaultId: 'youdao',
+      dictRemember: false,
+      dictFromLang: 'en',
+      dictToLang: 'zh-CN',
+      dictLastId: 'youdao',
+      /* 0.9.76 P2 */
+      pageRotation: 0,
+      ttsReplaceEnabled: true,
+      ttsReplaceRules: defaultTtsRulesJson(),
+      bodyReplaceEnabled: false,
+      bodyReplaceRules: '[]',
+      reflowMaxPages: 800,
+      /* 0.9.77 A3 */
+      ttsSleepMin: 0
   };
 }
 
@@ -579,6 +656,7 @@ export async function loadSettings(ctx: Context): Promise<ReaderSettings> {
       ttsPitch: typeof r.ttsPitch === 'number' ? r.ttsPitch : d.ttsPitch,
       ttsVoiceIndex: typeof r.ttsVoiceIndex === 'number' ? r.ttsVoiceIndex : d.ttsVoiceIndex,
       ttsLang: typeof r.ttsLang === 'string' ? r.ttsLang : d.ttsLang,
+      ttsSleepMin: typeof r.ttsSleepMin === 'number' ? r.ttsSleepMin : d.ttsSleepMin,
       rsvpWpm: typeof r.rsvpWpm === 'number' ? r.rsvpWpm : d.rsvpWpm,
       fontSize: typeof r.fontSize === 'number' ? r.fontSize : d.fontSize,
       lineHeight: typeof r.lineHeight === 'number' ? r.lineHeight : d.lineHeight,
@@ -613,7 +691,7 @@ export async function loadSettings(ctx: Context): Promise<ReaderSettings> {
       coverColumns: typeof r.coverColumns === 'number' ? r.coverColumns : d.coverColumns,
       cardSource: typeof r.cardSource === 'number' ? r.cardSource : d.cardSource,
       cardCount: typeof r.cardCount === 'number' ? r.cardCount : d.cardCount,
-      appLang: typeof r.appLang === 'string' ? r.appLang : d.appLang,
+      appLang: typeof r.appLang === 'string' ? migrateLangCode(r.appLang) : d.appLang,
       scanFormats: typeof r.scanFormats === 'string' ? r.scanFormats : d.scanFormats,
       /* 0.9.55: Android CustomSeek range is 40..max with no "auto" — migrate
        * the legacy 0=auto values to the Android defaults (80 / 110) */
@@ -746,7 +824,40 @@ export async function loadSettings(ctx: Context): Promise<ReaderSettings> {
       bmViewMode: typeof r.bmViewMode === 'number' && r.bmViewMode >= 0 && r.bmViewMode <= 1
         ? r.bmViewMode : d.bmViewMode,
       bmShowQuick: r.bmShowQuick !== false,
-      bmOnlyExisting: r.bmOnlyExisting === true
+      bmOnlyExisting: r.bmOnlyExisting === true,
+      contrastLevel: typeof r.contrastLevel === 'number'
+        ? Math.max(0, Math.min(100, r.contrastLevel)) : d.contrastLevel,
+      pageSplit: r.pageSplit === true,
+      coverDouble: r.coverDouble === true,
+      bgImageAlpha: typeof r.bgImageAlpha === 'number'
+        ? Math.max(0, Math.min(100, r.bgImageAlpha)) : d.bgImageAlpha,
+      keepScreenOn: r.keepScreenOn !== false,
+      ttsLangMode: typeof r.ttsLangMode === 'number' ? r.ttsLangMode : d.ttsLangMode,
+      /* 0.9.75 P1 */
+      downloadLocation: typeof r.downloadLocation === 'number'
+        && r.downloadLocation >= 0 && r.downloadLocation <= 2
+        ? r.downloadLocation : d.downloadLocation,
+      backupIncludeSecrets: r.backupIncludeSecrets !== false,
+      dictProviders: typeof r.dictProviders === 'string' && r.dictProviders.length > 0
+        ? r.dictProviders : d.dictProviders,
+      dictDefaultId: typeof r.dictDefaultId === 'string' ? r.dictDefaultId : d.dictDefaultId,
+      dictRemember: r.dictRemember === true,
+      dictFromLang: typeof r.dictFromLang === 'string' && r.dictFromLang.length > 0
+        ? r.dictFromLang : d.dictFromLang,
+      dictToLang: typeof r.dictToLang === 'string' && r.dictToLang.length > 0
+        ? r.dictToLang : d.dictToLang,
+      dictLastId: typeof r.dictLastId === 'string' ? r.dictLastId : d.dictLastId,
+      /* 0.9.76 P2 */
+      pageRotation: typeof r.pageRotation === 'number'
+        && (r.pageRotation === 0 || r.pageRotation === 90 || r.pageRotation === 180 || r.pageRotation === 270)
+        ? r.pageRotation : d.pageRotation,
+      ttsReplaceEnabled: r.ttsReplaceEnabled !== false,
+      ttsReplaceRules: typeof r.ttsReplaceRules === 'string' && r.ttsReplaceRules.length > 0
+        ? r.ttsReplaceRules : d.ttsReplaceRules,
+      bodyReplaceEnabled: r.bodyReplaceEnabled === true,
+      bodyReplaceRules: typeof r.bodyReplaceRules === 'string' ? r.bodyReplaceRules : d.bodyReplaceRules,
+      reflowMaxPages: typeof r.reflowMaxPages === 'number' && r.reflowMaxPages >= 0
+        ? r.reflowMaxPages : d.reflowMaxPages
     };
     return s;
   } catch (e) {
