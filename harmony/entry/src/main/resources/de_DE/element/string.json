@@ -4351,6 +4351,10 @@
     {
       "name": "net_sftp_need",
       "value": "Bitte zuerst einen SFTP-Server in Meine Bibliothek hinzufügen"
+    },
+    {
+      "name": "open_fail_generic",
+      "value": "Format nicht unterstützt oder Datei beschädigt"
     }
   ]
 }

@@ -21,15 +21,30 @@ import com.foobnix.pdf.info.view.BrightnessHelper;
 import com.foobnix.pdf.info.wrapper.DocumentController;
 import com.foobnix.pdf.search.activity.msg.MessagePageXY;
 
+/* P1-A shape-annotation creation */
+import android.app.AlertDialog;
+import android.content.DialogInterface;
+import android.graphics.Color;
+import android.graphics.PointF;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.PopupWindow;
+import android.widget.TextView;
+
 import org.ebookdroid.BookType;
 import org.ebookdroid.common.settings.SettingsManager;
 import org.ebookdroid.common.touch.IGestureDetector;
 import org.ebookdroid.common.touch.IMultiTouchListener;
 import org.ebookdroid.common.touch.TouchManager;
 import org.ebookdroid.core.AbstractViewController;
+import org.ebookdroid.core.Page;
 import org.ebookdroid.core.codec.Annotation;
 import org.greenrobot.eventbus.EventBus;
 import org.greenrobot.eventbus.Subscribe;
+
+import java.util.ArrayList;
 
 public class AdvGuestureDetector extends SimpleOnGestureListener implements IMultiTouchListener {
 
@@ -42,6 +57,13 @@ public class AdvGuestureDetector extends SimpleOnGestureListener implements IMul
     ClickUtils clickUtils;
     BrightnessHelper brightnessHelper;
     private SelectionMagnifier selectMagnifier;
+
+    /* ---- P1-A: PDF shape-annotation creation state ---- */
+    private float shapeDownX, shapeDownY;
+    private Page shapePage = null;
+    private final ArrayList<PointF> shapePts = new ArrayList<PointF>();
+    private PopupWindow shapeChip = null;
+    private TextView shapeChipDone = null;
 
     public AdvGuestureDetector(final AbstractViewController avc, final DocumentController listener) {
         this.avc = avc;
@@ -70,6 +92,7 @@ public class AdvGuestureDetector extends SimpleOnGestureListener implements IMul
      * events for a destroyed reader.
      */
     public void destroy() {
+        exitShapeMode();
         if (selectMagnifier != null) {
             selectMagnifier.hide();
         }
@@ -104,8 +127,20 @@ public class AdvGuestureDetector extends SimpleOnGestureListener implements IMul
                 y = ev.getY();
                 xInit = ev.getX();
                 yInit = ev.getY();
+                shapeDownX = ev.getX(); /* P1-A */
+                shapeDownY = ev.getY(); /* P1-A */
             }
             if (ev.getAction() == MotionEvent.ACTION_UP) {
+                /* P1-A: commit a rect-family shape drawn by the drag */
+                int shapeKindUp = AppState.get().annotationShapeKind;
+                if (shapeKindUp == AppState.ANNOT_SHAPE_SQUARE || shapeKindUp == AppState.ANNOT_SHAPE_CIRCLE
+                        || shapeKindUp == AppState.ANNOT_SHAPE_LINE) {
+                    float mdx = Math.abs(ev.getX() - shapeDownX);
+                    float mdy = Math.abs(ev.getY() - shapeDownY);
+                    if (mdx + mdy >= Dips.dpToPx(12)) {
+                        commitShapeDrag(shapeDownX, shapeDownY, ev.getX(), ev.getY());
+                    }
+                }
                 if (selectMagnifier != null) {
                     selectMagnifier.hide();
                 }
@@ -211,6 +246,12 @@ public class AdvGuestureDetector extends SimpleOnGestureListener implements IMul
         updateBorders();
         if (AppState.get().editWith != AppState.EDIT_DELETE && docCtrl.closeDialogs()) {
             alowConfirm = false;
+            return true;
+        }
+
+        // P1-A: shape-annotation creation mode intercepts taps before
+        // annotation hit-testing and tap zones
+        if (AppState.get().annotationShapeKind != AppState.ANNOT_SHAPE_NONE && handleShapeTap(e)) {
             return true;
         }
 
@@ -342,6 +383,14 @@ public class AdvGuestureDetector extends SimpleOnGestureListener implements IMul
     @Override
     public boolean onScroll(final MotionEvent e1, final MotionEvent e2, final float distanceX, final float distanceY) {
         if (docCtrl.checkReadingTimer()) {
+            return true;
+        }
+
+        // P1-A: while a rect-family shape mode is active the drag draws the
+        // shape instead of scrolling
+        int shapeKindScroll = AppState.get().annotationShapeKind;
+        if (shapeKindScroll == AppState.ANNOT_SHAPE_SQUARE || shapeKindScroll == AppState.ANNOT_SHAPE_CIRCLE
+                || shapeKindScroll == AppState.ANNOT_SHAPE_LINE) {
             return true;
         }
 
@@ -487,6 +536,204 @@ public class AdvGuestureDetector extends SimpleOnGestureListener implements IMul
         if (isScrollFinished && clickUtils.isClickCenter(e.getX(), e.getY()) && avc.getView().getScroller().isFinished()) {
             docCtrl.onSingleTap();
         }
+    }
+
+    /* ==================== P1-A: PDF shape-annotation creation ==================== */
+
+    /** Enter a shape-annotation creation mode (selection dialog entry). */
+    public void beginShapeMode(int kind) {
+        exitShapeMode();
+        AppState.get().annotationShapeKind = kind;
+        docCtrl.clearSelectedText();
+        boolean multi = kind == AppState.ANNOT_SHAPE_POLYGON || kind == AppState.ANNOT_SHAPE_POLYLINE;
+        Toast.makeText(contex, multi ? R.string.annot_shape_hint_points : R.string.annot_shape_hint_tap, Toast.LENGTH_LONG).show();
+        if (multi) {
+            showShapeChip();
+        }
+    }
+
+    /** Leave the shape mode and clean the overlay. */
+    public void exitShapeMode() {
+        AppState.get().annotationShapeKind = AppState.ANNOT_SHAPE_NONE;
+        shapePts.clear();
+        shapePage = null;
+        exitChipOnly();
+    }
+
+    /** Tap handling while a shape mode is active; true = consumed. */
+    private boolean handleShapeTap(final MotionEvent e) {
+        final int kind = AppState.get().annotationShapeKind;
+        if (kind == AppState.ANNOT_SHAPE_NONE) {
+            return false;
+        }
+        // rect-family shapes are drag-drawn; swallow taps to avoid page turns
+        if (kind == AppState.ANNOT_SHAPE_SQUARE || kind == AppState.ANNOT_SHAPE_CIRCLE || kind == AppState.ANNOT_SHAPE_LINE) {
+            return true;
+        }
+        try {
+            PointF pt = new PointF();
+            Page pg = avc.pagePointAt(e.getX(), e.getY(), pt);
+            if (pg == null) {
+                return true;
+            }
+            if (kind == AppState.ANNOT_SHAPE_CARET) {
+                docCtrl.addCaretAnnotation(pg.index.docIndex, pt, Color.parseColor(AppState.get().annotationTextColor));
+                exitShapeMode();
+                docCtrl.saveAnnotationsToFile();
+                return true;
+            }
+            if (kind == AppState.ANNOT_SHAPE_STAMP) {
+                showStampNameDialog(pg, pt);
+                return true;
+            }
+            // polygon / polyline: collect points on one page, finish via chip
+            if (shapePage == null) {
+                shapePage = pg;
+            } else if (shapePage.index.docIndex != pg.index.docIndex) {
+                Toast.makeText(contex, R.string.annot_shape_same_page, Toast.LENGTH_SHORT).show();
+                return true;
+            }
+            shapePts.add(pt);
+            updateShapeChip();
+        } catch (Exception ex) {
+            LOG.e(ex);
+        }
+        return true;
+    }
+
+    /** Create a square/circle/line annotation from a view-space drag. */
+    private void commitShapeDrag(float x0, float y0, float x1, float y1) {
+        try {
+            PointF pa = new PointF();
+            PointF pb = new PointF();
+            Page p0 = avc.pagePointAt(x0, y0, pa);
+            Page p1 = avc.pagePointAt(x1, y1, pb);
+            if (p0 == null || p1 == null || p0.index.docIndex != p1.index.docIndex) {
+                return;
+            }
+            int kind = AppState.get().annotationShapeKind;
+            int color = Color.parseColor(AppState.get().annotationTextColor);
+            docCtrl.addShapeAnnotation(p0.index.docIndex, kind, pa, pb, color, 2.0f, kind == AppState.ANNOT_SHAPE_LINE);
+            exitShapeMode();
+            docCtrl.saveAnnotationsToFile();
+        } catch (Exception e) {
+            LOG.e(e);
+        }
+    }
+
+    private void commitShapePath() {
+        try {
+            int kind = AppState.get().annotationShapeKind;
+            int min = kind == AppState.ANNOT_SHAPE_POLYGON ? 3 : 2;
+            if (shapePage == null || shapePts.size() < min) {
+                Toast.makeText(contex, contex.getString(R.string.annot_shape_min, min), Toast.LENGTH_SHORT).show();
+                return;
+            }
+            PointF[] arr = shapePts.toArray(new PointF[shapePts.size()]);
+            int color = Color.parseColor(AppState.get().annotationTextColor);
+            docCtrl.addPathAnnotation(shapePage.index.docIndex, kind == AppState.ANNOT_SHAPE_POLYGON, arr, color, 2.0f);
+            docCtrl.saveAnnotationsToFile();
+        } catch (Exception e) {
+            LOG.e(e);
+        }
+        exitShapeMode();
+    }
+
+    private void showStampNameDialog(final Page pg, final PointF pt) {
+        final EditText input = new EditText(contex);
+        input.setText("Approved");
+        new AlertDialog.Builder(contex)
+                .setTitle(R.string.annot_shape_stamp)
+                .setView(input)
+                .setPositiveButton(android.R.string.ok, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        String name = input.getText().toString().trim();
+                        try {
+                            docCtrl.addStampAnnotation(pg.index.docIndex, pt, name,
+                                    Color.parseColor(AppState.get().annotationTextColor));
+                            docCtrl.saveAnnotationsToFile();
+                        } finally {
+                            exitShapeMode();
+                        }
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, new DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(DialogInterface dialog, int which) {
+                        exitShapeMode();
+                    }
+                })
+                .show();
+    }
+
+    private void showShapeChip() {
+        exitChipOnly();
+        LinearLayout bar = new LinearLayout(contex);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundResource(R.drawable.bg_border_1_lines);
+        int pad = Dips.dpToPx(8);
+        bar.setPadding(pad, pad, pad, pad);
+        shapeChipDone = new TextView(contex);
+        shapeChipDone.setTextSize(14);
+        int pd = Dips.dpToPx(12);
+        shapeChipDone.setPadding(pd, 0, pd, 0);
+        shapeChipDone.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                commitShapePath();
+            }
+        });
+        TextView cancel = new TextView(contex);
+        cancel.setText(android.R.string.cancel);
+        cancel.setTextSize(14);
+        cancel.setPadding(pd, 0, pd, 0);
+        cancel.setOnClickListener(new View.OnClickListener() {
+            @Override
+            public void onClick(View v) {
+                exitShapeMode();
+            }
+        });
+        bar.addView(shapeChipDone);
+        bar.addView(cancel);
+        shapeChip = new PopupWindow(bar, LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT, true);
+        showChipWindow();
+        updateShapeChip();
+    }
+
+    private void exitChipOnly() {
+        if (shapeChip != null) {
+            try {
+                shapeChip.dismiss();
+            } catch (Exception e) {
+                LOG.e(e);
+            }
+            shapeChip = null;
+            shapeChipDone = null;
+        }
+    }
+
+    private void showChipWindow() {
+        if (shapeChip == null || shapeChip.isShowing()) {
+            return;
+        }
+        try {
+            shapeChip.showAtLocation(avc.getView().getView(), Gravity.CENTER_HORIZONTAL | Gravity.BOTTOM, 0, Dips.dpToPx(120));
+        } catch (Exception e) {
+            LOG.e(e);
+        }
+    }
+
+    private void updateShapeChip() {
+        int kind = AppState.get().annotationShapeKind;
+        int min = kind == AppState.ANNOT_SHAPE_POLYGON ? 3 : 2;
+        if (shapeChipDone != null) {
+            shapeChipDone.setText(contex.getString(R.string.annot_shape_done, shapePts.size()));
+            shapeChipDone.setEnabled(shapePts.size() >= min);
+            shapeChipDone.setAlpha(shapePts.size() >= min ? 1.0f : 0.4f);
+        }
+        showChipWindow();
     }
 
 }

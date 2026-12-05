@@ -767,6 +767,101 @@ public class VerticalModeController extends DocumentController {
         }
     }
 
+    /* ---- P1-A: PDF shape-family annotation creation. Page coordinates
+     * arrive from the gesture layer; after creation the page annotation list
+     * is refreshed the same way markup annotations are, and the document is
+     * saved through the shared saveAnnotationsToFile() flow. ---- */
+
+    @Override
+    public void addShapeAnnotation(final int docIndex, final int kind, final PointF a, final PointF b, final int color, final float width, final boolean arrowEnd) {
+        if (ctr == null || ctr.getDocumentController() == null || ctr.getDocumentModel() == null) {
+            return;
+        }
+        final Page page = ctr.getDocumentModel().getPageObject(docIndex);
+        if (page == null) {
+            return;
+        }
+        ctr.getDecodeService().addShapeAnnotation(docIndex, kind, a, b, color, width, arrowEnd, new ResultResponse<List<Annotation>>() {
+            @Override
+            public boolean onResultRecive(List<Annotation> arg0) {
+                page.annotations = arg0;
+                ctr.getDocumentController().toggleRenderingEffects();
+                return false;
+            }
+        });
+    }
+
+    @Override
+    public void addPathAnnotation(final int docIndex, final boolean polygon, final PointF[] pagePoints, final int color, final float width) {
+        if (ctr == null || ctr.getDocumentController() == null || ctr.getDocumentModel() == null) {
+            return;
+        }
+        final Page page = ctr.getDocumentModel().getPageObject(docIndex);
+        if (page == null) {
+            return;
+        }
+        ctr.getDecodeService().addPathAnnotation(docIndex, polygon, pagePoints, color, width, new ResultResponse<List<Annotation>>() {
+            @Override
+            public boolean onResultRecive(List<Annotation> arg0) {
+                page.annotations = arg0;
+                ctr.getDocumentController().toggleRenderingEffects();
+                return false;
+            }
+        });
+    }
+
+    @Override
+    public void addCaretAnnotation(final int docIndex, final PointF pagePoint, final int color) {
+        if (ctr == null || ctr.getDocumentController() == null || ctr.getDocumentModel() == null) {
+            return;
+        }
+        final Page page = ctr.getDocumentModel().getPageObject(docIndex);
+        if (page == null) {
+            return;
+        }
+        ctr.getDecodeService().addCaretAnnotation(docIndex, pagePoint, color, new ResultResponse<List<Annotation>>() {
+            @Override
+            public boolean onResultRecive(List<Annotation> arg0) {
+                page.annotations = arg0;
+                ctr.getDocumentController().toggleRenderingEffects();
+                return false;
+            }
+        });
+    }
+
+    @Override
+    public void addStampAnnotation(final int docIndex, final PointF pagePoint, final String name, final int color) {
+        if (ctr == null || ctr.getDocumentController() == null || ctr.getDocumentModel() == null) {
+            return;
+        }
+        final Page page = ctr.getDocumentModel().getPageObject(docIndex);
+        if (page == null) {
+            return;
+        }
+        ctr.getDecodeService().addStampAnnotation(docIndex, pagePoint, name, color, new ResultResponse<List<Annotation>>() {
+            @Override
+            public boolean onResultRecive(List<Annotation> arg0) {
+                page.annotations = arg0;
+                ctr.getDocumentController().toggleRenderingEffects();
+                return false;
+            }
+        });
+    }
+
+    @Override
+    public void beginShapeAnnotation(int kind) {
+        if (ctr == null || ctr.getDocumentController() == null) {
+            return;
+        }
+        try {
+            org.ebookdroid.core.AbstractViewController avc =
+                    (org.ebookdroid.core.AbstractViewController) ctr.getDocumentController();
+            avc.guestureDetector.beginShapeMode(kind);
+        } catch (Exception e) {
+            LOG.e(e);
+        }
+    }
+
 
     @Override
     public void onAutoScroll() {

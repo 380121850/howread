@@ -499,6 +499,20 @@ public abstract class DocumentController {
 
     public abstract void addTextNote(String text, int color);
 
+    /* ---- P1-A: PDF shape-family annotation creation (Android/HarmonyOS
+     * alignment). Coordinates are PDF page points; docIndex identifies the
+     * page (gesture layer does the view->page conversion). ---- */
+
+    public abstract void addShapeAnnotation(int docIndex, int kind, PointF a, PointF b, int color, float width, boolean arrowEnd);
+
+    public abstract void addPathAnnotation(int docIndex, boolean polygon, PointF[] pagePoints, int color, float width);
+
+    public abstract void addCaretAnnotation(int docIndex, PointF pagePoint, int color);
+
+    public abstract void addStampAnnotation(int docIndex, PointF pagePoint, String name, int color);
+
+    public abstract void beginShapeAnnotation(int kind);
+
     public abstract void getOutline(ResultResponse<List<OutlineLinkWrapper>> outline, boolean forse);
 
     public abstract String getFootNote(String text, String chapter);

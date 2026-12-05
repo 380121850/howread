@@ -4351,6 +4351,10 @@
     {
       "name": "net_sftp_need",
       "value": "Add an SFTP server in My Library first"
+    },
+    {
+      "name": "open_fail_generic",
+      "value": "Unsupported format or damaged file"
     }
   ]
 }

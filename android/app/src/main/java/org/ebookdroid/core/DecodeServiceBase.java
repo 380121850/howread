@@ -354,6 +354,64 @@ public class DecodeServiceBase implements DecodeService {
         });
     }
 
+    /* ---- P1-A: shape-family creation; same task/callback discipline as
+     * underlineText/textNote above ---- */
+
+    @Override
+    public void addShapeAnnotation(final int page, final int kind, final PointF a, final PointF b, final int color, final float width, final boolean arrowEnd, final ResultResponse<List<Annotation>> callback) {
+        executor.addAny(new Task(0) {
+
+            @Override
+            public void run() {
+                getPage(page).addShapeAnnotation(kind, a, b, Colors.toMupdfColor(color), width, arrowEnd);
+                pages.clear();
+                callback.onResultRecive(getPage(page).getAnnotations());
+            }
+        });
+    }
+
+    @Override
+    public void addPathAnnotation(final int page, final boolean polygon, final PointF[] points, final int color, final float width, final ResultResponse<List<Annotation>> callback) {
+        executor.addAny(new Task(0) {
+
+            @Override
+            public void run() {
+                getPage(page).addPathAnnotation(polygon, points, Colors.toMupdfColor(color), width);
+                pages.clear();
+                callback.onResultRecive(getPage(page).getAnnotations());
+            }
+        });
+    }
+
+    @Override
+    public void addCaretAnnotation(final int page, final PointF point, final int color, final ResultResponse<List<Annotation>> callback) {
+        executor.addAny(new Task(0) {
+
+            @Override
+            public void run() {
+                // small insertion-caret box around the anchor point
+                PointF a = new PointF(point.x - 12, point.y - 12);
+                PointF b = new PointF(point.x + 12, point.y + 12);
+                getPage(page).addCaretAnnotation(a, b, Colors.toMupdfColor(color));
+                pages.clear();
+                callback.onResultRecive(getPage(page).getAnnotations());
+            }
+        });
+    }
+
+    @Override
+    public void addStampAnnotation(final int page, final PointF point, final String name, final int color, final ResultResponse<List<Annotation>> callback) {
+        executor.addAny(new Task(0) {
+
+            @Override
+            public void run() {
+                getPage(page).addStampAnnotation(point, name, Colors.toMupdfColor(color));
+                pages.clear();
+                callback.onResultRecive(getPage(page).getAnnotations());
+            }
+        });
+    }
+
     void performDecode(final DecodeTask task) {
         final boolean benchDead = executor.isTaskDead(task);
         LOG.bench("decode-take pg=" + task.pageNumber + " dead=" + benchDead);

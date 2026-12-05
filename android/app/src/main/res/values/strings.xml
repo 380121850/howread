@@ -1037,4 +1037,36 @@
     <string name="reset_app_confirm">Restore default configuration will clear all settings, the book index, reading statistics and caches, then restart the app (book files are not affected). Continue?</string>
 
     <string name="label_sort">Sort</string>
-    <string name="label_view">View</string></resources>
+    <string name="label_view">View</string>    <string name="squiggly_of_text">Squiggly of text</string>
+    <string name="annot_shape_square">Square</string>
+    <string name="annot_shape_circle">Circle</string>
+    <string name="annot_shape_line">Line</string>
+    <string name="annot_shape_polygon">Polygon</string>
+    <string name="annot_shape_polyline">Polyline</string>
+    <string name="annot_shape_caret">Caret</string>
+    <string name="annot_shape_stamp">Stamp</string>
+    <string name="annot_shape_hint_tap">Tap to place; square/circle/line are drawn by dragging</string>
+    <string name="annot_shape_hint_points">Tap to add vertices, then tap Done</string>
+    <string name="annot_shape_done">Done (%1$d)</string>
+    <string name="annot_shape_min">At least %1$d points needed</string>
+    <string name="annot_shape_same_page">Keep all points on the same page</string>
+    <string name="audio_library">Audiobooks</string>
+    <string name="audio_import_file">Import audio</string>
+    <string name="audio_import_folder">Import folder</string>
+    <string name="audio_no_books">No audiobooks yet. Use the buttons above to import audio files or a folder of chapters.</string>
+    <string name="audio_chapters">Chapter</string>
+    <string name="audio_play">Play</string>
+    <string name="audio_pause">Pause</string>
+    <string name="audio_play_pause">Play/Pause</string>
+    <string name="audio_prev">Prev</string>
+    <string name="audio_next">Next</string>
+    <string name="audio_speed">Speed</string>
+    <string name="audio_sleep">Sleep</string>
+    <string name="audio_restart">Restart from beginning</string>
+    <string name="audio_remove">Remove from library</string>
+    <string name="audio_added">Added to audiobook library</string>
+    <string name="audio_removed">Removed</string>
+    <string name="audio_bad_file">Unsupported audio file</string>
+    <string name="audio_missing">File not found</string>
+    <string name="audio_tts_running">Text-to-speech is running. Stop it first, then play the audiobook.</string>
+</resources>

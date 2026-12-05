@@ -950,6 +950,23 @@ public abstract class HorizontalModeController extends DocumentController {
 
     }
 
+    /* P1-A: shape annotations are vertical-mode only (same policy as
+     * underlineText/addTextNote above) */
+    @Override public void addShapeAnnotation(int docIndex, int kind, PointF a, PointF b, int color, float width, boolean arrowEnd) {
+    }
+
+    @Override public void addPathAnnotation(int docIndex, boolean polygon, PointF[] pagePoints, int color, float width) {
+    }
+
+    @Override public void addCaretAnnotation(int docIndex, PointF pagePoint, int color) {
+    }
+
+    @Override public void addStampAnnotation(int docIndex, PointF pagePoint, String name, int color) {
+    }
+
+    @Override public void beginShapeAnnotation(int kind) {
+    }
+
         /** fb2split 切章产物(链接形如 fb2_NNN.fb2#N)的目录页码全局化:引擎
      * getLinkPage 返回的是 part 内页码,需叠加该 part 之前所有 spine 章的
      * 累计页数(accelerator 已带各章页数,重开时零排版成本)。非切章产物恒 0。 */

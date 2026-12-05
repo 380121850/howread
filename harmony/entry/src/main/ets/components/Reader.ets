@@ -1035,6 +1035,24 @@ struct PageRenderer {
                 .borderRadius(4).padding({ left: 6, right: 6, top: 2, bottom: 2 })
                 .position({ x: `${ann.x0 * 100}%`, y: `${ann.y0 * 100}%` })
                 .hitTestBehavior(HitTestMode.None)
+            } else if (ann.type === 'polygon' || ann.type === 'polyline') {
+              /* P1-H: approximate - thin border around the vertex bounding
+               * box; the true vertices are rendered inside the page bitmap */
+              Column()
+                .width(`${(ann.x1 - ann.x0) * 100}%`)
+                .height(`${(ann.y1 - ann.y0) * 100}%`)
+                .position({ x: `${ann.x0 * 100}%`, y: `${ann.y0 * 100}%` })
+                .border({ width: 1.5, color: this.annColor(ann, '#6d4c41') })
+                .borderRadius(ann.type === 'polygon' ? 4 : 0)
+                .hitTestBehavior(HitTestMode.None)
+            } else if (ann.type === 'caret') {
+              /* P1-H: approximate - I-beam caret bar at the anchor */
+              Column()
+                .width(3)
+                .height(Math.max((ann.y1 - ann.y0) * this.viewH, 18))
+                .position({ x: `${ann.x0 * 100}%`, y: `${ann.y0 * 100}%` })
+                .backgroundColor(this.annColor(ann, '#00897b'))
+                .hitTestBehavior(HitTestMode.None)
             }
           }, (ann: AnnotationInfo, idx: number) => `ann_${idx}_${ann.type}_${ann.x0}`)
 
@@ -3154,6 +3172,14 @@ struct Reader {
           promptAction.showToast({ message: `${ext.toUpperCase()} 转换失败：${err.message}` });
           router.back();
         });
+      } else {
+        /* P3/R2: unified open-failure feedback - non-mobi files used to end
+         * silently on an empty reader with no hint. */
+        this.nativeConvertMsg = '';
+        promptAction.showToast({
+          message: this.L($r('app.string.open_fail_generic'))
+        });
+        router.back();
       }
     }
   }
@@ -6506,6 +6532,8 @@ struct Reader {
     if (type === 'strikeout') return '#EF5350';
     if (type === 'ink') return '#AB47BC';
     if (type === 'text') return '#66BB6A';
+    if (type === 'polygon' || type === 'polyline') return '#8D6E63'; /* P1-H */
+    if (type === 'caret') return '#00897B'; /* P1-H */
     return '#FF9800'; /* unknown */
   }
 
@@ -6516,6 +6544,9 @@ struct Reader {
     if (type === 'strikeout') return '\u2718';
     if (type === 'ink') return '\u270D\uFE0F';
     if (type === 'text') return '\u{1F4AC}';
+    if (type === 'polygon') return '\u2B20'; /* P1-H */
+    if (type === 'polyline') return '\u3030'; /* P1-H */
+    if (type === 'caret') return '\u005E'; /* P1-H */
     return '\u2699';
   }
 

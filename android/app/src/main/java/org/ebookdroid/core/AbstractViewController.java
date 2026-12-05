@@ -104,7 +104,8 @@ public abstract class AbstractViewController extends AbstractComponentController
         }
     }
 
-    private AdvGuestureDetector guestureDetector;
+    /* P1-A: public so VerticalModeController can start shape modes */
+    public AdvGuestureDetector guestureDetector;
     /** 空文字网格自愈的一次性护栏：转换缓存删除+重载每进程只做一次，防循环 */
 
     protected List<IGestureDetector> initGestureDetectors(final List<IGestureDetector> list) {
@@ -881,6 +882,27 @@ public abstract class AbstractViewController extends AbstractComponentController
         }
         return null;
 
+    }
+
+    /**
+     * P1-A: page under a view point + the corresponding PDF page-space point.
+     * Same conversion the ink saveChanges path uses (k = cpi.width /
+     * bounds.width()). Returns null when the point is outside every visible
+     * page.
+     */
+    public Page pagePointAt(final float viewX, final float viewY, final PointF outPagePoint) {
+        final float zoom = base.getZoomModel().getZoom();
+        final float dx = viewX + getScrollX();
+        final float dy = viewY + getScrollY();
+        for (final Page page : model.getPages(firstVisiblePage, lastVisiblePage + 1)) {
+            final RectF bounds = page.getBounds(zoom);
+            if (bounds.contains(dx, dy)) {
+                final float k = page.cpi.width / bounds.width();
+                outPagePoint.set((dx - bounds.left) * k, (dy - bounds.top) * k);
+                return page;
+            }
+        }
+        return null;
     }
 
     protected final boolean processLinkTap(final float x, final float y) {

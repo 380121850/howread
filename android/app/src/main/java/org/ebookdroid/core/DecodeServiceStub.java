@@ -110,6 +110,22 @@ public class DecodeServiceStub implements DecodeService {
 	}
 
 	@Override
+	public void addShapeAnnotation(int page, int kind, PointF a, PointF b, int color, float width, boolean arrowEnd, ResultResponse<List<Annotation>> resultResponse) {
+	}
+
+	@Override
+	public void addPathAnnotation(int page, boolean polygon, PointF[] points, int color, float width, ResultResponse<List<Annotation>> resultResponse) {
+	}
+
+	@Override
+	public void addCaretAnnotation(int page, PointF point, int color, ResultResponse<List<Annotation>> resultResponse) {
+	}
+
+	@Override
+	public void addStampAnnotation(int page, PointF point, String name, int color, ResultResponse<List<Annotation>> resultResponse) {
+	}
+
+	@Override
 	public void saveAnnotations(String path, Runnable runnable) {
 	}
 

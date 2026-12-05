@@ -2189,6 +2189,301 @@ Java_org_ebookdroid_droids_mupdf_codec_MuPdfDocument_deleteAnnotationInternal(JN
 
 static void librera_refresh_page_annots(fz_context* ctx, renderpage_t* page, pdf_annot* annot);
 
+/* ---- P1-A (Android/HarmonyOS annotation alignment): square / circle /
+ * line(+arrow) shapes. Ported from the HarmonyOS engine (mupdf_napi.cpp
+ * AddShapeAnnotation). Coordinates are PDF page points, same convention as
+ * addInkAnnotationInternal / addMarkupAnnotationInternal. The Java side owns
+ * screen->page conversion; saving to the file stays with the existing
+ * saveAnnotationsToFile() -> saveInternal path. Must be called with
+ * TempHolder.lock held (same as renderPage). */
+JNIEXPORT void JNICALL
+Java_org_ebookdroid_droids_mupdf_codec_MuPdfPage_addShapeAnnotationInternal(JNIEnv* env,
+                                                                            jobject thiz,
+                                                                            jlong handle,
+                                                                            jlong pagehandle,
+                                                                            jint kind,
+                                                                            jfloat x0,
+                                                                            jfloat y0,
+                                                                            jfloat x1,
+                                                                            jfloat y1,
+                                                                            jfloatArray jcolors,
+                                                                            jfloat width,
+                                                                            jboolean arrowEnd)
+{
+    renderdocument_t* doc_t = (renderdocument_t*)(long)handle;
+    renderpage_t* page = (renderpage_t*)(long)pagehandle;
+    if (!doc_t || !doc_t->ctx || !doc_t->document || !page) {
+        return;
+    }
+    fz_context* ctx = doc_t->ctx;
+    pdf_document* idoc = pdf_specifics(ctx, doc_t->document);
+    if (!idoc) {
+        return;
+    }
+
+    enum pdf_annot_type atype;
+    int isLine = 0;
+    switch (kind) {
+        case 1:
+            atype = PDF_ANNOT_SQUARE;
+            break;
+        case 2:
+            atype = PDF_ANNOT_CIRCLE;
+            break;
+        case 3:
+            atype = PDF_ANNOT_LINE;
+            isLine = 1;
+            break;
+        default:
+            return;
+    }
+
+    float color[3];
+    jfloat* co = (*env)->GetPrimitiveArrayCritical(env, jcolors, 0);
+    color[0] = co[0];
+    color[1] = co[1];
+    color[2] = co[2];
+    (*env)->ReleasePrimitiveArrayCritical(env, jcolors, co, 0);
+
+    if (width < 0.5f)
+        width = 0.5f;
+    if (width > 16.0f)
+        width = 16.0f;
+
+    fz_try(ctx)
+    {
+        pdf_annot* annot = pdf_create_annot(ctx, (pdf_page*)page->page, atype);
+        if (isLine) {
+            fz_point a = fz_make_point(x0, y0);
+            fz_point b = fz_make_point(x1, y1);
+            pdf_set_annot_line(ctx, annot, a, b);
+            if (arrowEnd) {
+                pdf_set_annot_line_end_style(ctx, annot, PDF_ANNOT_LE_CLOSED_ARROW);
+            }
+            /* MuPDF derives the Line bound rect from the endpoints + line
+             * endings on update - setting Rect on a Line annot is not
+             * allowed (pdf-annot.c rect_subtypes excludes Line). */
+        } else {
+            float rx0 = x0 < x1 ? x0 : x1;
+            float ry0 = y0 < y1 ? y0 : y1;
+            float rx1 = x0 > x1 ? x0 : x1;
+            float ry1 = y0 > y1 ? y0 : y1;
+            if (rx1 - rx0 < 4.0f) {
+                rx1 = rx0 + 4.0f;
+            }
+            if (ry1 - ry0 < 4.0f) {
+                ry1 = ry0 + 4.0f;
+            }
+            pdf_set_annot_rect(ctx, annot, fz_make_rect(rx0, ry0, rx1, ry1));
+        }
+        pdf_set_annot_color(ctx, annot, 3, color);
+        pdf_set_annot_border_width(ctx, annot, width);
+        pdf_set_annot_opacity(ctx, annot, 1.0f);
+        pdf_update_annot(ctx, annot);
+        librera_refresh_page_annots(ctx, page, annot);
+    }
+    fz_catch(ctx)
+    {
+        jclass cls = (*env)->FindClass(env, "java/lang/OutOfMemoryError");
+        if (cls != NULL)
+            (*env)->ThrowNew(env, cls, "Out of memory in addShapeAnnotationInternal");
+        (*env)->DeleteLocalRef(env, cls);
+    }
+}
+
+/* ---- P1-A: polygon / polyline from page-point vertices (HarmonyOS
+ * AddPathAnnotation port). Java side guards polygon>=3 / polyline>=2 and the
+ * 64-point cap; this side re-checks the hard bounds. */
+JNIEXPORT void JNICALL
+Java_org_ebookdroid_droids_mupdf_codec_MuPdfPage_addPathAnnotationInternal(JNIEnv* env,
+                                                                           jobject thiz,
+                                                                           jlong handle,
+                                                                           jlong pagehandle,
+                                                                           jboolean polygon,
+                                                                           jobjectArray points,
+                                                                           jfloatArray jcolors,
+                                                                           jfloat width)
+{
+    renderdocument_t* doc_t = (renderdocument_t*)(long)handle;
+    renderpage_t* page = (renderpage_t*)(long)pagehandle;
+    if (!doc_t || !doc_t->ctx || !doc_t->document || !page) {
+        return;
+    }
+    fz_context* ctx = doc_t->ctx;
+    pdf_document* idoc = pdf_specifics(ctx, doc_t->document);
+    if (!idoc) {
+        return;
+    }
+
+    int n = (*env)->GetArrayLength(env, points);
+    if (n < 2 || n > 64) {
+        return;
+    }
+    enum pdf_annot_type atype = polygon ? PDF_ANNOT_POLYGON : PDF_ANNOT_POLY_LINE;
+
+    float color[3];
+    jfloat* co = (*env)->GetPrimitiveArrayCritical(env, jcolors, 0);
+    color[0] = co[0];
+    color[1] = co[1];
+    color[2] = co[2];
+    (*env)->ReleasePrimitiveArrayCritical(env, jcolors, co, 0);
+
+    if (width < 0.5f)
+        width = 0.5f;
+    if (width > 16.0f)
+        width = 16.0f;
+
+    jclass pt_cls = (*env)->FindClass(env, "android/graphics/PointF");
+    if (pt_cls == NULL)
+        return;
+    jfieldID x_fid = (*env)->GetFieldID(env, pt_cls, "x", "F");
+    jfieldID y_fid = (*env)->GetFieldID(env, pt_cls, "y", "F");
+    if (x_fid == NULL || y_fid == NULL)
+        return;
+
+    fz_point verts[64];
+    int i;
+    for (i = 0; i < n; i++) {
+        jobject jpt = (*env)->GetObjectArrayElement(env, points, i);
+        verts[i].x = jpt ? (*env)->GetFloatField(env, jpt, x_fid) : 0.0f;
+        verts[i].y = jpt ? (*env)->GetFloatField(env, jpt, y_fid) : 0.0f;
+        (*env)->DeleteLocalRef(env, jpt);
+    }
+
+    fz_try(ctx)
+    {
+        pdf_annot* annot = pdf_create_annot(ctx, (pdf_page*)page->page, atype);
+        pdf_set_annot_color(ctx, annot, 3, color);
+        pdf_set_annot_border_width(ctx, annot, width);
+        pdf_set_annot_opacity(ctx, annot, 1.0f);
+        pdf_set_annot_vertices(ctx, annot, n, verts);
+        pdf_update_annot(ctx, annot);
+        librera_refresh_page_annots(ctx, page, annot);
+    }
+    fz_catch(ctx)
+    {
+        jclass cls = (*env)->FindClass(env, "java/lang/OutOfMemoryError");
+        if (cls != NULL)
+            (*env)->ThrowNew(env, cls, "Out of memory in addPathAnnotationInternal");
+        (*env)->DeleteLocalRef(env, cls);
+    }
+}
+
+/* ---- P1-A: caret insertion mark (HarmonyOS AddCaretAnnotation port):
+ * small rect at the tap point, /AP generated by MuPDF. */
+JNIEXPORT void JNICALL
+Java_org_ebookdroid_droids_mupdf_codec_MuPdfPage_addCaretAnnotationInternal(JNIEnv* env,
+                                                                            jobject thiz,
+                                                                            jlong handle,
+                                                                            jlong pagehandle,
+                                                                            jfloat x0,
+                                                                            jfloat y0,
+                                                                            jfloat x1,
+                                                                            jfloat y1,
+                                                                            jfloatArray jcolors)
+{
+    renderdocument_t* doc_t = (renderdocument_t*)(long)handle;
+    renderpage_t* page = (renderpage_t*)(long)pagehandle;
+    if (!doc_t || !doc_t->ctx || !doc_t->document || !page) {
+        return;
+    }
+    fz_context* ctx = doc_t->ctx;
+    pdf_document* idoc = pdf_specifics(ctx, doc_t->document);
+    if (!idoc) {
+        return;
+    }
+
+    float color[3];
+    jfloat* co = (*env)->GetPrimitiveArrayCritical(env, jcolors, 0);
+    color[0] = co[0];
+    color[1] = co[1];
+    color[2] = co[2];
+    (*env)->ReleasePrimitiveArrayCritical(env, jcolors, co, 0);
+
+    if (x1 - x0 < 6.0f)
+        x1 = x0 + 6.0f;
+    if (y1 - y0 < 6.0f)
+        y1 = y0 + 6.0f;
+
+    fz_try(ctx)
+    {
+        pdf_annot* annot = pdf_create_annot(ctx, (pdf_page*)page->page, PDF_ANNOT_CARET);
+        pdf_set_annot_rect(ctx, annot, fz_make_rect(x0, y0, x1, y1));
+        pdf_set_annot_color(ctx, annot, 3, color);
+        pdf_update_annot(ctx, annot);
+        librera_refresh_page_annots(ctx, page, annot);
+    }
+    fz_catch(ctx)
+    {
+        jclass cls = (*env)->FindClass(env, "java/lang/OutOfMemoryError");
+        if (cls != NULL)
+            (*env)->ThrowNew(env, cls, "Out of memory in addCaretAnnotationInternal");
+        (*env)->DeleteLocalRef(env, cls);
+    }
+}
+
+/* ---- P1-A: standard stamp (HarmonyOS AddStampAnnotation port), e.g.
+ * "Approved". 1.23.7 has no pdf_set_annot_name: write the /Name dict key -
+ * the appearance generator renders standard stamps from it. */
+JNIEXPORT void JNICALL
+Java_org_ebookdroid_droids_mupdf_codec_MuPdfPage_addStampAnnotationInternal(JNIEnv* env,
+                                                                            jobject thiz,
+                                                                            jlong handle,
+                                                                            jlong pagehandle,
+                                                                            jfloat x,
+                                                                            jfloat y,
+                                                                            jstring name,
+                                                                            jfloatArray jcolors)
+{
+    renderdocument_t* doc_t = (renderdocument_t*)(long)handle;
+    renderpage_t* page = (renderpage_t*)(long)pagehandle;
+    if (!doc_t || !doc_t->ctx || !doc_t->document || !page) {
+        return;
+    }
+    fz_context* ctx = doc_t->ctx;
+    pdf_document* idoc = pdf_specifics(ctx, doc_t->document);
+    if (!idoc) {
+        return;
+    }
+
+    float color[3];
+    jfloat* co = (*env)->GetPrimitiveArrayCritical(env, jcolors, 0);
+    color[0] = co[0];
+    color[1] = co[1];
+    color[2] = co[2];
+    (*env)->ReleasePrimitiveArrayCritical(env, jcolors, co, 0);
+
+    char buf[64];
+    const char* nm = (*env)->GetStringUTFChars(env, name, NULL);
+    if (nm && nm[0]) {
+        snprintf(buf, sizeof(buf), "%s", nm);
+    } else {
+        snprintf(buf, sizeof(buf), "Approved");
+    }
+    if (nm)
+        (*env)->ReleaseStringUTFChars(env, name, nm);
+
+    fz_rect r = fz_make_rect(x, y - 36.0f, x + 120.0f, y); /* standard stamp size */
+
+    fz_try(ctx)
+    {
+        pdf_annot* annot = pdf_create_annot(ctx, (pdf_page*)page->page, PDF_ANNOT_STAMP);
+        pdf_set_annot_rect(ctx, annot, r);
+        pdf_set_annot_contents(ctx, annot, buf);
+        pdf_set_annot_color(ctx, annot, 3, color);
+        pdf_dict_puts(ctx, pdf_annot_obj(ctx, annot), "Name", pdf_new_name(ctx, buf));
+        pdf_update_annot(ctx, annot);
+        librera_refresh_page_annots(ctx, page, annot);
+    }
+    fz_catch(ctx)
+    {
+        jclass cls = (*env)->FindClass(env, "java/lang/OutOfMemoryError");
+        if (cls != NULL)
+            (*env)->ThrowNew(env, cls, "Out of memory in addStampAnnotationInternal");
+        (*env)->DeleteLocalRef(env, cls);
+    }
+}
+
 JNIEXPORT void JNICALL
 Java_org_ebookdroid_droids_mupdf_codec_MuPdfPage_addMarkupAnnotationInternal(JNIEnv* env,
                                                                              jobject thiz,
@@ -2222,6 +2517,7 @@ Java_org_ebookdroid_droids_mupdf_codec_MuPdfPage_addMarkupAnnotationInternal(JNI
             alpha = 0.4;
         case PDF_ANNOT_UNDERLINE:
         case PDF_ANNOT_STRIKE_OUT:
+        case PDF_ANNOT_SQUIGGLY: /* P1-A: squiggly shares the markup path */
             break;
         default:
             return;

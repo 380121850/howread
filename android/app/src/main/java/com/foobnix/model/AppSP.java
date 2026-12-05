@@ -80,6 +80,11 @@ public class AppSP {
     public long iapPurchaseTime = 0;
     public String iapOrderId = "";
 
+    // ---- Audiobook playback (P2): speed (0.5..2.0) and sleep timer
+    // (minutes, 0 = off). Device-local, never synced with the profile. ----
+    public float audioSpeed = 1.0f;
+    public int audioSleepMin = 0;
+
 
     public static AppSP get() {
         return instance;

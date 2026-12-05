@@ -4351,6 +4351,10 @@
     {
       "name": "net_sftp_need",
       "value": "Añade primero un servidor SFTP en Mi biblioteca"
+    },
+    {
+      "name": "open_fail_generic",
+      "value": "Formato no compatible o archivo dañado"
     }
   ]
 }

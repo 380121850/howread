@@ -1672,6 +1672,8 @@ public class DragingDialogs {
                                 image.setImageResource(R.drawable.glyphicons_104_underline);
                             } else if (line.startsWith("S")) {
                                 image.setImageResource(R.drawable.glyphicons_105_strikethrough);
+                            } else if (line.startsWith("W")) {
+                                image.setImageResource(R.drawable.ic_annot_squiggle);
                             }
                             String color = line.substring(1);
                             final int colorInt = Color.parseColor(color);
@@ -1692,6 +1694,8 @@ public class DragingDialogs {
                                         controller.underlineText(colorInt, 2.0f, AnnotationType.UNDERLINE);
                                     } else if (line.startsWith("S")) {
                                         controller.underlineText(colorInt, 2.0f, AnnotationType.STRIKEOUT);
+                                    } else if (line.startsWith("W")) {
+                                        controller.underlineText(colorInt, 2.0f, AnnotationType.SQUIGGLY);
                                     }
 
                                     closeDialog();
@@ -1724,6 +1728,9 @@ public class DragingDialogs {
                         Drawable strikeout = controller.getDrawable(R.drawable.glyphicons_105_strikethrough);
                         strikeout.setColorFilter(Color.parseColor(AppState.get().annotationTextColor), Mode.SRC_ATOP);
 
+                        Drawable squiggle = controller.getDrawable(R.drawable.ic_annot_squiggle);
+                        squiggle.setColorFilter(Color.parseColor(AppState.get().annotationTextColor), Mode.SRC_ATOP);
+
                         menu.getMenu()
                             .add(R.string.highlight_of_text)
                             .setIcon(highlight)
@@ -1750,6 +1757,16 @@ public class DragingDialogs {
                             .setOnMenuItemClickListener(new OnMenuItemClickListener() {
                                 @Override public boolean onMenuItemClick(MenuItem item) {
                                     AppState.get().customConfigColors += "S" + AppState.get().annotationTextColor + ",";
+                                    updateConfigRunnable.run();
+                                    return false;
+                                }
+                            });
+                        menu.getMenu()
+                            .add(R.string.squiggly_of_text)
+                            .setIcon(squiggle)
+                            .setOnMenuItemClickListener(new OnMenuItemClickListener() {
+                                @Override public boolean onMenuItemClick(MenuItem item) {
+                                    AppState.get().customConfigColors += "W" + AppState.get().annotationTextColor + ",";
                                     updateConfigRunnable.run();
                                     return false;
                                 }
@@ -2333,6 +2350,39 @@ public class DragingDialogs {
                     }
                 });
 
+                /* P1-A: squiggly markup button + shape-annotation creation row */
+                final ImageView onSquiggle = view.findViewById(R.id.onSquiggle);
+                onSquiggle.setOnClickListener(new OnClickListener() {
+                    @Override public void onClick(View v) {
+                        controller.underlineText(Color.parseColor(AppState.get().annotationTextColor),
+                                                 2.0f,
+                                                 AnnotationType.SQUIGGLY);
+                        closeDialog();
+                        controller.saveAnnotationsToFile();
+                    }
+                });
+
+                final LinearLayout shapesLine = view.findViewById(R.id.shapesLine);
+                final int[][] shapeIds = {
+                        {R.id.onShapeSquare, AppState.ANNOT_SHAPE_SQUARE},
+                        {R.id.onShapeCircle, AppState.ANNOT_SHAPE_CIRCLE},
+                        {R.id.onShapeLine, AppState.ANNOT_SHAPE_LINE},
+                        {R.id.onShapePolygon, AppState.ANNOT_SHAPE_POLYGON},
+                        {R.id.onShapePolyline, AppState.ANNOT_SHAPE_POLYLINE},
+                        {R.id.onShapeCaret, AppState.ANNOT_SHAPE_CARET},
+                        {R.id.onShapeStamp, AppState.ANNOT_SHAPE_STAMP},
+                };
+                for (final int[] shapeEntry : shapeIds) {
+                    ImageView shapeBtn = view.findViewById(shapeEntry[0]);
+                    shapeBtn.setColorFilter(Color.parseColor(AppState.get().annotationTextColor));
+                    shapeBtn.setOnClickListener(new OnClickListener() {
+                        @Override public void onClick(View v) {
+                            controller.beginShapeAnnotation(shapeEntry[1]);
+                            closeDialog();
+                        }
+                    });
+                }
+
                 if (!BookType.PDF.is(controller.getCurrentBook().
 
                         getPath()) || !withAnnotation || controller.getActivity() instanceof HorizontalViewActivity ||
@@ -2344,6 +2394,8 @@ public class DragingDialogs {
                     onAddNote.setVisibility(View.GONE);
                     onAddCustom.setVisibility(View.GONE);
                     customsLayout.setVisibility(View.GONE);
+                    onSquiggle.setVisibility(View.GONE);
+                    shapesLine.setVisibility(View.GONE);
                 }
 
                 return view;

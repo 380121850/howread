@@ -275,6 +275,19 @@
 
         </service>
 
+        <!-- P2: audiobook foreground playback (same mediaPlayback family as
+             TTSService; MediaButtonReceiver is already registered globally) -->
+        <service
+            android:name="com.foobnix.audio.AudioBookService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback">
+            <intent-filter>
+                <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+
+        </service>
+
 
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"
@@ -293,6 +306,13 @@
                 <action android:name="android.intent.action.VIEW" />
             </intent-filter>
         </activity>
+
+        <!-- P2: audiobook library + player -->
+        <activity
+            android:name="com.foobnix.ui2.AudioBooksActivity"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden"
+            android:exported="false"
+            android:label="@string/audio_library" />
 
 
         <activity

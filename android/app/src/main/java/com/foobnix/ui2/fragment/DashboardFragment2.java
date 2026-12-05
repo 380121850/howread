@@ -195,6 +195,15 @@ public class DashboardFragment2 extends UIFragment<FileMeta> {
         filesDivider = view.findViewById(R.id.filesDivider);
         buildFileSources(filesRowView);
 
+        // P2: audiobook library entry (opens the player/library activity)
+        LinearLayout audioRowView = (LinearLayout) view.findViewById(R.id.audioRow);
+        if (audioRowView != null) {
+            addSource(audioRowView, getString(R.string.audio_library),
+                    R.drawable.glyphicons_smileys_100_headphones, 0xFF43A047,
+                    () -> startActivity(new android.content.Intent(getActivity(),
+                            com.foobnix.ui2.AudioBooksActivity.class)));
+        }
+
         populate();
         return view;
     }

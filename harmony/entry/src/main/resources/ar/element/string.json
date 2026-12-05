@@ -4351,6 +4351,10 @@
     {
       "name": "net_sftp_need",
       "value": "أضف خادم SFTP في «مكتبتي» أولاً"
+    },
+    {
+      "name": "open_fail_generic",
+      "value": "تنسيق غير مدعوم أو ملف تالف"
     }
   ]
 }

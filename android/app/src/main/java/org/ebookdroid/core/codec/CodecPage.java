@@ -45,6 +45,20 @@ public interface CodecPage {
 
 	void addTextNote(PointF[] quadPoints, String text, float[] color);
 
+	/* P1-A: shape-family creation; default no-op so non-PDF codecs (DjVu etc.)
+	 * keep compiling untouched */
+	default void addShapeAnnotation(int kind, PointF a, PointF b, float[] color, float width, boolean arrowEnd) {
+	}
+
+	default void addPathAnnotation(boolean polygon, PointF[] points, float[] color, float width) {
+	}
+
+	default void addCaretAnnotation(PointF a, PointF b, float[] color) {
+	}
+
+	default void addStampAnnotation(PointF p, String name, float[] color) {
+	}
+
     String getPageHTML();
 
     String getPageHTMLWithImages();

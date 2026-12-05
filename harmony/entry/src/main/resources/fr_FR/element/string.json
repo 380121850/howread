@@ -4351,6 +4351,10 @@
     {
       "name": "net_sftp_need",
       "value": "Ajoutez d'abord un serveur SFTP dans Ma bibliothèque"
+    },
+    {
+      "name": "open_fail_generic",
+      "value": "Format non pris en charge ou fichier endommagé"
     }
   ]
 }

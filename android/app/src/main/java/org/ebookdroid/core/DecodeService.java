@@ -76,6 +76,18 @@ public interface DecodeService {
 
 	void textNote(int page, PointF[] points, String text, int color, ResultResponse<List<Annotation>> resultResponse);
 
+	/* ---- P1-A: shape-family PDF annotation creation (square/circle/line/
+	 * polygon/polyline/caret/stamp). Point coordinates are PDF page points;
+	 * caret/stamp take a single anchor point. ---- */
+
+	void addShapeAnnotation(int page, int kind, PointF a, PointF b, int color, float width, boolean arrowEnd, ResultResponse<List<Annotation>> resultResponse);
+
+	void addPathAnnotation(int page, boolean polygon, PointF[] points, int color, float width, ResultResponse<List<Annotation>> resultResponse);
+
+	void addCaretAnnotation(int page, PointF point, int color, ResultResponse<List<Annotation>> resultResponse);
+
+	void addStampAnnotation(int page, PointF point, String name, int color, ResultResponse<List<Annotation>> resultResponse);
+
 	void processTextForPages(Page[] pages);
 
 	void searchText(String text, Page[] pages, ResultResponse<Integer> response, Runnable finish, int firstPage, int lastPage);

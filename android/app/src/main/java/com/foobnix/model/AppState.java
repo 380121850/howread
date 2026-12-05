@@ -224,6 +224,15 @@ public class AppState {
     public static int EDIT_NONE = 0;
     public static int EDIT_PEN = 1;
     public static int EDIT_DELETE = 2;
+    /* P1-A: PDF shape-annotation creation kinds (Android/HarmonyOS alignment) */
+    public static int ANNOT_SHAPE_NONE = 0;
+    public static int ANNOT_SHAPE_SQUARE = 1;
+    public static int ANNOT_SHAPE_CIRCLE = 2;
+    public static int ANNOT_SHAPE_LINE = 3;
+    public static int ANNOT_SHAPE_POLYGON = 5;
+    public static int ANNOT_SHAPE_POLYLINE = 6;
+    public static int ANNOT_SHAPE_CARET = 7;
+    public static int ANNOT_SHAPE_STAMP = 8;
     public static int TAP_NEXT_PAGE = 0;
     public static int TAP_PREV_PAGE = 1;
     public static int TAP_DO_NOTHING = 2;
@@ -550,6 +559,9 @@ public class AppState {
     public int editWith = EDIT_NONE;
     public String annotationDrawColor = "";
     public String annotationTextColor = COLORS.get(2);
+    /* P1-A: active shape-annotation mode (see ANNOT_SHAPE_* above); not part
+     * of the sync hash because it is a transient UI mode */
+    @IgnoreHashCode public int annotationShapeKind = ANNOT_SHAPE_NONE;
     public int editAlphaColor = 100;
 
     public String displayPath = AppProfile.DOWNLOADS_DIR.getPath();

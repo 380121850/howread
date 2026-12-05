@@ -371,6 +371,15 @@ public class MuPdfPage extends AbstractCodecPage {
 
     private native void addTextNoteInternal(long docHandle, long pageHandle, PointF[] quadPoints, String text, float color[]);
 
+    /* P1-A: shape-family annotation creation (HarmonyOS-aligned) */
+    private native void addShapeAnnotationInternal(long docHandle, long pageHandle, int kind, float x0, float y0, float x1, float y1, float color[], float width, boolean arrowEnd);
+
+    private native void addPathAnnotationInternal(long docHandle, long pageHandle, boolean polygon, PointF[] points, float color[], float width);
+
+    private native void addCaretAnnotationInternal(long docHandle, long pageHandle, float x0, float y0, float x1, float y1, float color[]);
+
+    private native void addStampAnnotationInternal(long docHandle, long pageHandle, float x, float y, String name, float color[]);
+
     private native byte[] getPageAsHtml(long docHandle, long pageHandle, int opts);
 
     @Override
@@ -437,6 +446,61 @@ public class MuPdfPage extends AbstractCodecPage {
         TempHolder.lockDiag(Thread.currentThread().getName());
         try {
             addTextNoteInternal(docHandle, pageHandle, quadPoints, text, color);
+            muPdfDocument.markDirty();
+        } finally {
+            TempHolder.lock.unlock();
+        }
+    }
+
+    /* ---- P1-A: shape-family creation; same lock discipline as the markup
+     * wrappers above (fz context is serial per document) ---- */
+
+    @Override
+    public void addShapeAnnotation(int kind, PointF a, PointF b, float color[], float width, boolean arrowEnd) {
+        LOG.d("addShapeAnnotation", kind, a, b);
+        TempHolder.lockDiag(Thread.currentThread().getName());
+        try {
+            addShapeAnnotationInternal(docHandle, pageHandle, kind, a.x, a.y, b.x, b.y, color, width, arrowEnd);
+            muPdfDocument.markDirty();
+        } finally {
+            TempHolder.lock.unlock();
+        }
+    }
+
+    @Override
+    public void addPathAnnotation(boolean polygon, PointF[] points, float color[], float width) {
+        if (points == null || points.length < 2) {
+            LOG.d("addPathAnnotation", "skip");
+            return;
+        }
+        LOG.d("addPathAnnotation", points.length, polygon);
+        TempHolder.lockDiag(Thread.currentThread().getName());
+        try {
+            addPathAnnotationInternal(docHandle, pageHandle, polygon, points, color, width);
+            muPdfDocument.markDirty();
+        } finally {
+            TempHolder.lock.unlock();
+        }
+    }
+
+    @Override
+    public void addCaretAnnotation(PointF a, PointF b, float color[]) {
+        LOG.d("addCaretAnnotation", a, b);
+        TempHolder.lockDiag(Thread.currentThread().getName());
+        try {
+            addCaretAnnotationInternal(docHandle, pageHandle, a.x, a.y, b.x, b.y, color);
+            muPdfDocument.markDirty();
+        } finally {
+            TempHolder.lock.unlock();
+        }
+    }
+
+    @Override
+    public void addStampAnnotation(PointF p, String name, float color[]) {
+        LOG.d("addStampAnnotation", p, name);
+        TempHolder.lockDiag(Thread.currentThread().getName());
+        try {
+            addStampAnnotationInternal(docHandle, pageHandle, p.x, p.y, name, color);
             muPdfDocument.markDirty();
         } finally {
             TempHolder.lock.unlock();

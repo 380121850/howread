@@ -4351,6 +4351,10 @@
     {
       "name": "net_sftp_need",
       "value": "请先在“我的书库”中添加 SFTP 服务器"
+    },
+    {
+      "name": "open_fail_generic",
+      "value": "格式不支持或文件已损坏，无法打开"
     }
   ]
 }

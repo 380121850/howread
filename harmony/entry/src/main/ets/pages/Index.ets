@@ -2509,6 +2509,22 @@ struct Index {
   }
 
   private openBook(book: RecentBook): void {
+    /* P3/R1: uniform unsupported-format gate (parity with the remote path,
+     * remoteOpenCore). The list is empty today, so this never fires yet - but
+     * a future ENGINE_UNSUPPORTED_EXTS addition must fail the same way for
+     * local opens as for remote ones. */
+    const gateExt: string = fileExtOf(book.path);
+    if (isEngineUnsupportedExt(gateExt)) {
+      AlertDialog.show({
+        title: '无法打开',
+        message: `鸿蒙版暂不支持打开 ${gateExt.toUpperCase()} 格式，文件保留在原位置。`,
+        primaryButton: {
+          value: '知道了',
+          action: () => {}
+        }
+      });
+      return;
+    }
     this.wasReaderOpen = true; /* 0.9.69: arms the reader-close interstitial */
     this.prefetchOpen(book.path);
   tlog('book_open_tap', 'title=' + book.title);

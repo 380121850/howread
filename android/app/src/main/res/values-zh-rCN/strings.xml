@@ -1038,4 +1038,36 @@
     <string name="reset_app_confirm">恢复默认配置：将清空全部配置、书籍索引、阅读统计与缓存并自动重启应用（书籍文件不受影响）。确定继续？</string>
 
     <string name="label_sort">排序</string>
-    <string name="label_view">视图</string></resources>
+    <string name="label_view">视图</string>    <string name="squiggly_of_text">文本波浪线</string>
+    <string name="annot_shape_square">方框</string>
+    <string name="annot_shape_circle">圆</string>
+    <string name="annot_shape_line">直线</string>
+    <string name="annot_shape_polygon">多边形</string>
+    <string name="annot_shape_polyline">折线</string>
+    <string name="annot_shape_caret">插入符</string>
+    <string name="annot_shape_stamp">图章</string>
+    <string name="annot_shape_hint_tap">点击页面放置；方框/圆/直线为拖动绘制</string>
+    <string name="annot_shape_hint_points">连续点击取点，然后点"完成"</string>
+    <string name="annot_shape_done">完成 (%1$d)</string>
+    <string name="annot_shape_min">至少需要 %1$d 个点</string>
+    <string name="annot_shape_same_page">所有点需在同一页上</string>
+    <string name="audio_library">听书</string>
+    <string name="audio_import_file">导入音频</string>
+    <string name="audio_import_folder">导入文件夹</string>
+    <string name="audio_no_books">还没有听书。点上方按钮导入音频文件或整文件夹（自动分章节）。</string>
+    <string name="audio_chapters">章节</string>
+    <string name="audio_play">播放</string>
+    <string name="audio_pause">暂停</string>
+    <string name="audio_play_pause">播放/暂停</string>
+    <string name="audio_prev">上一章</string>
+    <string name="audio_next">下一章</string>
+    <string name="audio_speed">语速</string>
+    <string name="audio_sleep">定时</string>
+    <string name="audio_restart">从头播放</string>
+    <string name="audio_remove">从听书库移除</string>
+    <string name="audio_added">已加入听书库</string>
+    <string name="audio_removed">已移除</string>
+    <string name="audio_bad_file">不支持的音频文件</string>
+    <string name="audio_missing">文件不存在</string>
+    <string name="audio_tts_running">朗读进行中，请先停止朗读再播放听书。</string>
+</resources>
