@@ -149,7 +149,7 @@ class HdcDevice:
         local = self._local_path('layout')
         for attempt in (1, 2):
             try:
-                self.shell('uitest dumpLayout -p %s' % DEV_TMP_LAYOUT, timeout=30)
+                self.shell('uitest dumpLayout -p %s' % DEV_TMP_LAYOUT, timeout=60)
                 hdc('-t', self.serial, 'file', 'recv', DEV_TMP_LAYOUT, local, timeout=60)
                 with open(local, encoding='utf-8') as f:
                     return json.load(f)
@@ -181,6 +181,40 @@ class HdcDevice:
                 if ok:
                     return a
         return None
+
+    def find_all(self, text=None, id_=None, type_=None, contains=True):
+        """All node attribute dicts matching the given filters."""
+        out = []
+        for n in self._walk(self.dump()):
+            a = n.get('attributes', {})
+            if type_ is not None and a.get('type') != type_:
+                continue
+            if text is not None:
+                hay = a.get('text', '') or ''
+                if not ((text in hay) if contains else (text == hay)):
+                    continue
+            if id_ is not None:
+                hay = a.get('id', '') or ''
+                if not ((id_ in hay) if contains else (id_ == hay)):
+                    continue
+            out.append(a)
+        return out
+
+    @staticmethod
+    def node_center(node):
+        """Center point of an attribute dict's bounds (None when unparsable)."""
+        m = BOUNDS_RE.search((node or {}).get('bounds', ''))
+        if not m:
+            return None
+        x1, y1, x2, y2 = map(int, m.groups())
+        return (x1 + x2) // 2, (y1 + y2) // 2
+
+    def click_node(self, node):
+        c = self.node_center(node)
+        if not c:
+            return False
+        self.click_xy(c[0], c[1])
+        return True
 
     def current_page(self):
         """(bundleName, pagePath) of the foreground app window, from the tree."""
@@ -235,6 +269,11 @@ class HdcDevice:
     def swipe(self, x1, y1, x2, y2, velocity=600):
         self.shell('uitest uiInput swipe %d %d %d %d %d' %
                    (x1, y1, x2, y2, velocity), timeout=15)
+
+    def long_click(self, x, y):
+        """Long-press at a coordinate (uitest uiInput longClick; spike
+        2026-12-05 confirmed the emulator supports it)."""
+        self.shell('uitest uiInput longClick %d %d' % (int(x), int(y)), timeout=15)
 
     def key(self, name):
         self.shell('uitest uiInput keyEvent %s' % name, timeout=15)
@@ -291,6 +330,36 @@ class HdcDevice:
             if evts:
                 return evts[-1]
             time.sleep(1.0)
+        return None
+
+    def wait_event_kv(self, evt, timeout=15, since_ts=0, **kv):
+        """wait_event plus exact key/value containment on the payload."""
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            for e in self.hilog_events(evt=evt, since_ts=since_ts):
+                ok = True
+                for k, v in kv.items():
+                    if str(e['kv'].get(k, '')) != str(v):
+                        ok = False
+                        break
+                if ok:
+                    return e
+            time.sleep(1.0)
+        return None
+
+    def last_event(self, evt, since_ts=0):
+        """Most recent event with this name (None when absent)."""
+        evts = self.hilog_events(evt=evt, since_ts=since_ts)
+        return evts[-1] if evts else None
+
+    def wait_any_text(self, texts, timeout=10):
+        """First of the (bilingual) texts to appear; None on timeout."""
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            for t in texts:
+                if self.find(text=t):
+                    return t
+            time.sleep(0.6)
         return None
 
     # ------------------------------------------------------------- memory

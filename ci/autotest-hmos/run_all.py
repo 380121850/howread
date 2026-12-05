@@ -31,6 +31,7 @@ LEVELS = {
     'L0': 'cases.ui.tc_smoke',
     'L1': 'cases.ui.tc_function',
     'L2': 'cases.ui.tc_special',
+    'L3': 'cases.ui.tc_ext',
 }
 
 
@@ -191,6 +192,40 @@ class AiMock:
                 self.proc.kill()
 
 
+class OpdsMock:
+    """tools/opds_mock.py subprocess (OPDS catalog :8791) for L3."""
+
+    def __init__(self, cfg):
+        om = cfg.get('opds_mock', {})
+        self.script = os.path.join(HERE, om.get('script', 'tools/opds_mock.py'))
+        self.port = int(om.get('port', 8791))
+        self.book_dir = om.get('book_dir') or cfg.get('seed_server', {}).get('host_dir')
+        self.proc = None
+
+    def url(self):
+        self.start()
+        return 'http://%s:%d/opds' % (host_lan_ip(), self.port)
+
+    def start(self):
+        if self.proc and self.proc.poll() is None:
+            return
+        if not os.path.exists(self.script):
+            return
+        cmd = [sys.executable, self.script, str(self.port)]
+        if self.book_dir:
+            cmd.append(self.book_dir)
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL)
+
+    def stop(self):
+        if self.proc and self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(5)
+            except Exception:
+                self.proc.kill()
+
+
 def worker(entry, args, cfg, hap, level, run_dir, seed):
     serial, meta = entry
     print('== device %s (%s) ==' % (serial, meta.get('model', '?')), flush=True)
@@ -214,11 +249,18 @@ def worker(entry, args, cfg, hap, level, run_dir, seed):
             'hap': hap,
             'seed_epub_url': seed.url(cfg_fixtures()['epub']) if seed else None,
             'seed_pdf_url': seed.url(cfg_fixtures()['pdf']) if seed else None,
+            'seed_server_url': ('http://%s:%d/' % (host_lan_ip(), seed.port)) if seed else None,
+            'seed_wav_url': seed.url('wav_demo_1.wav') if seed else None,
+            'seed_folder_url': seed.url('imgfolder.zip') if seed else None,
         }
         ai = None
-        if level in ('L1', 'L2') and cfg.get('ai_mock'):
+        if level in ('L1', 'L2', 'L3') and cfg.get('ai_mock'):
             ai = AiMock(cfg)
             fixtures['ai_mock_url'] = ai.url()
+        opds = None
+        if level == 'L3' and cfg.get('opds_mock'):
+            opds = OpdsMock(cfg)
+            fixtures['opds_mock_url'] = opds.url()
         # ENV row: version confirmation
         v = dev.installed_version()
         results.append({'id': 'ENV', 'name': '版本确认 %s' % (v or '?'), 'attempts': 1,
@@ -237,6 +279,8 @@ def worker(entry, args, cfg, hap, level, run_dir, seed):
             seed.stop()
         if ai:
             ai.stop()
+        if opds:
+            opds.stop()
     return serial, meta, results
 
 

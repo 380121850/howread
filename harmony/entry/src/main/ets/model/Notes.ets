@@ -1,5 +1,6 @@
 import preferences from '@ohos.data.preferences';
 import { storeName } from './Profiles';
+import { tlog } from './TestLog';
 
 /**
  * AI notes store (Android parity 2026-09: AI 回答 / AI 简介 / AI 翻译的保存查看).
@@ -73,6 +74,7 @@ export async function addNote(ctx: Context, note: AiNote): Promise<boolean> {
     }
     await prefs.put(KEY_NOTES, JSON.stringify(list));
     await prefs.flush();
+    tlog('ai_note_saved', 'kind=' + note.kind + ' title=' + note.title);
     console.info(`[Notes] added kind=${note.kind} path=${note.path}`);
     return true;
   } catch (e) {

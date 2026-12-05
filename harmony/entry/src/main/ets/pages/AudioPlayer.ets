@@ -83,9 +83,11 @@ struct AudioPlayerPage {
       this.status = this.statusLabel(s);
       this.playing = s === 'playing';
       if (s === 'playing') {
+        tlog('audio_play_started', this.currentTitle);
         startTtsBackgroundTask(getContext(this));
         updateAudioPlayback(true, false, this.positionMs);
       } else if (s === 'paused') {
+        tlog('audio_paused', this.currentTitle);
         updateAudioPlayback(false, true, this.positionMs);
         this.savePos();
       } else if (s === 'completed') {

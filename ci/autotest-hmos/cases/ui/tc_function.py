@@ -27,7 +27,23 @@ def _ensure_home(dev, cfg):
     dev.hilog_clear()
     dev.start_app()
     if not dev.wait_home(cfg.get('launcher_timeout_s', 30)):
+        # 2026-12-05: an app lock left by an aborted FN-27 draws OVER the home
+        # page (its nodes stay in the tree, so wait_home can lie). Clear it.
+        if dev.find(text='解锁') is not None or dev.find(text='Unlock') is not None:
+            if _type_pin_secure(dev, '1234') and _click_button_text(dev, ('解锁', 'Unlock')):
+                if dev.wait_home(30):
+                    return
         raise TestFail('app did not reach home page')
+    # a locked gate renders a beat AFTER the home nodes (they stay behind it),
+    # so poll for a few seconds before trusting the home page
+    for _ in range(6):
+        if dev.find(text='解锁') is None and dev.find(text='Unlock') is None:
+            time.sleep(0.8)
+            continue
+        if _type_pin_secure(dev, '1234') and _click_button_text(dev, ('解锁', 'Unlock')):
+            if not dev.wait_home(30):
+                raise TestFail('leftover app lock could not be cleared')
+        break
     # Language guard: language applies on cold start and persists, so a case
     # that died mid language-switch poisons later runs. Normalize to Chinese
     # (the zh selectors below depend on it) with verification and one retry.
@@ -68,8 +84,14 @@ def _open_book(dev, title, expect_pages=None, timeout=30):
             dev.click_text('List')
         time.sleep(1.2)
         if not dev.wait_text(title, 8):
-            dev.swipe(660, 1800, 660, 800)
-            if not dev.wait_text(title, 8):
+            # the shelf can grow (device-scan imports), so sweep several pages
+            found = False
+            for _ in range(5):
+                dev.swipe(660, 1800, 660, 800)
+                if dev.wait_text(title, 6):
+                    found = True
+                    break
+            if not found:
                 raise TestFail('%s not in library' % title)
     dev.hilog_clear()
     if not dev.click_text(title):
@@ -1121,6 +1143,645 @@ def fn20_bm_notes_page(dev, case_id, cfg, fixtures):
         time.sleep(0.8)
 
 
+
+# ============================================================ 2026-12-05 新增 L1
+def _row_check_click(dev, label):
+    """Click the ☐/☑ Text on the same row as `label` (tools-panel check rows;
+    the Row .id() is not exported on every build, the glyph always is)."""
+    lab = dev.find(text=label)
+    if not lab:
+        return False
+    m = re.search(r'\[\d+,(\d+)\]\[\d+,(\d+)\]', lab.get('bounds', ''))
+    if not m:
+        return False
+    y = (int(m.group(1)) + int(m.group(2))) // 2
+    for n in dev._walk(dev.dump()):
+        a = n.get('attributes', {})
+        if (a.get('text') or '').strip() in ('\u2610', '\u2611'):
+            m2 = re.search(r'\[\d+,(\d+)\]\[\d+,(\d+)\]', a.get('bounds', ''))
+            if m2 and abs((int(m2.group(1)) + int(m2.group(2))) // 2 - y) < 70:
+                return dev._click_attrs(a)
+    return False
+
+
+def _click_button_text(dev, texts):
+    """Click a Button whose text is exactly one of `texts`."""
+    for n in dev._walk(dev.dump()):
+        a = n.get('attributes', {})
+        if a.get('type') == 'Button' and (a.get('text') or '').strip() in texts:
+            return dev._click_attrs(a)
+    return False
+
+
+def _click_any_text_exact(dev, texts):
+    for n in dev._walk(dev.dump()):
+        a = n.get('attributes', {})
+        if (a.get('text') or '').strip() in texts:
+            return dev._click_attrs(a)
+    return False
+
+
+def _ratio_text(dev, prefix, min_y=400):
+    """First '<prefix>/<n>' ratio Text below min_y (search counter vs page
+    indicator: the indicator sits at the top-left, the counter in the card)."""
+    pat = re.compile(r'^%s/\d+$' % re.escape(str(prefix)))
+    for n in dev._walk(dev.dump()):
+        a = n.get('attributes', {})
+        t = (a.get('text') or '').strip()
+        if not pat.match(t):
+            continue
+        m = re.search(r'\[\d+,(\d+)\]', a.get('bounds', ''))
+        if m and int(m.group(1)) >= min_y:
+            return t
+    return None
+
+
+def _open_book_menu(dev):
+    _ensure_toolbar(dev)
+    if not dev.click_id('reader_btn_more'):
+        raise TestFail('book menu (reader_btn_more) not clickable')
+    time.sleep(1.0)
+
+
+def _menu_click(dev, row_id, texts=(), scroll=0):
+    """Click a book-menu row by id (scroll the menu down when below the fold)."""
+    _open_book_menu(dev)
+    if dev.click_id(row_id, timeout=3):
+        return True
+    for _ in range(scroll):
+        dev.swipe(660, 2200, 660, 1500, 700)
+        time.sleep(0.8)
+        if dev.click_id(row_id, timeout=2):
+            return True
+    if texts:
+        return _click_any_text_exact(dev, texts)
+    return False
+
+
+def _switch_list_view(dev):
+    """Shelf list view (title text nodes exist only there). Idempotent.
+    Probes test.pdf: the demo book that is always near the top (Alice moves
+    up once read, demo.txt can sit below the fold)."""
+    if dev.wait_text('test.pdf', timeout=3):
+        return True
+    dev.click_xy(1253, 391)
+    time.sleep(0.8)
+    if not dev.click_text('列表'):
+        dev.click_text('List')
+    time.sleep(1.2)
+    return dev.wait_text('test.pdf', timeout=8)
+
+
+def fn21_book_search(dev, case_id, cfg, fixtures):
+    """书内搜索：查询 -> 命中计数 -> ◀/▶ 命中跳转。
+    查询词经 hrSearchQuery 冷启动钩子注入（模拟器 uitest 无法向 Reader 页
+    输入框提交文本，见 PITFALLS #25）；搜索执行与跳转走真实 UI 路径。"""
+    _ensure_home(dev, cfg)
+    with dev.step(case_id, 'seeded query runs and returns hits'):
+        dev.stop_app()
+        dev.hilog_clear()
+        dev.start_app(params={'hrSearchQuery': 'Alice'})
+        if not dev.wait_home(timeout=30):
+            raise TestFail('home not shown after the seed start')
+        _open_book(dev, 'Alice', expect_pages=82)
+        if not dev.wait_event('search_seeded', timeout=20):
+            dev.save_dump('s21_seed_fail')
+            raise TestFail('hrSearchQuery not consumed by the Reader')
+        ev = dev.wait_event('book_search_done', timeout=90)
+        if not ev:
+            dev.save_dump('s21_evt_fail')
+            raise TestFail('book_search_done not fired')
+        hits = int(ev['kv'].get('hits', '0'))
+        if hits < 1:
+            raise TestFail('book_search_done hits=%d (want >=1)' % hits)
+        print('    [%s] book_search_done hits=%d pages=%s' %
+              (case_id, hits, ev['kv'].get('pages')), flush=True)
+    with dev.step(case_id, 'hit navigation moves the hit counter'):
+        first = None
+        for _ in range(12):
+            first = _ratio_text(dev, 1)
+            if first:
+                break
+            time.sleep(0.6)
+        if not first:
+            dev.save_dump('s21_counter_fail')
+            raise TestFail('search hit counter 1/N not shown')
+        if not _click_button_text(dev, ('\u25b6',)):
+            dev.save_dump('s21_next_fail')
+            raise TestFail('search next (\u25b6) button not found')
+        nxt = None
+        for _ in range(12):
+            nxt = _ratio_text(dev, 2)
+            if nxt:
+                break
+            time.sleep(0.6)
+        if not nxt:
+            dev.save_dump('s21_next_nochange')
+            raise TestFail('hit counter did not advance to 2/N after \u25b6')
+        print('    [%s] hit counter %s -> %s' % (case_id, first, nxt), flush=True)
+        if not _click_button_text(dev, ('\u25c0',)):
+            raise TestFail('search prev (\u25c0) button not found')
+        back = None
+        for _ in range(12):
+            back = _ratio_text(dev, 1)
+            if back:
+                break
+            time.sleep(0.6)
+        if not back:
+            dev.save_dump('s21_prev_nochange')
+            raise TestFail('hit counter did not return to 1/N after \u25c0')
+    with dev.step(case_id, 'close search panel'):
+        dev.click_xy(1047, 564)
+        time.sleep(0.8)
+        if dev.find(hint='搜索...') is not None:
+            dev.key('Back')
+            time.sleep(0.6)
+    _exit_reader(dev)
+
+
+def fn22_note_edit(dev, case_id, cfg, fixtures):
+    """阅读笔记：编辑保存后成为当前页书签标签并出现在书签面板。
+    笔记文本经 hrNoteText 冷启动钩子预填（同 FN-21 的注入限制），保存动作
+    与落库断言仍走真实 UI。"""
+    _ensure_home(dev, cfg)
+    note = 'CI-note-%d' % int(time.time() % 100000)
+    with dev.step(case_id, 'prefilled note saves as a bookmark label'):
+        dev.stop_app()
+        dev.hilog_clear()
+        dev.start_app(params={'hrNoteText': note})
+        if not dev.wait_home(timeout=30):
+            raise TestFail('home not shown after the seed start')
+        _open_book(dev, 'Alice', expect_pages=82)
+        if not dev.wait_event('note_seeded', timeout=20):
+            dev.save_dump('s22_seed_fail')
+            raise TestFail('hrNoteText not consumed by the Reader')
+        if not _wait_any(dev, ['笔记', 'Note'], 10):
+            dev.save_dump('s22_dialog_fail')
+            raise TestFail('note dialog not shown')
+        if not dev.exists_text(note):
+            dev.save_dump('s22_prefill_missing')
+            raise TestFail('note text %r not prefilled in the dialog' % note)
+        if not _click_button_text(dev, ('保存笔记', 'Save note', 'Save')):
+            dev.save_dump('s22_save_fail')
+            raise TestFail('save-note button not found')
+        ev = dev.wait_event('note_saved', timeout=15)
+        if not ev or not str(ev['kv'].get('page', '')).isdigit():
+            dev.save_dump('s22_evt_fail')
+            raise TestFail('note_saved not fired: %s' % (ev and ev['raw']))
+        print('    [%s] note_saved %s' % (case_id, ev['raw'][-40:]), flush=True)
+    with dev.step(case_id, 'bookmark panel lists the note label'):
+        if not dev.click_id('reader_btn_bm_toggle'):
+            raise TestFail('bookmark key not clickable')
+        got = _wait_any(dev, ['快速书签', 'Quick bookmark', '添加', 'Add'], timeout=8)
+        if not got:
+            dev.save_dump('s22_bm_fail')
+            raise TestFail('bookmark dialog not shown')
+        found = False
+        for _ in range(12):
+            if dev.exists_text(note):
+                found = True
+                break
+            time.sleep(0.6)
+        if not found:
+            dev.save_dump('s22_note_missing')
+            raise TestFail('saved note %r not listed in the bookmark panel' % note)
+        dev.click_id('reader_bm_close', timeout=4)
+        time.sleep(0.6)
+    _exit_reader(dev)
+
+
+def fn23_auto_flip(dev, case_id, cfg, fixtures):
+    """自动翻页：开启后无输入自动翻页，关闭后不再翻页。"""
+    _ensure_home(dev, cfg)
+    with dev.step(case_id, 'enable auto-flip in the reading-tools panel'):
+        _open_book(dev, 'Alice', expect_pages=82)
+        if not _menu_click(dev, 'reader_btn_tools', ('阅读工具',)):
+            dev.save_dump('s23_tools_fail')
+            raise TestFail('reading-tools panel not opened')
+        if not dev.wait_text('阅读工具', timeout=8):
+            raise TestFail('tools panel title not shown')
+        on = dev.click_id('reader_tools_autoflip', timeout=3) or _row_check_click(dev, '自动翻页:')
+        if not on:
+            dev.save_dump('s23_check_fail')
+            raise TestFail('auto-flip check row not clickable')
+        time.sleep(0.6)
+        if not dev.exists_text('\u2611'):
+            dev.save_dump('s23_not_checked')
+            raise TestFail('auto-flip did not check (\u2611 missing)')
+        if not _click_button_text(dev, ('关闭', 'Close')):
+            raise TestFail('tools panel close button not found')
+        time.sleep(0.5)
+    with dev.step(case_id, 'pages advance with no input'):
+        dev.hilog_clear()
+        turns = 0
+        last = 0
+        t0 = time.time()
+        while time.time() - t0 < 16 and turns < 3:
+            ev = dev.wait_event('page_change_done', timeout=6)
+            if ev:
+                pg = int(ev['kv'].get('page', '0'))
+                if pg > last:
+                    turns += 1
+                    last = pg
+                time.sleep(0.3)
+        if turns < 2:
+            dev.save_dump('s23_noflip')
+            raise TestFail('auto-flip produced %d page turns (<2)' % turns)
+        print('    [%s] auto-flip turns=%d lastPage=%d' % (case_id, turns, last), flush=True)
+    with dev.step(case_id, 'disable auto-flip stops the timer'):
+        if not _menu_click(dev, 'reader_btn_tools', ('阅读工具',)):
+            raise TestFail('reading-tools panel not reopened')
+        dev.wait_text('阅读工具', timeout=8)
+        off = dev.click_id('reader_tools_autoflip', timeout=3) or _row_check_click(dev, '自动翻页:')
+        if not off:
+            dev.save_dump('s23_off_fail')
+            raise TestFail('auto-flip row not clickable (off)')
+        time.sleep(0.5)
+        if not _click_button_text(dev, ('关闭', 'Close')):
+            raise TestFail('tools panel close button not found (off)')
+        dev.hilog_clear()
+        time.sleep(5.0)
+        if dev.hilog_events(evt='page_change_done'):
+            dev.save_dump('s23_stillflipping')
+            raise TestFail('page still turning after auto-flip off')
+    _exit_reader(dev)
+
+
+def fn24_reflow(dev, case_id, cfg, fixtures):
+    """PDF 重排为 EPUB：本地 PDF 菜单入口 -> reflow_pdf_ok pages>=1。"""
+    _ensure_home(dev, cfg)
+    with dev.step(case_id, 'reflow local PDF to EPUB'):
+        _open_book(dev, 'test.pdf', timeout=60)
+        _open_book_menu(dev)
+        ok = dev.click_id('reader_btn_reflow', timeout=2)
+        for _ in range(5):
+            if ok:
+                break
+            dev.swipe(660, 2200, 660, 1450, 700)
+            time.sleep(0.9)
+            ok = dev.click_id('reader_btn_reflow', timeout=2)
+        if not ok:
+            dev.save_dump('s24_entry_fail')
+            raise TestFail('reflow row (reader_btn_reflow) not reachable')
+        dev.hilog_clear()
+        ev = dev.wait_event('reflow_pdf_ok', timeout=150)
+        if not ev:
+            fail = dev.last_event('reflow_pdf_fail')
+            dev.save_dump('s24_reflow_fail')
+            raise TestFail('reflow_pdf_ok not fired (%s)' % (fail and fail['raw']))
+        pages = int(ev['kv'].get('pages', '0'))
+        if pages < 1:
+            raise TestFail('reflow_pdf_ok pages=%d' % pages)
+        print('    [%s] reflow_pdf_ok pages=%d images=%s' %
+              (case_id, pages, ev['kv'].get('images')), flush=True)
+    with dev.step(case_id, 'converted EPUB is readable'):
+        if not dev.wait_event('page_rendered', timeout=30):
+            dev.save_dump('s24_render_fail')
+            raise TestFail('converted EPUB first page not rendered')
+        b, page = dev.current_page()
+        if page != 'components/Reader':
+            raise TestFail('not in Reader after reflow (%s)' % page)
+    _exit_reader(dev)
+
+
+def fn25_thumb_jump(dev, case_id, cfg, fixtures):
+    """缩略图面板：网格出现，点格跳页（thumb_jump 事件 + 页码指示器）。"""
+    _ensure_home(dev, cfg)
+    with dev.step(case_id, 'thumbnail grid opens'):
+        _open_book(dev, 'Alice', expect_pages=82)
+        if not _menu_click(dev, 'reader_btn_thumbs', ('页缩略图',)):
+            dev.save_dump('s25_entry_fail')
+            raise TestFail('thumbnail row not reachable')
+        if not dev.wait_text('页缩略图', timeout=10):
+            dev.save_dump('s25_panel_fail')
+            raise TestFail('thumbnail panel not shown')
+        cells = []
+        for _ in range(20):
+            cells = [a for a in dev.find_all(type_='Text')
+                     if (a.get('text') or '').strip().isdigit()]
+            if len(cells) >= 3:
+                break
+            time.sleep(0.8)
+        if len(cells) < 3:
+            dev.save_dump('s25_grid_fail')
+            raise TestFail('thumbnail grid has %d labelled cells' % len(cells))
+        print('    [%s] thumb cells=%d' % (case_id, len(cells)), flush=True)
+    with dev.step(case_id, 'tapping a cell jumps the page'):
+        target = None
+        for a in cells:
+            if (a.get('text') or '').strip() == '3':
+                target = a
+                break
+        if target is None:
+            target = cells[2]
+        want = (target.get('text') or '').strip()
+        c = dev.node_center(target)
+        dev.hilog_clear()
+        dev.click_xy(c[0], c[1] - 200)
+        ev = dev.wait_event('thumb_jump', timeout=10)
+        if not ev:
+            dev.save_dump('s25_jump_evt_fail')
+            raise TestFail('thumb_jump event not fired')
+        if ev['kv'].get('page') != want:
+            raise TestFail('thumb_jump page=%s want %s' % (ev['kv'].get('page'), want))
+        if not dev.wait_text('%s/82' % want, timeout=8):
+            dev.save_dump('s25_indicator_fail')
+            raise TestFail('page indicator did not show %s/82' % want)
+        print('    [%s] thumb_jump -> page %s' % (case_id, want), flush=True)
+    with dev.step(case_id, 'dismiss the thumbnail panel'):
+        dev.click_xy(660, 300)
+        time.sleep(0.8)
+        if dev.find(text='页缩略图') is not None:
+            dev.key('Back')
+            time.sleep(0.6)
+    _exit_reader(dev)
+
+
+def fn26_tts_panel(dev, case_id, cfg, fixtures):
+    """TTS 朗读面板：控件齐备 + 睡眠定时循环 + 来电暂停监听（无引擎时仅面板面）。"""
+    _ensure_home(dev, cfg)
+    t_open = 0
+    with dev.step(case_id, 'TTS panel opens with its controls'):
+        _open_book(dev, 'Alice', expect_pages=82)
+        t_open = int(time.time() * 1000)
+        if not _menu_click(dev, 'reader_btn_tts', ('TTS 朗读',)):
+            dev.save_dump('s26_entry_fail')
+            raise TestFail('TTS row not reachable')
+        if not _wait_any(dev, ['朗读 (TTS)', 'TTS'], 10):
+            dev.save_dump('s26_panel_fail')
+            raise TestFail('TTS panel not shown')
+        no_engine = dev.exists_text('未提供语音引擎') or dev.exists_text('no speech engine')
+        for rid in ('tts_sleep_value', 'tts_pause_value', 'reader_tts_voice', 'reader_tts_lang'):
+            if dev.find(id_=rid) is None:
+                dev.save_dump('s26_ctrl_%s' % rid)
+                raise TestFail('TTS control %s missing' % rid)
+        print('    [%s] TTS panel ok (engine=%s)' %
+              (case_id, 'no' if no_engine else 'yes'), flush=True)
+    with dev.step(case_id, 'sleep timer cycles 0 -> 5 min'):
+        before = (dev.find(id_='tts_sleep_value') or {}).get('text', '')
+        if not dev.click_id('tts_sleep_value'):
+            raise TestFail('tts_sleep_value not clickable')
+        ev = dev.wait_event_kv('tts_sleep_set', timeout=8, min='5')
+        label = (dev.find(id_='tts_sleep_value') or {}).get('text', '')
+        if not ev and '5' not in (label or ''):
+            dev.save_dump('s26_sleep_fail')
+            raise TestFail('sleep timer did not become 5 min (%r -> %r)' % (before, label))
+        print('    [%s] sleep %r -> %r (event=%s)' %
+              (case_id, before, label, bool(ev)), flush=True)
+        for _ in range(5):
+            dev.click_id('tts_sleep_value')
+            time.sleep(0.5)
+            if '关' in ((dev.find(id_='tts_sleep_value') or {}).get('text') or ''):
+                break
+        if '关' not in ((dev.find(id_='tts_sleep_value') or {}).get('text') or ''):
+            dev.save_dump('s26_sleep_restore')
+            raise TestFail('sleep timer did not cycle back to off')
+    with dev.step(case_id, 'call-watch is armed while the panel is open'):
+        # the event fires when the panel opens (before this step's hilog_clear)
+        if not dev.last_event('tts_call_watch', since_ts=t_open):
+            dev.save_dump('s26_callwatch_fail')
+            raise TestFail('tts_call_watch on not reported at panel open')
+        if not _click_button_text(dev, ('关闭', 'Close')):
+            dev.save_dump('s26_close_fail')
+            raise TestFail('TTS panel close button not found')
+        time.sleep(0.6)
+    _exit_reader(dev)
+
+
+def _lock_pin_input(dev):
+    for n in dev._walk(dev.dump()):
+        a = n.get('attributes', {})
+        if a.get('type') == 'TextInput':
+            return a
+    return None
+
+
+def _pin_len(dev):
+    a = _lock_pin_input(dev)
+    return len(((a or {}).get('text') or '').strip())
+
+
+def _type_pin_secure(dev, pin):
+    """Enter a PIN on the lock gate: NUMBER_PASSWORD raises the secure numeric
+    keyboard (uitest text/keyEvent injection is dropped there), so tap the
+    keyboard's own digit keys by id. The keyboard drops rapid taps (verified
+    2026-12-05: 4 taps -> 3 dots), so every tap is followed by a dot-count
+    check and retried up to 4 times."""
+    a = _lock_pin_input(dev)
+    if not a:
+        return False
+    c = dev.node_center(a)
+    dev.click_xy(c[0], c[1])
+    time.sleep(1.2)
+    if dev.find(id_='number_1') is None:
+        return False
+    for _ in range(12):
+        if _pin_len(dev) == 0:
+            break
+        if dev.find(id_='delete') is None:
+            break
+        dev.click_id('delete')
+        time.sleep(0.35)
+    if _pin_len(dev) != 0:
+        return False
+    for ch in pin:
+        want = _pin_len(dev) + 1
+        ok = False
+        for _attempt in range(4):
+            if dev.click_id('number_%s' % ch, timeout=3):
+                time.sleep(0.5)
+                if _pin_len(dev) >= want:
+                    ok = True
+                    break
+            time.sleep(0.3)
+        if not ok:
+            print('    [pin] digit %s did not register (len=%d)' % (ch, _pin_len(dev)),
+                  flush=True)
+            return False
+    return _pin_len(dev) == len(pin)
+
+
+def _unlock_gate(dev, pin='1234', attempts=3):
+    for _ in range(attempts):
+        if dev.find(text='解锁') is None:
+            return True
+        _type_pin_secure(dev, pin)
+        if not _click_button_text(dev, ('解锁', 'Unlock')):
+            time.sleep(1.0)
+            continue
+        if dev.wait_home(timeout=20):
+            return True
+        time.sleep(1.5)
+    return dev.find(text='解锁') is None
+
+
+def _app_lock_set(dev, enable, pin='1234'):
+    """Enable/disable the app lock from prefs; sets `pin` when enabling."""
+    dev.click_id('app_tab_3') or dev.click_text('偏好')
+    if not dev.wait_text('书库设置', timeout=10):
+        raise TestFail('prefs page not shown')
+    if not dev.exists_text('打开应用时需输入密码'):
+        if not dev.click_text('阅读配置'):
+            dev.save_dump('lock_cfg_fail')
+            raise TestFail('阅读配置 sub-group not found')
+        time.sleep(1.0)
+    for _ in range(10):
+        if dev.exists_text('打开应用时需输入密码'):
+            break
+        dev.swipe(660, 2000, 660, 800, 600)
+        time.sleep(0.9)
+    if not dev.exists_text('打开应用时需输入密码'):
+        dev.save_dump('lock_row_fail')
+        raise TestFail('app-lock row not found in prefs')
+    dev.hilog_clear()
+    if not _click_toggle_near(dev, '打开应用时需输入密码'):
+        dev.save_dump('lock_toggle_fail')
+        raise TestFail('app-lock checkbox not clickable')
+    time.sleep(1.2)
+    if enable:
+        # the pass dialog appears only when no pass is stored yet
+        if _wait_any(dev, ['设置密码', 'Set password'], 6):
+            _input_field(dev, value=pin, hint='设置密码')
+            if not _click_any_text_exact(dev, ('确定', 'OK')):
+                dev.save_dump('lock_pass_ok_fail')
+                raise TestFail('password dialog confirm not found')
+            time.sleep(1.0)
+    dev.wait_event('settings_saved', timeout=8)
+
+
+def fn27_app_lock(dev, case_id, cfg, fixtures):
+    """应用锁 PIN 门：设置密码 -> 冷启动锁定页 -> 解锁 -> 关闭后不再锁定。"""
+    pin = '1234'
+    _ensure_home(dev, cfg)
+    try:
+        with dev.step(case_id, 'enable app lock and set a PIN'):
+            _app_lock_set(dev, True, pin)
+        with dev.step(case_id, 'cold start shows the lock gate'):
+            dev.stop_app()
+            time.sleep(1.2)
+            dev.hilog_clear()
+            dev.start_app()
+            if not dev.wait_text('解锁', timeout=30):
+                dev.save_dump('s27_gate_fail')
+                raise TestFail('lock gate (解锁) not shown after cold start')
+        with dev.step(case_id, 'PIN unlocks into the app'):
+            if not _type_pin_secure(dev, pin):
+                dev.save_dump('s27_pin_fail')
+                raise TestFail('secure-keyboard PIN entry failed')
+            if not _click_button_text(dev, ('解锁', 'Unlock')):
+                dev.save_dump('s27_unlock_btn_fail')
+                raise TestFail('unlock button not found')
+            if not dev.wait_home(timeout=25):
+                dev.save_dump('s27_unlock_fail')
+                raise TestFail('app did not unlock into home')
+    finally:
+        # never leave the device locked for the following cases
+        try:
+            if not _unlock_gate(dev, pin):
+                print('    [%s] WARN: gate still locked, clearing app data' % case_id,
+                      flush=True)
+                dev.stop_app()
+                dev.shell('bm clean -n %s -d' % dev.bundle, timeout=40)
+                dev.start_app()
+                dev.wait_home(timeout=40)
+            else:
+                _app_lock_set(dev, False)
+        except Exception as e:
+            print('    [%s] cleanup warn: %s' % (case_id, e), flush=True)
+    with dev.step(case_id, 'disabled lock no longer gates a cold start'):
+        dev.stop_app()
+        time.sleep(1.2)
+        dev.hilog_clear()
+        dev.start_app()
+        if not dev.wait_home(timeout=30):
+            dev.save_dump('s27_home_fail')
+            raise TestFail('home not reached after disabling the lock')
+        if dev.find(text='解锁') is not None:
+            dev.save_dump('s27_still_locked')
+            raise TestFail('lock gate still shown after disabling the lock')
+
+
+def fn28_batch_tag(dev, case_id, cfg, fixtures):
+    """批量标签：多选 -> 新建标签并应用 -> batch_tag 事件 -> 标签过滤可见。"""
+    tag = 'ci-tag'
+    _ensure_home(dev, cfg)
+    with dev.step(case_id, 'long press enters multi-select'):
+        dev.click_id('app_tab_1') or dev.click_text('书库')
+        time.sleep(1.0)
+        if not _switch_list_view(dev):
+            dev.save_dump('s28_list_fail')
+            raise TestFail('shelf list view (title rows) not reached')
+        row = dev.find(text='test.pdf')
+        if not row:
+            dev.save_dump('s28_row_fail')
+            raise TestFail('test.pdf row not found')
+        c = dev.node_center(row)
+        dev.long_click(c[0], c[1])
+        time.sleep(1.8)
+        if not dev.exists_text('项已选'):
+            dev.save_dump('s28_batch_fail')
+            raise TestFail('multi-select bar (N 项已选) not shown')
+    with dev.step(case_id, 'create and apply a tag'):
+        bar = dev.find(text='项已选')
+        by = dev.node_center(bar)[1] if bar else 685
+        dev.swipe(1150, by, 250, by, 800)
+        time.sleep(1.0)
+        if not dev.click_id('lib_batch_tag'):
+            dev.save_dump('s28_tag_btn_fail')
+            raise TestFail('batch-tag button not reachable')
+        if not dev.wait_text('批量标签', timeout=8):
+            dev.save_dump('s28_dialog_fail')
+            raise TestFail('batch-tag dialog not shown')
+        _input_field(dev, value=tag, hint='新标签')
+        if not dev.click_id('batch_tag_create'):
+            dev.save_dump('s28_create_fail')
+            raise TestFail('batch_tag_create not clickable')
+        time.sleep(0.8)
+        # a new tag lands in batchTagSel (the list shows allTags only), so the
+        # apply button is the confirmation surface: '应用到 N 本'
+        dev.hilog_clear()
+        if not dev.click_id('batch_tag_ok'):
+            dev.save_dump('s28_ok_fail')
+            raise TestFail('batch_tag_ok not clickable')
+        ev = dev.wait_event('batch_tag', timeout=15)
+        if not ev:
+            dev.save_dump('s28_evt_fail')
+            raise TestFail('batch_tag event not fired')
+        if int(ev['kv'].get('n', '0')) < 1:
+            raise TestFail('batch_tag n=%s' % ev['kv'].get('n'))
+        print('    [%s] batch_tag %s' % (case_id, ev['raw'][-40:]), flush=True)
+    with dev.step(case_id, 'tag persists in the tag store'):
+        time.sleep(1.0)
+        if dev.exists_text('项已选'):
+            dev.key('Back')
+            time.sleep(1.0)
+        if not _switch_list_view(dev):
+            raise TestFail('shelf list view not reached (verify)')
+        row = dev.find(text='test.pdf')
+        if not row:
+            dev.save_dump('s28_verify_row')
+            raise TestFail('test.pdf row not found (verify)')
+        c = dev.node_center(row)
+        dev.long_click(c[0], c[1])
+        time.sleep(1.8)
+        bar = dev.find(text='项已选')
+        by = dev.node_center(bar)[1] if bar else 685
+        dev.swipe(1150, by, 250, by, 800)
+        time.sleep(1.0)
+        if not dev.click_id('lib_batch_tag'):
+            dev.save_dump('s28_verify_btn')
+            raise TestFail('batch-tag button not reachable (verify)')
+        if not dev.wait_text('批量标签', timeout=8):
+            raise TestFail('batch-tag dialog not shown (verify)')
+        # allTags comes from the persisted tag store: the created tag must list
+        if not _wait_any(dev, [tag], 8):
+            dev.save_dump('s28_tag_missing')
+            raise TestFail('tag %r not in the tag store after applying' % tag)
+        print('    [%s] tag %r persisted in the store' % (case_id, tag), flush=True)
+        dev.key('Back')
+        time.sleep(0.8)
+
+
 ALL = [
     ('FN-01', '开书 EPUB 事件链', fn01_open_epub),
     ('FN-02', '音量键翻页页码递增', fn02_page_turn),
@@ -1142,4 +1803,12 @@ ALL = [
     ('FN-18', '语言切换冷启生效', fn18_language),
     ('FN-19', '我的珍藏页工具栏', fn19_starred_page),
     ('FN-20', '书签笔记子页刷新', fn20_bm_notes_page),
+    ('FN-21', '书内搜索与命中跳转', fn21_book_search),
+    ('FN-22', '阅读笔记编辑保存', fn22_note_edit),
+    ('FN-23', '自动翻页', fn23_auto_flip),
+    ('FN-24', 'PDF 重排为 EPUB', fn24_reflow),
+    ('FN-25', '缩略图面板跳页', fn25_thumb_jump),
+    ('FN-26', 'TTS 朗读面板控制', fn26_tts_panel),
+    ('FN-27', '应用锁 PIN 门', fn27_app_lock),
+    ('FN-28', '批量标签', fn28_batch_tag),
 ]

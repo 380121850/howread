@@ -61,6 +61,21 @@ export function stashWantUri(want: Want): void {
     AppStorage.setOrCreate('hrSeedFolderUrl', seedFolderUrl);
     hilog.info(0x0000, TAG, 'CI seed folder url: %{public}s', seedFolderUrl);
   }
+  /* 2026-12-05 CI hook: reader search query / note text. The emulator's
+   * uitest cannot commit text into Reader-page inputs (focus and the IME
+   * connect, commits never land), so these fixtures travel through the Want. */
+  const searchQ: string | undefined = params !== undefined && params !== null
+    ? params['hrSearchQuery'] as string : undefined;
+  if (searchQ !== undefined && searchQ.length > 0) {
+    AppStorage.setOrCreate('hrSearchQuery', searchQ);
+    hilog.info(0x0000, TAG, 'CI search query: %{public}s', searchQ);
+  }
+  const noteT: string | undefined = params !== undefined && params !== null
+    ? params['hrNoteText'] as string : undefined;
+  if (noteT !== undefined && noteT.length > 0) {
+    AppStorage.setOrCreate('hrNoteText', noteT);
+    hilog.info(0x0000, TAG, 'CI note text: %{public}d chars', noteT.length);
+  }
   /* 0.9.42 CI seed hook (hrSeedUrl parity): aa start --ps hrSyncCfg '<JSON>'
    * seeds the WebDAV sync config — the app sandbox is not writable from the
    * test harness, so the config travels through the Want parameters. */

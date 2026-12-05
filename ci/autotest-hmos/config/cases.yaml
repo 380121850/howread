@@ -39,6 +39,11 @@ ai_mock:
   port: 8770
   model: howread-test-model
 
+# OPDS mock（L3 用例 FN-34；tools/opds_mock.py）
+opds_mock:
+  script: tools/opds_mock.py
+  port: 8791
+
 # 性能/稳定性参数
 perf:
   cold_start_runs: 3
@@ -80,7 +85,36 @@ case_meta:
   FN-16: { layer: ui, priority: P1, timeout: 420, retries: 1 }   # 远程书在线打开
   FN-17: { layer: ui, priority: P1, timeout: 360, retries: 1 }   # AI 配置连通(mock)
   FN-18: { layer: ui, priority: P2, timeout: 360, retries: 0 }   # 语言切换冷启生效
+  FN-19: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # 我的珍藏页工具栏
+  FN-20: { layer: ui, priority: P1, timeout: 360, retries: 1 }   # 书签笔记子页刷新
+  # --- L1 新增（2026-12-05 补齐方案 P3）---
+  FN-21: { layer: ui, priority: P1, timeout: 150, retries: 1 }   # 书内搜索与命中跳转
+  FN-22: { layer: ui, priority: P1, timeout: 150, retries: 1 }   # 阅读笔记编辑保存
+  FN-23: { layer: ui, priority: P1, timeout: 150, retries: 1 }   # 自动翻页
+  FN-24: { layer: ui, priority: P1, timeout: 200, retries: 1 }   # PDF 重排为 EPUB
+  FN-25: { layer: ui, priority: P1, timeout: 150, retries: 1 }   # 缩略图面板跳页
+  FN-26: { layer: ui, priority: P1, timeout: 150, retries: 1 }   # TTS 朗读面板控制（无引擎 SKIP）
+  FN-27: { layer: ui, priority: P1, timeout: 200, retries: 1 }   # 应用锁 PIN 门
+  FN-28: { layer: ui, priority: P1, timeout: 180, retries: 1 }   # 批量标签
+  # --- L3 功能扩展层（2026-12-05 新增）---
+  FN-29: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # PDF 标注① 文本标记 4 类
+  FN-30: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # PDF 标注② 形状与图章
+  FN-31: { layer: ui, priority: P1, timeout: 360, retries: 1 }   # PDF 标注③ 墨迹/多边形/折线/插入符/便签
+  FN-32: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # 标注列表/删除/保存/持久化
+  FN-33: { layer: ui, priority: P1, timeout: 360, retries: 1 }   # 听书导入与播放控制
+  FN-34: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # OPDS 目录浏览与下载
+  FN-35: { layer: ui, priority: P1, timeout: 360, retries: 1 }   # WebDAV 同步端到端
+  FN-36: { layer: ui, priority: P1, timeout: 240, retries: 1 }   # AI 简介与 AI 笔记
+  FN-37: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # AI 翻译双语
+  FN-38: { layer: ui, priority: P2, timeout: 600, retries: 0 }   # 格式族开书矩阵
+  FN-39: { layer: ui, priority: P1, timeout: 180, retries: 1 }   # 打开失败统一提示
+  FN-40: { layer: ui, priority: P2, timeout: 240, retries: 1 }   # 设备扫描导入
+  FN-41: { layer: ui, priority: P2, timeout: 300, retries: 1 }   # AI 问答（选区发送）
+  FN-42: { layer: ui, priority: P2, timeout: 240, retries: 1 }   # 图片文件夹→CBZ（H5）
   # --- L2 性能/稳定性 ---
   PF-01: { layer: ui, priority: P1, timeout: 300, retries: 0 }   # 冷启动耗时（3 次中位）
   PF-02: { layer: ui, priority: P1, timeout: 300, retries: 0 }   # 开书内存增长
   ST-01: { layer: ui, priority: P0, timeout: 900, retries: 0 }   # 随机 monkey（试跑 5 分钟）
+  PF-03: { layer: ui, priority: P1, timeout: 600, retries: 0 }   # 远程在线打开首屏
+  PF-04: { layer: ui, priority: P1, timeout: 420, retries: 0 }   # DjVu 大书打开
+  ST-02: { layer: ui, priority: P1, timeout: 600, retries: 0 }   # 标注稳定浸泡（3 轮）

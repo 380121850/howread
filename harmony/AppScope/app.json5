@@ -2,8 +2,8 @@
   "app": {
     "bundleName": "com.leestudio.howread.reader.hmos",
     "vendor": "leestudio",
-    "versionCode": 233,
-    "versionName": "0.9.81",
+    "versionCode": 235,
+    "versionName": "0.9.83",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

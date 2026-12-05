@@ -2132,6 +2132,7 @@ struct Reader {
       /* Round 9: subscribe the volume keys while the reader is open
        * (Android enable_volume_keys; API 16+ inputConsumer). */
       this.registerVolumeKeys();
+      this.consumeCiReaderSeeds();
       /* Phase 3: report reading time in 30s chunks while the reader is open */
       this.readTimerId = setInterval(() => {
         this.tickReadTime();
@@ -2187,6 +2188,41 @@ struct Reader {
       });
     } catch (e) {
       console.error('[Reader] Init failed');
+    }
+  }
+
+  /** ci/autotest-hmos hooks (2026-12-05): hrSearchQuery / hrNoteText are
+   * stashed by EntryAbility at cold start and consumed when the Reader opens.
+   * The emulator's uitest cannot commit text into Reader-page inputs, so the
+   * fixtures travel through the Want; the UI actions under test (search
+   * execution, hit navigation, note save) still run through the real path. */
+  private consumeCiReaderSeeds(): void {
+    const q: string | undefined = AppStorage.get<string>('hrSearchQuery');
+    const nt: string | undefined = AppStorage.get<string>('hrNoteText');
+    if (q !== undefined && q.length > 0) {
+      AppStorage.setOrCreate('hrSearchQuery', '');
+      let tries: number = 0;
+      const timer: number = setInterval((): void => {
+        tries++;
+        if (this.dataSource.getDocHandle() !== undefined) {
+          clearInterval(timer);
+          this.searchQuery = q;
+          this.showSearch = true;
+          tlog('search_seeded', 'q=' + q);
+          setTimeout((): void => {
+            this.doSearch();
+          }, 600);
+        } else if (tries > 60) {
+          clearInterval(timer);
+          tlog('search_seeded_fail', 'q=' + q);
+        }
+      }, 500);
+    }
+    if (nt !== undefined && nt.length > 0) {
+      AppStorage.setOrCreate('hrNoteText', '');
+      this.noteEditText = nt;
+      this.showNoteEdit = true;
+      tlog('note_seeded', 'len=' + nt.length);
     }
   }
 
@@ -5064,6 +5100,8 @@ struct Reader {
     } else {
       this.stopAutoScroll();
     }
+    tlog(this.autoScroll ? 'autoscroll_on' : 'autoscroll_off',
+      this.autoScroll ? 'speed=' + this.autoScrollSpeed : '');
     console.info(`[Reader] Auto-scroll: ${this.autoScroll ? 'ON' : 'OFF'} (${this.autoScrollSpeed}px/tick)`);
   }
 
@@ -8270,6 +8308,7 @@ struct Reader {
                   this.pushPageHistory();
                   this.seekToPage(target);
                   this.showThumbs = false;
+                  tlog('thumb_jump', 'page=' + (target + 1));
                   console.info(`[Reader] Thumbnail jump to page ${target + 1}`);
                 })
               }
@@ -10867,6 +10906,7 @@ struct Reader {
                     this.loadTextRects().then(() => {
                       this.parseSelLines();
                       this.selMode = true;
+                      tlog('sel_menu_shown', 'len=' + this.selLines.length);
                       if (gx > 0 && gy > 0) {
                         this.setSelAnchor(gx, gy, true);
                       }

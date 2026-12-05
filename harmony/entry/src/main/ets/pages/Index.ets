@@ -34,6 +34,7 @@ import { initProfiles, listProfiles, createProfile, switchProfile, deleteProfile
 import { getTagList, addTagToBook, removeTagFromBook, addTagsToBooks, getSeriesList } from '../model/Tags';
 import { getReadingStats, getDailyStats, getMonthlyStats, clearReadingStats, exportStatsSyncPayload, importStatsSyncPayload, ReadingStatsData, DayStat, MonthStat } from '../model/ReadingStats';
 import { fetchOpdsFeed, fetchOpdsFile, OpdsEntry, OpdsFeed, OpdsAuth, OpdsAuthRequiredError, OpdsHttpError, OpdsDownloadResult } from '../model/Opds';
+import { AudioBook, importAudioUri, upsertAudioBook, audioExtOk } from '../model/AudioBooks';
 import { OpdsServer, DavServer, SmbServer, SftpServer, getOpdsServers, saveOpdsServer, removeOpdsServer, opdsKey, getDavServers, saveDavServer, removeDavServer, getSmbServers, saveSmbServer, removeSmbServer, getSftpServers, saveSftpServer, removeSftpServer, LibFolder, getLibFolders, saveLibFolders } from '../model/Servers';
 import { DavAuth, DavUploadOutcome, davMkdir, davMove, davRemove, davPutFile, davErrorCodeKey } from '../model/DavWrite';
 import { SmbTarget, SftpTarget, NetOutcome, smbMkdir, smbRemove, smbRename, smbPutFile,
@@ -2171,16 +2172,19 @@ struct Index {
     }
     AppStorage.setOrCreate(KEY_PENDING_URI, '');
     console.info(`[Index] Pending open-with URI: ${uri}`);
+    tlog('open_with_uri', 'uri=' + uri);
     try {
       const ctx = getContext(this);
       const target = importBookUri(ctx, uri);
       if (target.length === 0) {
+        tlog('open_with_import_fail', 'uri=' + uri);
         promptAction.showToast({ message: this.L($r('app.string.import_failed')) });
         console.error('[Index] open-with import failed');
         return;
       }
       const lastSlash: number = target.lastIndexOf('/');
       const fileName = lastSlash >= 0 ? target.substring(lastSlash + 1) : target;
+      tlog('open_with_import_ok', 'name=' + fileName);
       /* 0.9.56 review fix: open-with imports copy ONE file into the sandbox,
        * so no <base>.opf sidecar is reachable here (readCalibreMeta would
        * always return null) — the title is the file base name; author/series
@@ -2252,6 +2256,22 @@ struct Index {
         const f = fs.openSync(path, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
         fs.writeSync(f.fd, buf);
         fs.closeSync(f);
+        const seedExt: string = fileName.indexOf('.') >= 0
+          ? fileName.substring(fileName.lastIndexOf('.') + 1).toLowerCase() : '';
+        if (audioExtOk(seedExt)) {
+          /* ci seed hook: audio fixtures land in the 有声书 list (FN-33) */
+          importAudioUri(ctx, path, fileName).then((ap: string): void => {
+            const ab: AudioBook = { path: ap, title: fileName, author: '', durationMs: 0,
+              positionMs: 0, lastPlayed: new Date().toISOString(), chapters: [] };
+            upsertAudioBook(ctx, ab).then((): void => {
+              this.loadLibrary();
+              tlog('audio_seed_done', 'name=' + fileName);
+            });
+          }).catch((err: Error): void => {
+            tlog('seed_fail', 'audio=' + String(err));
+          });
+          return;
+        }
         const book: RecentBook = { path: path, title: fileName, page: 0, totalPages: 0,
           lastRead: new Date().toISOString(), star: false, coverPath: '', author: '',
           tags: [], series: '', genre: '', status: 0 };
@@ -2515,6 +2535,7 @@ struct Index {
      * local opens as for remote ones. */
     const gateExt: string = fileExtOf(book.path);
     if (isEngineUnsupportedExt(gateExt)) {
+      tlog('unsupported_gate_local', 'ext=' + gateExt);
       AlertDialog.show({
         title: '无法打开',
         message: `鸿蒙版暂不支持打开 ${gateExt.toUpperCase()} 格式，文件保留在原位置。`,
@@ -3855,6 +3876,7 @@ tlog('download_start', 'name=' + fileName);    try {
     /* 0.9.25 P0-4: no engine handler exists - a whole-book download would
      * end on a file that cannot open at all. Hint and offer local-only. */
     if (isEngineUnsupportedExt(ext)) {
+      tlog('unsupported_gate_remote', 'ext=' + ext);
       AlertDialog.show({
         title: '无法打开',
         message: `鸿蒙版暂不支持打开 ${ext.toUpperCase()} 格式，文件仍可下载到本地。是否下载？`,
@@ -4855,6 +4877,7 @@ tlog('download_start', 'name=' + fileName);    try {
         this.opdsTitles.push(title.length > 0 ? title : (feed.title.length > 0 ? feed.title : url));
       }
       console.info(`[Index] OPDS opened: ${url} -> ${feed.entries.length} entries`);
+      tlog('opds_feed_loaded', 'url=' + url + ' entries=' + feed.entries.length);
     } catch (e) {
       if (e instanceof OpdsAuthRequiredError) {
         this.opdsAskAuth(url, (e as OpdsAuthRequiredError).challenge,
@@ -5032,6 +5055,7 @@ tlog('download_start', 'name=' + fileName);    try {
         });
       }
       if (resp === undefined || resp.status !== 200) {
+        tlog('opds_download_fail', 'code=' + lastCode);
         this.opdsStatus = (lastCode === 401)
           ? this.L($r('app.string.opds_auth_failed'))
           : this.L($r('app.string.opds_download_failed')).replace('%d', String(lastCode));
@@ -5074,11 +5098,13 @@ tlog('download_start', 'name=' + fileName);    try {
       await this.maybePromptExport(dest, fileName);
       this.opdsStatus = this.L($r('app.string.opds_downloaded')).replace('%s', fileName);
       console.info(`[Index] OPDS downloaded: ${fileName} (${resp.data.byteLength} bytes) -> ${dest}`);
+      tlog('opds_download_done', 'name=' + fileName);
     } catch (e2) {
       if (partPath.length > 0) {
         try { fs.unlinkSync(partPath); } catch (ee) { /* best effort */ }
       }
       this.opdsStatus = this.L($r('app.string.dav_download_error'));
+      tlog('opds_download_fail', 'err=1');
       console.error('[Index] OPDS download failed');
     }
   }
@@ -8163,10 +8189,12 @@ tlog('download_start', 'name=' + fileName);    try {
       this.syncCfg.lastUp = entry.up;
       this.syncCfg.lastLinked = entry.linked;
       this.syncCfg.lastMs = entry.ms;
+      tlog('sync_run_done', 'ms=' + entry.ms + ' up=' + entry.up + ' linked=' + entry.linked);
       this.syncTestOut = `\u540C\u6B65\u5B8C\u6210\uFF1A\u5173\u8054 ${entry.linked} \u672C\uFF0C\u4E0A\u4F20 ${entry.up} \u672C\uFF0C\u8017\u65F6 ${entry.ms}ms`;
       this.syncBusy = false;
       this.status = this.L($r('app.string.sync_done'));
     }).catch((e: Object) => {
+      tlog('sync_run_fail', 'err=1');
       this.syncTestOut = '\u540C\u6B65\u5931\u8D25\uFF1A' + (e instanceof Error ? e.message : String(e));
       this.syncBusy = false;
     });
@@ -14069,6 +14097,7 @@ tlog('download_start', 'name=' + fileName);    try {
     packFolderToCbz(getContext(this), dir, (pct: number): void => {
       console.info(`[Index] folder pack ${pct}%`);
     }).then((cbz: string): void => {
+      tlog('folder_cbz_ok', 'name=' + name);
       router.pushUrl({
         url: 'components/Reader',
         params: { docPath: cbz, title: name, logicalPath: dir }
@@ -14076,6 +14105,7 @@ tlog('download_start', 'name=' + fileName);    try {
         console.error('[Index] folder open navigate failed: ' + err.message);
       });
     }).catch((err: Error): void => {
+      tlog('folder_cbz_fail', 'err=1');
       promptAction.showToast({ message: '打包失败：' + err.message });
     });
   }
