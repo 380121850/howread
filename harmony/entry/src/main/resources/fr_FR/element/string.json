@@ -4307,6 +4307,50 @@
     {
       "name": "clip_empty",
       "value": "Le presse-papiers est vide"
+    },
+    {
+      "name": "audio_st_playing",
+      "value": "Lecture"
+    },
+    {
+      "name": "audio_st_paused",
+      "value": "En pause"
+    },
+    {
+      "name": "audio_st_completed",
+      "value": "Terminé"
+    },
+    {
+      "name": "audio_st_preparing",
+      "value": "Préparation…"
+    },
+    {
+      "name": "shape_max_points",
+      "value": "64 points max"
+    },
+    {
+      "name": "net_sel_n",
+      "value": "%d sélectionné(s)"
+    },
+    {
+      "name": "net_sel_all",
+      "value": "Tout"
+    },
+    {
+      "name": "net_smb_title",
+      "value": "Cloud SMB"
+    },
+    {
+      "name": "net_smb_need",
+      "value": "Ajoutez d'abord un serveur SMB dans Ma bibliothèque"
+    },
+    {
+      "name": "net_sftp_title",
+      "value": "Cloud SFTP"
+    },
+    {
+      "name": "net_sftp_need",
+      "value": "Ajoutez d'abord un serveur SFTP dans Ma bibliothèque"
     }
   ]
 }

@@ -4307,6 +4307,50 @@
     {
       "name": "clip_empty",
       "value": "A área de transferência está vazia"
+    },
+    {
+      "name": "audio_st_playing",
+      "value": "Reproduzindo"
+    },
+    {
+      "name": "audio_st_paused",
+      "value": "Pausado"
+    },
+    {
+      "name": "audio_st_completed",
+      "value": "Concluído"
+    },
+    {
+      "name": "audio_st_preparing",
+      "value": "Preparando…"
+    },
+    {
+      "name": "shape_max_points",
+      "value": "Máx. 64 pontos"
+    },
+    {
+      "name": "net_sel_n",
+      "value": "%d selecionados"
+    },
+    {
+      "name": "net_sel_all",
+      "value": "Tudo"
+    },
+    {
+      "name": "net_smb_title",
+      "value": "Nuvem SMB"
+    },
+    {
+      "name": "net_smb_need",
+      "value": "Adicione primeiro um servidor SMB em Minha biblioteca"
+    },
+    {
+      "name": "net_sftp_title",
+      "value": "Nuvem SFTP"
+    },
+    {
+      "name": "net_sftp_need",
+      "value": "Adicione primeiro um servidor SFTP em Minha biblioteca"
     }
   ]
 }

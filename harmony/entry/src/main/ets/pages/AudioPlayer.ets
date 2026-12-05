@@ -45,7 +45,27 @@ struct AudioPlayerPage {
     return localizedString(getContext(this).resourceManager, r);
   }
 
+  /* D14: human-readable playback state instead of the raw AVPlayer enum */
+  private statusLabel(s: string): string {
+    if (s === 'playing') {
+      return this.L($r('app.string.audio_st_playing'));
+    }
+    if (s === 'paused') {
+      return this.L($r('app.string.audio_st_paused'));
+    }
+    if (s === 'completed') {
+      return this.L($r('app.string.audio_st_completed'));
+    }
+    if (s === 'initialized' || s === 'prepared') {
+      return this.L($r('app.string.audio_st_preparing'));
+    }
+    return '';
+  }
+
   aboutToAppear(): void {
+    /* D1: swallow commands written before this page existed — a stale
+     * "pause#T" from an earlier TTS panel must not kill fresh playback */
+    this.lastCmd = AppStorage.get<string>(AUDIO_CMD_KEY) ?? '';
     const params = router.getParams() as Record<string, string>;
     const want: string = params !== null && params !== undefined && params['path'] !== undefined
       ? String(params['path']) : '';
@@ -60,7 +80,7 @@ struct AudioPlayerPage {
       }
     });
     this.player.onState = (s: string): void => {
-      this.status = s;
+      this.status = this.statusLabel(s);
       this.playing = s === 'playing';
       if (s === 'playing') {
         startTtsBackgroundTask(getContext(this));
@@ -98,14 +118,17 @@ struct AudioPlayerPage {
       this.consumeCmd();
     }, 400);
     this.sleepTimer = setInterval((): void => {
-      if (this.sleepLeft > 0) {
-        this.sleepLeft--;
-        if (this.sleepLeft <= 0) {
-          this.sleepMin = 0;
-          this.player.pause();
-          this.savePos();
-          tlog('audio_sleep_fire', '');
-        }
+      /* D9: hold the countdown while paused — pausing must not burn the
+       * sleep window and an over-paused timer must not expire silently */
+      if (!this.playing || this.sleepLeft <= 0) {
+        return;
+      }
+      this.sleepLeft--;
+      if (this.sleepLeft <= 0) {
+        this.sleepMin = 0;
+        this.player.pause();
+        this.savePos();
+        tlog('audio_sleep_fire', '');
       }
     }, 1000);
   }
@@ -123,6 +146,7 @@ struct AudioPlayerPage {
     this.player.close();
     stopTtsBackgroundTask(getContext(this));
     destroyAudioSession();
+    AppStorage.setOrCreate(AUDIO_CMD_KEY, '');   /* D1: no stale cmds for the next open */
   }
 
   private consumeCmd(): void {
@@ -159,6 +183,22 @@ struct AudioPlayerPage {
       return;
     }
     updateAudioProgress(getContext(this), this.currentPath, this.positionMs, this.durationMs);
+    /* D8: mirror the progress into the list rows so the visible times
+     * refresh without waiting for a reload */
+    let hit: boolean = false;
+    for (let i = 0; i < this.books.length; i++) {
+      if (this.books[i].path === this.currentPath) {
+        this.books[i].positionMs = this.positionMs;
+        if (this.durationMs > 0) {
+          this.books[i].durationMs = this.durationMs;
+        }
+        hit = true;
+        break;
+      }
+    }
+    if (hit) {
+      this.books = this.books.slice();
+    }
   }
 
   private async openBook(b: AudioBook): Promise<void> {

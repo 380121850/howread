@@ -37,7 +37,7 @@ import { fetchOpdsFeed, fetchOpdsFile, OpdsEntry, OpdsFeed, OpdsAuth, OpdsAuthRe
 import { OpdsServer, DavServer, SmbServer, SftpServer, getOpdsServers, saveOpdsServer, removeOpdsServer, opdsKey, getDavServers, saveDavServer, removeDavServer, getSmbServers, saveSmbServer, removeSmbServer, getSftpServers, saveSftpServer, removeSftpServer, LibFolder, getLibFolders, saveLibFolders } from '../model/Servers';
 import { DavAuth, DavUploadOutcome, davMkdir, davMove, davRemove, davPutFile, davErrorCodeKey } from '../model/DavWrite';
 import { SmbTarget, SftpTarget, NetOutcome, smbMkdir, smbRemove, smbRename, smbPutFile,
-  sftpMkdir, sftpRemove, sftpRename, sftpPutFile, netErrKey } from '../model/NetWrite';
+  sftpMkdir, sftpRemove, sftpRename, sftpPutFile } from '../model/NetWrite';
 import { parseBookmarkJson, buildBookmarkJson, mergeBookmarks, BookmarkImportResult } from '../model/BookmarkIO';
 import { SyncConfig, SyncLogEntry, SYNC_CONFLICTS, defaultSyncConfig, loadSyncConfig, saveSyncConfig, exportNetworkSourcesPayload, importNetworkSourcesMerge, getSyncLog, runSync, testSyncConnection, syncAiProfiles, syncBookStateMark, davBrowseDirs, davCreateDir } from '../model/Sync';
 import { AiConfig, AiMessage, loadAiConfig, saveAiConfig, chatCompletion, listModels, testChat, aiConfigReady, PROTOCOL_OPENAI, PROTOCOL_ANTHROPIC, PROTOCOL_GOOGLE, defaultUrl, lastTruncated } from '../model/AiClient';
@@ -12648,12 +12648,12 @@ tlog('download_start', 'name=' + fileName);    try {
   @Builder
   remoteSelToolbar() {
     Row({ space: 12 }) {
-      Text(`已选 ${this.remoteSelKeys.length}`)
+      Text(this.L($r('app.string.net_sel_n')).replace('%d', String(this.remoteSelKeys.length)))
         .fontSize(12).fontColor(this.txtFaint()).layoutWeight(1)
-      Text('全选')
+      Text($r('app.string.net_sel_all'))
         .fontSize(13).fontColor(this.thm())
         .onClick(() => { this.remoteSelAll(); })
-      Text('下载')
+      Text($r('app.string.common_download'))
         .fontSize(13).fontColor('#2a7')
         .onClick(() => { this.remoteBatchStart(); })
       if (this.remoteSelPanel === 'smb' || this.remoteSelPanel === 'sftp') {
@@ -12708,7 +12708,7 @@ tlog('download_start', 'name=' + fileName);    try {
             })
         }
       }
-      Text('取消')
+      Text($r('app.string.common_cancel'))
         .fontSize(13).fontColor('#e57373')
         .onClick(() => { this.remoteSelCancel(); })
     }
@@ -12929,10 +12929,6 @@ tlog('download_start', 'name=' + fileName);    try {
     return this.sftpPath === '/' ? '/' + name : this.sftpPath + '/' + name;
   }
 
-  private netErrText(out: NetOutcome): string {
-    return this.LKey(netErrKey(out.code)).replace('%d', String(out.code));
-  }
-
   private netNameBad(name: string): boolean {
     return name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name === '.' || name === '..';
   }
@@ -12977,7 +12973,7 @@ tlog('download_start', 'name=' + fileName);    try {
       this.netOpOk = true;
       this.refreshNet();
     } else {
-      this.netOpMsg = this.netErrText(out);
+      this.netOpMsg = this.davErrMsg(out.code);
       this.netOpOk = false;
     }
     tlog('net_mkdir', this.netKind + ' code=' + out.code);
@@ -13006,7 +13002,7 @@ tlog('download_start', 'name=' + fileName);    try {
       this.netOpOk = true;
       this.refreshNet();
     } else {
-      this.netOpMsg = this.netErrText(out);
+      this.netOpMsg = this.davErrMsg(out.code);
       this.netOpOk = false;
     }
     tlog('net_rename', this.netKind + ' code=' + out.code);
@@ -13103,7 +13099,7 @@ tlog('download_start', 'name=' + fileName);    try {
         this.netOpOk = true;
         this.refreshNet();
       } else {
-        this.netOpMsg = this.netErrText(out);
+        this.netOpMsg = this.davErrMsg(out.code);
         this.netOpOk = false;
       }
       tlog('net_upload', this.netKind + ' code=' + out.code);
@@ -13321,11 +13317,11 @@ tlog('download_start', 'name=' + fileName);    try {
   @Builder
   buildSmbPanel() {
     Column() {
-      Text('SMB 云盘')
+      Text($r('app.string.net_smb_title'))
         .fontSize(13).fontWeight(FontWeight.Bold).fontColor(this.txtPri())
         .margin({ top: 10, bottom: 6 })
       if (this.smbSelected < 0 || this.smbSelected >= this.smbServers.length) {
-        Text('请先在“我的书库”中添加 SMB 服务器')
+        Text($r('app.string.net_smb_need'))
           .fontSize(12).fontColor(this.txtFaint()).margin({ top: 20 })
       } else {
         Text(this.smbServerSubtitle(this.smbSelected))
@@ -13360,11 +13356,11 @@ tlog('download_start', 'name=' + fileName);    try {
   @Builder
   buildSftpPanel() {
     Column() {
-      Text('SFTP 云盘')
+      Text($r('app.string.net_sftp_title'))
         .fontSize(13).fontWeight(FontWeight.Bold).fontColor(this.txtPri())
         .margin({ top: 10, bottom: 6 })
       if (this.sftpSelected < 0 || this.sftpSelected >= this.sftpServers.length) {
-        Text('请先在“我的书库”中添加 SFTP 服务器')
+        Text($r('app.string.net_sftp_need'))
           .fontSize(12).fontColor(this.txtFaint()).margin({ top: 20 })
       } else {
         Text(this.sftpServerSubtitle(this.sftpSelected))

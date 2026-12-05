@@ -1396,17 +1396,18 @@ struct MusicianPageRenderer {
   dataSource: PageDataSource = new PageDataSource();
   @Prop nightInvert: boolean = false;
   @Prop rotationDeg: number = 0;
+  @Prop mirrorMode: boolean = false;   /* D12: passthrough to the half renderers */
   @State half: number = 0; /* 0=top half, 1=bottom half */
   onHalfChange: (page: number, half: number) => void = () => {};
 
   build() {
     Column() {
       if (this.half === 0) {
-        PageRenderer({ pageIndex: this.pageIndex, dataSource: this.dataSource, cropRect: MUSICIAN_TOP, nightInvert: this.nightInvert, rotationDeg: this.rotationDeg })
+        PageRenderer({ pageIndex: this.pageIndex, dataSource: this.dataSource, cropRect: MUSICIAN_TOP, nightInvert: this.nightInvert, rotationDeg: this.rotationDeg, mirrorMode: this.mirrorMode })
           .width('100%')
           .height('100%')
       } else {
-        PageRenderer({ pageIndex: this.pageIndex, dataSource: this.dataSource, cropRect: MUSICIAN_BOTTOM, nightInvert: this.nightInvert, rotationDeg: this.rotationDeg })
+        PageRenderer({ pageIndex: this.pageIndex, dataSource: this.dataSource, cropRect: MUSICIAN_BOTTOM, nightInvert: this.nightInvert, rotationDeg: this.rotationDeg, mirrorMode: this.mirrorMode })
           .width('100%')
           .height('100%')
       }
@@ -2665,8 +2666,7 @@ struct Reader {
       stopReadingOnCall: this.stopReadingOnCall,
       txtCharset: this.txtCharset,
       customCssText: this.customCssText,
-      preloadPages: this.preloadPages,
-      audioSleepMin: cur.audioSleepMin
+      preloadPages: this.preloadPages
     };
     await saveSettings(ctx, s);
   }
@@ -4880,7 +4880,7 @@ struct Reader {
   /** C3: accumulate one polygon/polyline vertex (normalized page coords). */
   private addShapePoint(x: number, y: number): void {
     if (this.shapePts.length >= 64) {
-      promptAction.showToast({ message: 'Max 64 points' });
+      promptAction.showToast({ message: this.L($r('app.string.shape_max_points')) });
       return;
     }
     const p: TextRect = { x0: Math.max(0, Math.min(1, x)), y0: Math.max(0, Math.min(1, y)), x1: 0, y1: 0 };
@@ -4889,7 +4889,8 @@ struct Reader {
 
   /** C3: close/commit the polygon or polyline. */
   private async commitPathShape(): Promise<void> {
-    if (this.shapePts.length < 2) {
+    /* D13: PDF polygons need >= 3 vertices; a 2-point commit is a polyline */
+    if (this.shapePts.length < (this.shapeKind === 5 ? 3 : 2)) {
       return;
     }
     if (this.pageRotation !== 0) {
@@ -5061,6 +5062,9 @@ struct Reader {
   // ---- TTS reading (D1) ----
 
   private openTtsPanel(): void {
+    /* D1: swallow commands written while the panel was closed — replaying
+     * a stale "stop#T" (e.g. from the audiobook page) kills a fresh TTS */
+    this.ttsLastCmdKey = AppStorage.get<string>('ttsCmd') ?? '';
     this.showRsvp = false;
     this.stopRsvpTimer();
     this.showTts = true;
@@ -5095,6 +5099,7 @@ struct Reader {
     this.clearTtsGap();     /* A1: cancel a pending sentence gap */
     this.stopCallWatch();   /* A1 */
     this.stopTtsPoll();
+    AppStorage.setOrCreate('ttsCmd', '');   /* D1: no stale command for the next panel */
     this.webController.runJavaScript('ttsStop()').then((r: string) => {
     }).catch(() => {
     });
@@ -5347,17 +5352,19 @@ struct Reader {
         return;
       }
       /* idle (0) or engine gone (-1): current sentence finished → speak next */
+      /* D2: the gap guard comes FIRST — during a sentence gap the engine is
+       * idle by design, and returning here keeps ttsPaused untouched so a
+       * pause pressed during the gap survives the poll */
+      if (this.ttsGapUntil > 0) {
+        return;
+      }
       this.ttsPaused = false;
       /* A3: sleep timer fired — Android parity: finish this sentence, then stop */
       if (this.ttsSleepStopPending) {
         this.doTtsSleepStop();
         return;
       }
-      /* A1: a gap is running — idle is expected, never advance again */
-      if (this.ttsGapUntil > 0) {
-        return;
-      }
-      this.ttsIndex++;
+      /* the index advance moved into speakNextWithGap (D2/D3) */
       this.speakNextWithGap();
     } catch (e) {
       this.stopTtsPoll();
@@ -5366,9 +5373,14 @@ struct Reader {
     }
   }
 
-  /** A1: wait ttsPauseMs between sentences (Android ttsPauseDuration parity). */
+  /** A1: wait ttsPauseMs between sentences (Android ttsPauseDuration parity).
+   *  D2: the index advance lives HERE — the poll no longer pre-increments,
+   *  so a cancelled gap (pause/stop/manual jump) can never leave a dangling
+   *  "already advanced but never spoken" index behind. */
   private speakNextWithGap(): void {
+    const target: number = this.ttsIndex + 1;
     if (this.ttsPauseMs <= 0) {
+      this.ttsIndex = target;
       this.ttsSpeakCurrent();
       return;
     }
@@ -5381,6 +5393,7 @@ struct Reader {
       this.ttsGapTimer = -1;
       this.ttsGapUntil = 0;
       if (!this.ttsStopped && this.showTts && !this.ttsPaused) {
+        this.ttsIndex = target;
         this.ttsSpeakCurrent();
       }
     }, this.ttsPauseMs);
@@ -5611,6 +5624,7 @@ struct Reader {
   }
 
   private ttsPrevSentence(): void {
+    this.clearTtsGap();   /* D3: a pending gap timer would repeat this sentence */
     if (this.ttsSentences.length === 0) {
       return;
     }
@@ -5619,6 +5633,7 @@ struct Reader {
   }
 
   private ttsNextSentence(): void {
+    this.clearTtsGap();   /* D3: a pending gap timer would repeat this sentence */
     if (this.ttsSentences.length === 0) {
       return;
     }
@@ -6894,6 +6909,7 @@ struct Reader {
     this.autoScrollSpeed = 2;
     this.antialiasLevel = 8;
     this.dataSource.setAA(8);
+    this.zoomEpoch++;   /* D11: re-render already-shown pages with the reset AA */
     this.dropCapEnabled = false;
     this.mirrorMode = false;
     this.allowTextSelection = true;
@@ -10622,6 +10638,7 @@ struct Reader {
                       annotations: this.annotations,
                       selPreview: this.selPreview,
                       onRendered: (p: number, ok: boolean): void => { this.releaseFirstPaint('render'); },
+                      mirrorMode: this.mirrorMode,
                       cropRect: SPLIT_LEFT,
                       contrastLevel: this.contrastLevel,
                       nightInvert: this.nightMode,
@@ -10636,6 +10653,7 @@ struct Reader {
                       annotations: this.annotations,
                       selPreview: this.selPreview,
                       onRendered: (p: number, ok: boolean): void => { this.releaseFirstPaint('render'); },
+                      mirrorMode: this.mirrorMode,
                       cropRect: SPLIT_RIGHT,
                       contrastLevel: this.contrastLevel,
                       nightInvert: this.nightMode,

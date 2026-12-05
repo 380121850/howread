@@ -135,17 +135,6 @@ export function planTxtOpenSync(path: string, forced: string): TxtDecodePlan {
   }
 }
 
-/** Read the head and build the open plan. Never throws. */
-export async function planTxtOpen(ctx: Context, path: string, forced: string): Promise<TxtDecodePlan> {
-  try {
-    const head: Uint8Array = readHead(path);
-    return detectTxtCharset(head, forced);
-  } catch (e) {
-    const p: TxtDecodePlan = { charset: '', needsTranscode: false };
-    return p;
-  }
-}
-
 function cacheKeyFor(path: string, charset: string, size: number, mtime: number): string {
   let base: string = path.substring(path.lastIndexOf('/') + 1);
   base = base.replace(/[^A-Za-z0-9._-]/g, '_');

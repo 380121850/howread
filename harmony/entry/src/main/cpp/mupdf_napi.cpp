@@ -4943,9 +4943,6 @@ napi_value AddPathAnnotation(napi_env env, napi_callback_info info)
         pdf_set_annot_border_width(h->ctx, annot, static_cast<float>(width));
         pdf_set_annot_opacity(h->ctx, annot, 1.0f);
         pdf_set_annot_vertices(h->ctx, annot, count, verts);
-        if (atype == PDF_ANNOT_POLY_LINE && closed) {
-            pdf_set_annot_line_end_style(h->ctx, annot, PDF_ANNOT_LE_CLOSED_ARROW);
-        }
         pdf_update_annot(h->ctx, annot);
         fz_drop_page(h->ctx, (fz_page *)pg);
     } while (0);

@@ -4307,6 +4307,50 @@
     {
       "name": "clip_empty",
       "value": "Буфер обмена пуст"
+    },
+    {
+      "name": "audio_st_playing",
+      "value": "Воспроизведение"
+    },
+    {
+      "name": "audio_st_paused",
+      "value": "Пауза"
+    },
+    {
+      "name": "audio_st_completed",
+      "value": "Завершено"
+    },
+    {
+      "name": "audio_st_preparing",
+      "value": "Подготовка…"
+    },
+    {
+      "name": "shape_max_points",
+      "value": "Не более 64 точек"
+    },
+    {
+      "name": "net_sel_n",
+      "value": "Выбрано: %d"
+    },
+    {
+      "name": "net_sel_all",
+      "value": "Все"
+    },
+    {
+      "name": "net_smb_title",
+      "value": "SMB-облако"
+    },
+    {
+      "name": "net_smb_need",
+      "value": "Сначала добавьте SMB-сервер в «Моей библиотеке»"
+    },
+    {
+      "name": "net_sftp_title",
+      "value": "SFTP-облако"
+    },
+    {
+      "name": "net_sftp_need",
+      "value": "Сначала добавьте SFTP-сервер в «Моей библиотеке»"
     }
   ]
 }

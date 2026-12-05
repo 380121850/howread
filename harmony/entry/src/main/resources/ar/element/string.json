@@ -4307,6 +4307,50 @@
     {
       "name": "clip_empty",
       "value": "الحافظة فارغة"
+    },
+    {
+      "name": "audio_st_playing",
+      "value": "قيد التشغيل"
+    },
+    {
+      "name": "audio_st_paused",
+      "value": "متوقف مؤقتًا"
+    },
+    {
+      "name": "audio_st_completed",
+      "value": "انتهى التشغيل"
+    },
+    {
+      "name": "audio_st_preparing",
+      "value": "جارٍ التحضير…"
+    },
+    {
+      "name": "shape_max_points",
+      "value": "الحد الأقصى 64 نقطة"
+    },
+    {
+      "name": "net_sel_n",
+      "value": "تم تحديد %d"
+    },
+    {
+      "name": "net_sel_all",
+      "value": "الكل"
+    },
+    {
+      "name": "net_smb_title",
+      "value": "سحابة SMB"
+    },
+    {
+      "name": "net_smb_need",
+      "value": "أضف خادم SMB في «مكتبتي» أولاً"
+    },
+    {
+      "name": "net_sftp_title",
+      "value": "سحابة SFTP"
+    },
+    {
+      "name": "net_sftp_need",
+      "value": "أضف خادم SFTP في «مكتبتي» أولاً"
     }
   ]
 }

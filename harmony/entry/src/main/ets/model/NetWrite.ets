@@ -57,16 +57,22 @@ function mapErr(e: ESObject): NetOutcome {
   }
   let code: number = -1;
   const up: string = msg.toUpperCase();
-  if (up.indexOf('AUTH') >= 0 || up.indexOf('LOGON') >= 0 || up.indexOf('ACCESS_DENIED') >= 0) {
+  /* D4: check the permission family FIRST — the native layer prefixes
+   * permission failures with "SMB_AUTH", so an AUTH match would swallow
+   * ACCESS_DENIED and misreport a rights problem as "wrong password" */
+  if (up.indexOf('ACCESS_DENIED') >= 0 || up.indexOf('ACCESS DENIED') >= 0
+    || up.indexOf('PERMISSION') >= 0 || up.indexOf('DENIED') >= 0
+    || up.indexOf('EACCES') >= 0) {
+    code = 403;
+  } else if (up.indexOf('AUTH') >= 0 || up.indexOf('LOGON') >= 0) {
     code = 401;
-  } else if (up.indexOf('EEXIST') >= 0 || up.indexOf('EXISTS') >= 0) {
+  } else if (up.indexOf('COLLISION') >= 0 || up.indexOf('ALREADY_EXISTS') >= 0
+    || up.indexOf('EEXIST') >= 0 || up.indexOf('EXISTS') >= 0) {
+    /* D4: libsmb2 reports a name clash as STATUS_OBJECT_NAME_COLLISION */
     code = 412;
   } else if (up.indexOf('ENOENT') >= 0 || up.indexOf('NOT FOUND') >= 0
     || up.indexOf('NO_SUCH') >= 0 || up.indexOf('NO SUCH') >= 0) {
     code = 404;
-  } else if (up.indexOf('EACCES') >= 0 || up.indexOf('PERMISSION') >= 0
-    || up.indexOf('DENIED') >= 0) {
-    code = 403;
   } else if (up.indexOf('ENOSPC') >= 0 || up.indexOf('NO SPACE') >= 0) {
     code = 507;
   }
@@ -109,12 +115,6 @@ export async function smbRename(t: SmbTarget, from: string, to: string): Promise
   } catch (e) {
     return mapErr(e);
   }
-}
-
-function sftpArgs(t: SftpTarget): ESObject[] {
-  const a: ESObject[] = [t.host, t.port, t.user, t.password, t.keyPath, t.keyPass,
-    t.trustAll, t.fingerprint];
-  return a;
 }
 
 export async function sftpMkdir(t: SftpTarget, path: string): Promise<NetOutcome> {

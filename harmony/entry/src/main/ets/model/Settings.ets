@@ -357,7 +357,6 @@ export interface ReaderSettings {
   /** B4: Swiper/List preload page count (0/1/2) */
   preloadPages: number;
   /** C1: audiobook sleep timer minutes (0 = off) */
-  audioSleepMin: number;
 
   /* ---- 0.9.75 P1: storage / backup / web dictionary ---- */
   /** Where downloaded books are written: 0=app private filesDir/Books,
@@ -609,8 +608,7 @@ export function defaultSettings(): ReaderSettings {
       stopReadingOnCall: true,
       txtCharset: 'auto',
       customCssText: '',
-      preloadPages: 1,
-      audioSleepMin: 0
+      preloadPages: 1
   };
 }
 
@@ -888,9 +886,7 @@ export async function loadSettings(ctx: Context): Promise<ReaderSettings> {
         ? r.txtCharset : d.txtCharset,
       customCssText: typeof r.customCssText === 'string' ? r.customCssText : d.customCssText,
       preloadPages: typeof r.preloadPages === 'number' && r.preloadPages >= 0 && r.preloadPages <= 2
-        ? r.preloadPages : d.preloadPages,
-      audioSleepMin: typeof r.audioSleepMin === 'number' && r.audioSleepMin >= 0
-        ? r.audioSleepMin : d.audioSleepMin
+        ? r.preloadPages : d.preloadPages
     };
     return s;
   } catch (e) {

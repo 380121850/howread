@@ -151,7 +151,14 @@ export async function importAudioUri(ctx: Context, uri: string, name: string): P
   if (safe.length === 0) {
     safe = 'audio_' + Date.now();
   }
-  const dest: string = dir + '/' + safe;
+  let dest: string = dir + '/' + safe;
+  /* D22: an earlier import with the same file name must not be overwritten */
+  if (fs.accessSync(dest)) {
+    const dot: number = safe.lastIndexOf('.');
+    const stem: string = dot > 0 ? safe.substring(0, dot) : safe;
+    const ext: string = dot > 0 ? safe.substring(dot) : '';
+    dest = dir + '/' + stem + '_' + Date.now() + ext;
+  }
   const src = fs.openSync(uri, fs.OpenMode.READ_ONLY);
   try {
     const st: fs.Stat = fs.statSync(src.fd);

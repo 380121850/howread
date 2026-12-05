@@ -4307,6 +4307,50 @@
     {
       "name": "clip_empty",
       "value": "El portapapeles está vacío"
+    },
+    {
+      "name": "audio_st_playing",
+      "value": "Reproduciendo"
+    },
+    {
+      "name": "audio_st_paused",
+      "value": "En pausa"
+    },
+    {
+      "name": "audio_st_completed",
+      "value": "Finalizado"
+    },
+    {
+      "name": "audio_st_preparing",
+      "value": "Preparando…"
+    },
+    {
+      "name": "shape_max_points",
+      "value": "Máx. 64 puntos"
+    },
+    {
+      "name": "net_sel_n",
+      "value": "%d seleccionados"
+    },
+    {
+      "name": "net_sel_all",
+      "value": "Todos"
+    },
+    {
+      "name": "net_smb_title",
+      "value": "Nube SMB"
+    },
+    {
+      "name": "net_smb_need",
+      "value": "Añade primero un servidor SMB en Mi biblioteca"
+    },
+    {
+      "name": "net_sftp_title",
+      "value": "Nube SFTP"
+    },
+    {
+      "name": "net_sftp_need",
+      "value": "Añade primero un servidor SFTP en Mi biblioteca"
     }
   ]
 }

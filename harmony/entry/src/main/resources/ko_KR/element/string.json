@@ -4307,6 +4307,50 @@
     {
       "name": "clip_empty",
       "value": "클립보드가 비어 있습니다"
+    },
+    {
+      "name": "audio_st_playing",
+      "value": "재생 중"
+    },
+    {
+      "name": "audio_st_paused",
+      "value": "일시정지"
+    },
+    {
+      "name": "audio_st_completed",
+      "value": "재생 완료"
+    },
+    {
+      "name": "audio_st_preparing",
+      "value": "준비 중…"
+    },
+    {
+      "name": "shape_max_points",
+      "value": "최대 64개 점"
+    },
+    {
+      "name": "net_sel_n",
+      "value": "%d개 선택"
+    },
+    {
+      "name": "net_sel_all",
+      "value": "전체"
+    },
+    {
+      "name": "net_smb_title",
+      "value": "SMB 클라우드"
+    },
+    {
+      "name": "net_smb_need",
+      "value": "먼저 내 서재에서 SMB 서버를 추가하세요"
+    },
+    {
+      "name": "net_sftp_title",
+      "value": "SFTP 클라우드"
+    },
+    {
+      "name": "net_sftp_need",
+      "value": "먼저 내 서재에서 SFTP 서버를 추가하세요"
     }
   ]
 }

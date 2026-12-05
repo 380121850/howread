@@ -4307,6 +4307,50 @@
     {
       "name": "clip_empty",
       "value": "剪貼簿為空"
+    },
+    {
+      "name": "audio_st_playing",
+      "value": "播放中"
+    },
+    {
+      "name": "audio_st_paused",
+      "value": "已暫停"
+    },
+    {
+      "name": "audio_st_completed",
+      "value": "已播畢"
+    },
+    {
+      "name": "audio_st_preparing",
+      "value": "準備中…"
+    },
+    {
+      "name": "shape_max_points",
+      "value": "最多 64 個點"
+    },
+    {
+      "name": "net_sel_n",
+      "value": "已選 %d"
+    },
+    {
+      "name": "net_sel_all",
+      "value": "全選"
+    },
+    {
+      "name": "net_smb_title",
+      "value": "SMB 雲盤"
+    },
+    {
+      "name": "net_smb_need",
+      "value": "請先在「我的書庫」中新增 SMB 伺服器"
+    },
+    {
+      "name": "net_sftp_title",
+      "value": "SFTP 雲盤"
+    },
+    {
+      "name": "net_sftp_need",
+      "value": "請先在「我的書庫」中新增 SFTP 伺服器"
     }
   ]
 }

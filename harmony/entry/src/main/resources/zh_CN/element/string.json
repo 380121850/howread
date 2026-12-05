@@ -4307,6 +4307,50 @@
     {
       "name": "EntryAbility_desc",
       "value": "适用于 HarmonyOS 的 HowRead 阅读器"
+    },
+    {
+      "name": "audio_st_playing",
+      "value": "播放中"
+    },
+    {
+      "name": "audio_st_paused",
+      "value": "已暂停"
+    },
+    {
+      "name": "audio_st_completed",
+      "value": "已播完"
+    },
+    {
+      "name": "audio_st_preparing",
+      "value": "准备中…"
+    },
+    {
+      "name": "shape_max_points",
+      "value": "最多 64 个点"
+    },
+    {
+      "name": "net_sel_n",
+      "value": "已选 %d"
+    },
+    {
+      "name": "net_sel_all",
+      "value": "全选"
+    },
+    {
+      "name": "net_smb_title",
+      "value": "SMB 云盘"
+    },
+    {
+      "name": "net_smb_need",
+      "value": "请先在“我的书库”中添加 SMB 服务器"
+    },
+    {
+      "name": "net_sftp_title",
+      "value": "SFTP 云盘"
+    },
+    {
+      "name": "net_sftp_need",
+      "value": "请先在“我的书库”中添加 SFTP 服务器"
     }
   ]
 }

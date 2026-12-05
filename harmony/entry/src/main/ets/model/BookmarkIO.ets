@@ -16,6 +16,12 @@ export interface BookmarkJsonRow {
   pg?: number;
   pgs?: number;
   t?: number;
+  /* D5: AI-note + chapter-anchor fields round-trip (B5 acceptance §5.4) */
+  isAiNote?: boolean;
+  aiAnswer?: string;
+  sec?: number;
+  sr?: number;
+  st?: string;
 }
 
 export interface BookmarkImportResult {
@@ -58,9 +64,8 @@ export function parseBookmarkJson(text: string): Bookmark[] {
         page = Math.round(ratio * pgs);
       }
     }
-    if (page < 0) {
-      page = 0;
-    }
+    /* D6: no locator at all -> keep page = -1; mergeBookmarks counts the
+     * row as invalid instead of silently pinning it to the first page */
     const t: number = num(r.t, 0);
     const date: string = t > 0 ? new Date(t).toISOString() : new Date().toISOString();
     const bm: Bookmark = {
@@ -70,6 +75,26 @@ export function parseBookmarkJson(text: string): Bookmark[] {
       date: date,
       pgs: pgs
     };
+    /* D5: AI-note and chapter-anchor fields round-trip when present */
+    if (r.isAiNote === true) {
+      bm.isAiNote = true;
+    }
+    const answer: string = str(r.aiAnswer, '');
+    if (answer.length > 0) {
+      bm.aiAnswer = answer;
+    }
+    const sec: number = num(r.sec, -1);
+    if (sec >= 0) {
+      bm.sec = sec;
+    }
+    const sr: number = num(r.sr, -1);
+    if (sr >= 0) {
+      bm.sr = sr;
+    }
+    const stTxt: string = str(r.st, '');
+    if (stTxt.length > 0) {
+      bm.st = stTxt;
+    }
     out.push(bm);
   }
   return out;
@@ -91,6 +116,22 @@ export function buildBookmarkJson(rows: Bookmark[]): string {
       pgs: pgs,
       t: t > 0 ? t : 0
     };
+    /* D5: keep AI-note and chapter-anchor fields in the export */
+    if (b.isAiNote === true) {
+      r.isAiNote = true;
+    }
+    if (b.aiAnswer !== undefined && b.aiAnswer.length > 0) {
+      r.aiAnswer = b.aiAnswer;
+    }
+    if (b.sec !== undefined) {
+      r.sec = b.sec;
+    }
+    if (b.sr !== undefined) {
+      r.sr = b.sr;
+    }
+    if (b.st !== undefined && b.st.length > 0) {
+      r.st = b.st;
+    }
     out.push(r);
   }
   return JSON.stringify(out);

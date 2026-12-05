@@ -19,6 +19,7 @@ export class AudioPlayer {
   private fdFile: fs.File | undefined = undefined;
   private startAt: number = 0;
   private opened: boolean = false;
+  private pendingPlay: boolean = false;   /* D7: play only after the restore seek lands */
 
   onState: (state: string) => void = (_s: string): void => {};
   onTime: (ms: number, dur: number) => void = (_m: number, _d: number): void => {};
@@ -58,6 +59,13 @@ export class AudioPlayer {
         this.state = 'error';
         this.onState('error');
       });
+      /* D7: a restore-seek must complete before playback starts */
+      p.on('seekDone', () => {
+        if (this.pendingPlay) {
+          this.pendingPlay = false;
+          p.play();
+        }
+      });
       p.fdSrc = { fd: f.fd, offset: 0, length: st.size };
       return true;
     } catch (e) {
@@ -76,12 +84,16 @@ export class AudioPlayer {
       this.durationMs = p.duration > 0 ? p.duration : 0;
       this.opened = true;
       if (this.startAt > 0) {
+        /* D7: wait for seekDone before playing so the book really resumes
+         * from the saved position instead of racing the seek */
+        this.pendingPlay = true;
         try {
           p.seek(this.startAt);
         } catch (e) {
+          this.pendingPlay = false;
           hilog.warn(0x0000, TAG, 'seek failed: %{public}s', String(e));
+          p.play();
         }
-        p.play();
         this.startAt = 0;
       } else {
         p.play();
@@ -143,8 +155,23 @@ export class AudioPlayer {
     try {
       p.setPlaybackRate(Math.min(4, Math.max(0.125, x)));
     } catch (e) {
+      /* D10: fall back to the NEAREST preset — dropping to 1.0x would make
+       * the UI rate label lie about what is actually playing */
+      const vals: number[] = [0.75, 1.0, 1.25, 1.75, 2.0];
+      const presets: media.PlaybackSpeed[] = [media.PlaybackSpeed.SPEED_FORWARD_0_75_X,
+        media.PlaybackSpeed.SPEED_FORWARD_1_00_X, media.PlaybackSpeed.SPEED_FORWARD_1_25_X,
+        media.PlaybackSpeed.SPEED_FORWARD_1_75_X, media.PlaybackSpeed.SPEED_FORWARD_2_00_X];
+      let bi: number = 1;
+      let bd: number = 1e9;
+      for (let i = 0; i < vals.length; i++) {
+        const d: number = Math.abs(vals[i] - x);
+        if (d < bd) {
+          bd = d;
+          bi = i;
+        }
+      }
       try {
-        p.setSpeed(media.PlaybackSpeed.SPEED_FORWARD_1_00_X);
+        p.setSpeed(presets[bi]);
       } catch (e2) { /* ignore */ }
     }
   }
@@ -155,6 +182,7 @@ export class AudioPlayer {
     this.opened = false;
     this.state = '';
     this.durationMs = 0;
+    this.pendingPlay = false;
     if (p !== undefined) {
       try {
         await p.release();

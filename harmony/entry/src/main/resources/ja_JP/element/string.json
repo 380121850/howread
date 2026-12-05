@@ -4307,6 +4307,50 @@
     {
       "name": "clip_empty",
       "value": "クリップボードは空です"
+    },
+    {
+      "name": "audio_st_playing",
+      "value": "再生中"
+    },
+    {
+      "name": "audio_st_paused",
+      "value": "一時停止"
+    },
+    {
+      "name": "audio_st_completed",
+      "value": "再生終了"
+    },
+    {
+      "name": "audio_st_preparing",
+      "value": "準備中…"
+    },
+    {
+      "name": "shape_max_points",
+      "value": "最大64点"
+    },
+    {
+      "name": "net_sel_n",
+      "value": "%d 件選択"
+    },
+    {
+      "name": "net_sel_all",
+      "value": "すべて"
+    },
+    {
+      "name": "net_smb_title",
+      "value": "SMB クラウド"
+    },
+    {
+      "name": "net_smb_need",
+      "value": "先に「マイライブラリ」でSMBサーバーを追加してください"
+    },
+    {
+      "name": "net_sftp_title",
+      "value": "SFTP クラウド"
+    },
+    {
+      "name": "net_sftp_need",
+      "value": "先に「マイライブラリ」でSFTPサーバーを追加してください"
     }
   ]
 }
