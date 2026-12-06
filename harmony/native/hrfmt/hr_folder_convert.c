@@ -207,8 +207,8 @@ int hr_pack_cbz(const char *dir_path, const char *out_cbz,
         }
         got = fread(buf, 1, (size_t)fsize, fp);
         fclose(fp);
-        if (got == 0) {
-            free(buf);
+        if (got != (size_t)fsize) {
+            free(buf);   /* short read: drop the page (V-14) */
             continue;
         }
         folder_ext_of(entries[i].name, ext, sizeof(ext));

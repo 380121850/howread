@@ -3809,6 +3809,10 @@
       "value": "Nur die ersten %d Seiten wurden umgebrochen"
     },
     {
+      "name": "convert_pages_skipped",
+      "value": "%d Seite(n) konnten nicht gelesen werden und wurden übersprungen"
+    },
+    {
       "name": "reflow_failed",
       "value": "Umbrechen fehlgeschlagen: %s"
     },

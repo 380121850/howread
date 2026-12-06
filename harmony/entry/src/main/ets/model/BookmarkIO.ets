@@ -32,7 +32,9 @@ export interface BookmarkImportResult {
 }
 
 function num(v: ESObject, def: number): number {
-  return typeof v === 'number' && !isNaN(v) ? v as number : def;
+  /* N-06: JSON `1e999` parses to Infinity; reject non-finite values so a
+   * malformed import cannot create an Infinity page index. */
+  return typeof v === 'number' && Number.isFinite(v as number) ? v as number : def;
 }
 
 function str(v: ESObject, def: string): string {

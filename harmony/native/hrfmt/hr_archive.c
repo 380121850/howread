@@ -261,8 +261,11 @@ int hr_archive_extract(const char *in_path, const char *entry_name,
                         break;
                     }
                 }
-                fclose(out);
+                if (fclose(out) != 0) {
+                    io_fail = 1;
+                }
                 if (io_fail) {
+                    remove(out_path);   /* drop the half-written target (V-09) */
                     hr_fmt_set_err(err, err_len, "cannot extract entry data");
                     rc = HR_FMT_CORRUPT;
                 } else {

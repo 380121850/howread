@@ -278,8 +278,9 @@ export async function exportBookmarks(ctx: Context): Promise<Bookmark[]> {
   }
 }
 
-/** Replace the whole bookmark list (backup restore, sprint E). */
-export async function replaceBookmarks(ctx: Context, list: Bookmark[]): Promise<void> {
+/** Replace the whole bookmark list (backup restore, sprint E).
+ * Returns false when the store write failed (V-20 / N-06). */
+export async function replaceBookmarks(ctx: Context, list: Bookmark[]): Promise<boolean> {
   try {
     const prefs = await getPrefs(ctx);
     const trimmed: Bookmark[] = [];
@@ -289,8 +290,10 @@ export async function replaceBookmarks(ctx: Context, list: Bookmark[]): Promise<
     await prefs.put(KEY_BOOKMARKS, JSON.stringify(trimmed));
     await prefs.flush();
     console.info(`[Bookmarks] Restored ${trimmed.length} bookmarks from backup`);
+    return true;
   } catch (e) {
     console.error('[Bookmarks] replaceBookmarks failed');
+    return false;
   }
 }
 

@@ -163,9 +163,9 @@ export async function importAudioUri(ctx: Context, uri: string, name: string): P
   try {
     const st: fs.Stat = fs.statSync(src.fd);
     const out = fs.openSync(dest, fs.OpenMode.READ_WRITE | fs.OpenMode.CREATE | fs.OpenMode.TRUNC);
+    let done: number = 0;
     try {
       const buf: ArrayBuffer = new ArrayBuffer(256 * 1024);
-      let done: number = 0;
       while (done < st.size) {
         const got: number = fs.readSync(src.fd, buf);
         if (got <= 0) {
@@ -176,6 +176,13 @@ export async function importAudioUri(ctx: Context, uri: string, name: string): P
       }
     } finally {
       fs.closeSync(out);
+    }
+    if (done !== st.size) {
+      /* N-03: a short source stream used to register a half audio book */
+      try {
+        fs.unlinkSync(dest);
+      } catch (e) { /* best effort */ }
+      throw new Error('音频导入不完整');
     }
     return dest;
   } finally {

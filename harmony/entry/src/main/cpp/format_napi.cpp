@@ -31,6 +31,7 @@ struct ConvertJob {
     std::string out;
     int kind = 0;
     int rc = HR_FMT_OK;
+    int skipped = 0;
     char err[256] = {0};
     napi_deferred deferred = nullptr;
     napi_threadsafe_function tsfn = nullptr;
@@ -75,6 +76,24 @@ static void ProgressTrampoline(int percent, void *user)
     }
 }
 
+/* Fail a queued job: reject the already-created promise (a synchronous
+ * throw would leave ArkTS waiting forever, V-04) and release the progress
+ * threadsafe function before deleting the job (V-05). */
+static void FailQueuedJob(napi_env env, ConvertJob *job, const char *code)
+{
+    napi_value errVal = nullptr;
+    napi_create_string_utf8(env, code, NAPI_AUTO_LENGTH, &errVal);
+    if (job->deferred != nullptr) {
+        napi_reject_deferred(env, job->deferred, errVal);
+        job->deferred = nullptr;
+    }
+    if (job->tsfn != nullptr) {
+        napi_release_threadsafe_function(job->tsfn, napi_tsfn_release);
+        job->tsfn = nullptr;
+    }
+    delete job;
+}
+
 static void ConvertExecute(napi_env /*env*/, void *data)
 {
     auto *job = static_cast<ConvertJob *>(data);
@@ -89,7 +108,8 @@ static void ConvertExecute(napi_env /*env*/, void *data)
         break;
     case 2:
         job->rc = hr_convert_cbr(job->in.c_str(), job->out.c_str(),
-                                 ProgressTrampoline, job, job->err, sizeof(job->err));
+                                 ProgressTrampoline, job, &job->skipped,
+                                 job->err, sizeof(job->err));
         break;
     case 3:
         job->rc = hr_convert_azw4(job->in.c_str(), job->out.c_str(), job->err, sizeof(job->err));
@@ -125,6 +145,9 @@ static void ConvertComplete(napi_env env, napi_status status, void *data)
             napi_create_string_utf8(env, job->err, NAPI_AUTO_LENGTH, &msgVal);
             napi_set_named_property(env, obj, "code", rcVal);
             napi_set_named_property(env, obj, "message", msgVal);
+            napi_value skipVal = nullptr;
+            napi_create_int32(env, job->skipped, &skipVal);
+            napi_set_named_property(env, obj, "skipped", skipVal);
             napi_resolve_deferred(env, job->deferred, obj);
         }
     }
@@ -145,7 +168,11 @@ static napi_value ConvertFormatAsync(napi_env env, napi_callback_info info)
     auto *job = new ConvertJob();
     job->in = GetStrArg(env, args[0]);
     job->out = GetStrArg(env, args[1]);
-    napi_get_value_int32(env, args[2], &job->kind);
+    if (napi_get_value_int32(env, args[2], &job->kind) != napi_ok) {
+        delete job;
+        napi_throw_type_error(env, nullptr, "kind must be a number");
+        return nullptr;
+    }
     if (job->in.empty() || job->out.empty()) {
         delete job;
         napi_throw_type_error(env, nullptr, "input and output paths are required");
@@ -185,14 +212,12 @@ static napi_value ConvertFormatAsync(napi_env env, napi_callback_info info)
     napi_create_string_utf8(env, "hr_format_convert", NAPI_AUTO_LENGTH, &nameVal);
     if (napi_create_async_work(env, nullptr, nameVal, ConvertExecute, ConvertComplete, job, &work) != napi_ok ||
         work == nullptr) {
-        delete job;
-        napi_throw_error(env, "WORK_FAILED", "cannot create async work");
+        FailQueuedJob(env, job, "WORK_FAILED");
         return deferredVal;
     }
     if (napi_queue_async_work(env, work) != napi_ok) {
         napi_delete_async_work(env, work);
-        delete job;
-        napi_throw_error(env, "QUEUE_FAILED", "cannot queue async work");
+        FailQueuedJob(env, job, "QUEUE_FAILED");
         return deferredVal;
     }
     return deferredVal;
@@ -212,6 +237,18 @@ struct ArchiveJob {
     char err[256] = {0};
     napi_deferred deferred = nullptr;
 };
+
+/* Archive counterpart of FailQueuedJob (no progress channel). */
+static void FailArchiveJob(napi_env env, ArchiveJob *job, const char *code)
+{
+    napi_value errVal = nullptr;
+    napi_create_string_utf8(env, code, NAPI_AUTO_LENGTH, &errVal);
+    if (job->deferred != nullptr) {
+        napi_reject_deferred(env, job->deferred, errVal);
+        job->deferred = nullptr;
+    }
+    delete job;
+}
 
 static void ArchiveExecute(napi_env /*env*/, void *data)
 {
@@ -272,14 +309,12 @@ static napi_value StartArchiveJob(napi_env env, ArchiveJob *job, const char *wor
     napi_create_string_utf8(env, workName, NAPI_AUTO_LENGTH, &nameVal);
     if (napi_create_async_work(env, nullptr, nameVal, ArchiveExecute, ArchiveComplete, job, &work) != napi_ok ||
         work == nullptr) {
-        delete job;
-        napi_throw_error(env, "WORK_FAILED", "cannot create async work");
+        FailArchiveJob(env, job, "WORK_FAILED");
         return deferredVal;
     }
     if (napi_queue_async_work(env, work) != napi_ok) {
         napi_delete_async_work(env, work);
-        delete job;
-        napi_throw_error(env, "QUEUE_FAILED", "cannot queue async work");
+        FailArchiveJob(env, job, "QUEUE_FAILED");
         return deferredVal;
     }
     return deferredVal;

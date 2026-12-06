@@ -144,8 +144,9 @@ export async function exportAllNotes(ctx: Context): Promise<AiNote[]> {
   return await getNotes(ctx, '');
 }
 
-/** 0.9.75 P1: replace the whole note store (backup restore; capped). */
-export async function replaceAllNotes(ctx: Context, list: AiNote[]): Promise<void> {
+/** 0.9.75 P1: replace the whole note store (backup restore; capped).
+ * Returns false when the store write failed (V-20 migration marker). */
+export async function replaceAllNotes(ctx: Context, list: AiNote[]): Promise<boolean> {
   try {
     const prefs = await getPrefs(ctx);
     const trimmed: AiNote[] = [];
@@ -155,7 +156,9 @@ export async function replaceAllNotes(ctx: Context, list: AiNote[]): Promise<voi
     await prefs.put(KEY_NOTES, JSON.stringify(trimmed));
     await prefs.flush();
     console.info('[Notes] restored ' + trimmed.length + ' notes from backup');
+    return true;
   } catch (e) {
     console.error('[Notes] replaceAllNotes failed');
+    return false;
   }
 }

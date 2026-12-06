@@ -320,7 +320,11 @@ int hr_convert_azw4(const char *in_path, const char *out_pdf,
                 rc = HR_FMT_IO;
                 goto out;
             }
-            fclose(out);
+            if (fclose(out) != 0) {
+                hr_fmt_set_err(err, err_len, "cannot write PDF payload");
+                rc = HR_FMT_IO;
+                goto out;
+            }
         }
     }
 

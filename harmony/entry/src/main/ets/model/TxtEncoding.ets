@@ -41,6 +41,25 @@ function cjkRatio(s: string): number {
   return n === 0 ? 0 : cjk / n;
 }
 
+/** Strict UTF-8 decode that tolerates a sample cut in the middle of a
+ * multi-byte character (N-05): retry after trimming up to 3 trailing bytes
+ * instead of declaring the whole file non-UTF-8. */
+function decodeUtf8Strict(head: Uint8Array): string | undefined {
+  for (let cut = 0; cut <= 3; cut++) {
+    const n: number = head.length - cut;
+    if (n <= 0) {
+      break;
+    }
+    try {
+      const dec = util.TextDecoder.create('utf-8', { fatal: true });
+      return dec.decodeToString(head.subarray(0, n));
+    } catch (e) {
+      /* truncated tail byte: try a shorter slice */
+    }
+  }
+  return undefined;
+}
+
 function decodeHead(bytes: Uint8Array, charset: string): string {
   try {
     const dec = util.TextDecoder.create(charset);
@@ -76,18 +95,13 @@ export function detectTxtCharset(head: Uint8Array, forced: string): TxtDecodePla
   }
   /* strict UTF-8 first: a successful decode with sensible CJK density wins */
   let utf8Ok = false;
-  try {
-    const dec = util.TextDecoder.create('utf-8', { fatal: true });
-    const s: string = dec.decodeToString(head);
-    if (s.indexOf('\uFFFD') < 0) {
-      utf8Ok = true;
-      const r: number = cjkRatio(s);
-      if (r >= 0 && r <= 0.98) {
-        return p;
-      }
+  const s: string | undefined = decodeUtf8Strict(head);
+  if (s !== undefined && s.indexOf('\uFFFD') < 0) {
+    utf8Ok = true;
+    const r: number = cjkRatio(s);
+    if (r >= 0 && r <= 0.98) {
+      return p;
     }
-  } catch (e) {
-    utf8Ok = false;
   }
   /* not valid UTF-8: score the CJK-bearing single/double byte candidates */
   const cands: string[] = ['gbk', 'gb18030', 'big5'];

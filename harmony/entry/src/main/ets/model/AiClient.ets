@@ -444,8 +444,8 @@ function isCancelledError(e: Object): boolean {
 export async function chatCompletion(cfg: AiConfig, messages: AiMessage[], maxTokens: number, ctx?: Context): Promise<string> {
   /* 0.9.69: Pro gate (Android AiClient.ask 'pro_required' parity) — covers
    * every chat surface (AiChat, AI intro, translate) in one place. The AI
-   * config dialog's 测试连接 (testChat) stays ungated so the config dialog
-   * itself remains debuggable. */
+   * config dialog's 测试连接 goes through testChat -> chatCompletion and is
+   * gated as well (V-28: the old comment claimed the opposite). */
   if (!isProUnlocked()) {
     tlog('pro_gate_block', 'src=chat_completion');
     return Promise.reject(new Error(gateMessage()));

@@ -294,6 +294,8 @@ export interface ConvertResult {
   code: number;
   /** UTF-8 error text (empty on success) */
   message: string;
+  /** page images the converter had to drop (CBR; 0/undefined = none) */
+  skipped?: number;
 }
 /**
  * Convert a document to a cacheable format on a worker thread.

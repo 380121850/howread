@@ -139,12 +139,28 @@ function trimConvertCache(dir: string): void {
   } catch (e) { /* best effort */ }
 }
 
+/** Cache-file stem: readable ASCII prefix + hash of the FULL name.
+ * V-18 (2026-12-06 review): the old sanitizer folded every non-ASCII
+ * character to '_', so two different Chinese file names of the same length
+ * produced the same stem and could share a cache entry when size+mtime also
+ * matched. FNV-1a is expanded through shifts to stay 32-bit exact. */
 function cacheSafe(name: string): string {
-  return name.replace(/[^A-Za-z0-9_-]/g, '_').substring(0, 40);
+  let h: number = 0x811c9dc5;
+  for (let i = 0; i < name.length; i++) {
+    h = h ^ name.charCodeAt(i);
+    h = (h + (h << 1) + (h << 4) + (h << 7) + (h << 8) + (h << 24)) >>> 0;
+  }
+  const hex: string = ('00000000' + h.toString(16)).substring(0, 8);
+  let prefix: string = name.replace(/[^A-Za-z0-9_-]/g, '_').substring(0, 24);
+  if (prefix.length === 0) {
+    prefix = 'book';
+  }
+  return prefix + '_' + hex;
 }
 
-/** Shared runner: convert to out.tmp then atomically rename to out. */
-async function runConvert(src: string, out: string, kind: number, onProgress?: ProgressFn): Promise<void> {
+/** Shared runner: convert to out.tmp then atomically rename to out.
+ * Returns the number of page images the converter had to drop (V-12). */
+async function runConvert(src: string, out: string, kind: number, onProgress?: ProgressFn): Promise<number> {
   const tmp: string = `${out}.tmp${Date.now()}${Math.floor(Math.random() * 1000)}`;
   try {
     fs.unlinkSync(tmp);
@@ -152,6 +168,7 @@ async function runConvert(src: string, out: string, kind: number, onProgress?: P
 
   let rc: number = -1;
   let msg: string = '';
+  let skipped: number = 0;
   try {
     const cb: ProgressFn | undefined = onProgress;
     const r: ConvertResult = cb !== undefined
@@ -159,6 +176,7 @@ async function runConvert(src: string, out: string, kind: number, onProgress?: P
       : await convertFormatAsync(src, tmp, kind);
     rc = r.code;
     msg = r.message;
+    skipped = r.skipped !== undefined ? r.skipped : 0;
   } catch (e) {
     rc = -1;
     msg = e instanceof Error ? e.message : String(e);
@@ -177,8 +195,17 @@ async function runConvert(src: string, out: string, kind: number, onProgress?: P
     try {
       fs.unlinkSync(out);
     } catch (e2) { /* none */ }
-    fs.renameSync(tmp, out);
+    try {
+      fs.renameSync(tmp, out);
+    } catch (e3) {
+      /* V-19: never leave the .tmp behind when the retry fails */
+      try {
+        fs.unlinkSync(tmp);
+      } catch (e4) { /* best effort */ }
+      throw e3 as Error;
+    }
   }
+  return skipped;
 }
 
 /**
@@ -215,10 +242,26 @@ export async function convertForOpen(ctx: Context, src: string, ext: string,
   }
 }
 
+/* V-12: pages dropped by the converter, keyed by output path, so the reader
+ * can tell the user instead of silently opening a book with missing pages. */
+const skippedByOutput: Map<string, number> = new Map<string, number>();
+
+/** Pages the conversion for `outPath` had to drop (0 when unknown/clean). */
+export function conversionSkippedPages(outPath: string): number {
+  const n: number | undefined = skippedByOutput.get(outPath);
+  return n !== undefined ? n : 0;
+}
+
 /** Single conversion job shared by concurrent convertForOpen callers. */
 async function convertOnce(src: string, out: string, ext: string,
   onProgress?: ProgressFn): Promise<string> {
-  await runConvert(src, out, kindOf(ext), onProgress);
+  const skipped: number = await runConvert(src, out, kindOf(ext), onProgress);
+  if (skipped > 0) {
+    skippedByOutput.set(out, skipped);
+    console.warn(`[FormatConvert] ${ext} dropped ${skipped} page(s)`);
+  } else {
+    skippedByOutput.delete(out);
+  }
   console.info(`[FormatConvert] ${ext} -> ${out}`);
   trimConvertCache(out.substring(0, out.lastIndexOf('/')));
   return out;
@@ -329,25 +372,88 @@ export function zipEntryNames(path: string): string[] {
   return names;
 }
 
+/** Last path segment of an archive entry, rejecting traversal names.
+ * V-16/V-17 (2026-12-06 review): entry names come from an untrusted zip. */
+function safeEntryLeaf(entryName: string): string {
+  const norm: string = entryName.replace(/\\/g, '/');
+  const leaf: string = norm.substring(norm.lastIndexOf('/') + 1);
+  if (leaf.length === 0 || leaf === '.' || leaf === '..' || leaf.indexOf(':') >= 0) {
+    throw new Error('压缩包内条目名不合法');
+  }
+  return leaf;
+}
+
+/** True for a zip entry name that would escape its extraction directory. */
+function unsafeEntryName(entryName: string): boolean {
+  const norm: string = entryName.replace(/\\/g, '/');
+  if (norm.length === 0 || norm.startsWith('/') || /^[A-Za-z]:/.test(norm)) {
+    return true;
+  }
+  const parts: string[] = norm.split('/');
+  for (let i = 0; i < parts.length; i++) {
+    if (parts[i] === '..') {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Recursive best-effort delete (fs.rmdirSync is not recursive, R-01). */
+function removeTree(path: string): void {
+  try {
+    if (!fs.accessSync(path)) {
+      return;
+    }
+    if (!fs.statSync(path).isDirectory()) {
+      fs.unlinkSync(path);
+      return;
+    }
+    const names: string[] = fs.listFileSync(path);
+    for (let i = 0; i < names.length; i++) {
+      removeTree(path + '/' + names[i]);
+    }
+    fs.rmdirSync(path);
+  } catch (e) { /* best effort */ }
+}
+
 /** Extract one zip entry into <cacheDir>/unzip/<key>/ and return its path. */
 export async function extractZipEntry(ctx: Context, zipPath: string, entryName: string): Promise<string> {
+  /* V-16: the system unzip extracts every entry (paths included), so refuse
+   * the whole archive when any name tries to escape the extraction dir. */
+  const names: string[] = zipEntryNames(zipPath);
+  for (let i = 0; i < names.length; i++) {
+    if (unsafeEntryName(names[i])) {
+      throw new Error('压缩包包含不安全的路径条目，已拒绝解压');
+    }
+  }
+  const leaf: string = safeEntryLeaf(entryName);
   const st = fs.statSync(zipPath);
   const base: string = cacheSafe(zipPath.substring(zipPath.lastIndexOf('/') + 1));
   const key: string = `${base}_${st.size}_${Math.floor(st.mtime)}`;
   const outDir: string = ctx.cacheDir + '/unzip/' + key;
-  const target: string = outDir + '/' + entryName;
+  const target: string = outDir + '/' + leaf;
+  if (!target.startsWith(outDir + '/')) {
+    throw new Error('压缩包内条目名不合法');
+  }
   try {
     if (fs.statSync(target).size > 0) {
       return target;
     }
   } catch (e) { /* not extracted yet */ }
-  try {
-    fs.rmdirSync(outDir);
-  } catch (e) { /* fresh */ }
+  removeTree(outDir);
   fs.mkdirSync(outDir, true);
   const zopt: zlib.Options = { level: 1 };
   await zlib.unzipFile(zipPath, outDir, zopt);
   console.info(`[FormatConvert] unzipped ${zipPath} -> ${outDir}`);
+  let size: number = 0;
+  try {
+    size = fs.statSync(target).size;
+  } catch (e) {
+    size = 0;
+  }
+  if (size <= 0) {
+    throw new Error('压缩包内文件解压失败');
+  }
   return target;
 }
 
@@ -391,7 +497,7 @@ export async function extractArchiveEntry(ctx: Context, archivePath: string, ent
   const base: string = cacheSafe(archivePath.substring(archivePath.lastIndexOf('/') + 1));
   const key: string = `${base}_${st.size}_${Math.floor(st.mtime)}`;
   const outDir: string = ctx.cacheDir + '/archives/' + key;
-  const leaf: string = entryName.substring(entryName.lastIndexOf('/') + 1);
+  const leaf: string = safeEntryLeaf(entryName);
   const target: string = outDir + '/' + leaf;
   try {
     if (fs.statSync(target).size > 0) {

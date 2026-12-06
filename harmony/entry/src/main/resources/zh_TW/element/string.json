@@ -3809,6 +3809,10 @@
       "value": "僅重排了前 %d 頁"
     },
     {
+      "name": "convert_pages_skipped",
+      "value": "部分頁面無法讀取，已跳過 %d 頁"
+    },
+    {
       "name": "reflow_failed",
       "value": "重排失敗：%s"
     },

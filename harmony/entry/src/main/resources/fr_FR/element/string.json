@@ -3809,6 +3809,10 @@
       "value": "Seules les %d premières pages ont été reformatées"
     },
     {
+      "name": "convert_pages_skipped",
+      "value": "%d page(s) illisible(s) ont été ignorées"
+    },
+    {
       "name": "reflow_failed",
       "value": "Échec du reformatage : %s"
     },

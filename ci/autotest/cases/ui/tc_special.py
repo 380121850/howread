@@ -183,9 +183,95 @@ def pf04_remote_firstpaint(dev, case_id, cfg=None, fixtures=None):
                 tf._click_row_delete(dev, title)
 
 
+
+def st02_annotation_soak(dev, case_id, cfg=None, fixtures=None):
+    """标注稳定浸泡(3 轮):高亮+方框 → 退出回写(mtime 推进) → 重开校验仍在 →
+    tap 删除 → 退出回写;夹具 ci_annot.pdf(5 页真文本层)。"""
+    from cases.ui import tc_function as tf
+    book = tf._ANNOT_BOOK_DEVICE
+    with dev.step(case_id, "prep"):
+        tf._ensure_home(dev)
+        if not tf._push_annot_book(dev):
+            raise AssertionError("标注夹具推送失败")
+        tf._persist_reading_mode(dev, "1")
+        tf._set_appstate_field(dev, "isSaveAnnotatationsAutomatically", True)
+    st_prev = None
+    try:
+        for rnd in range(1, 4):
+            with dev.step(case_id, "round%d_mark" % rnd):
+                if not tf._open_pdf_path(dev, case_id, book):
+                    raise AssertionError("round%d 开书失败" % rnd)
+                time.sleep(4)
+                base = tf._reader_clean_shot(dev)
+                popup, sel_y = tf._longpress_select(dev, case_id,
+                                                    ys=(0.20, 0.16, 0.80, 0.24, 0.75, 0.45))
+                if popup is None:
+                    dev.save_dump(case_id, "r%d_no_popup" % rnd)
+                    raise tf.TestSkip("长按未出选区弹窗(设备限制)")
+                tf._xml_tap(dev, popup, "onSelection")
+                time.sleep(2.5)
+                popup2, _sy2 = tf._longpress_select(dev, case_id, ys=(0.20, 0.80, 0.16, 0.45))
+                if popup2 is None:
+                    raise AssertionError("round%d 第二次长按未出弹窗" % rnd)
+                tf._xml_tap(dev, popup2, "onShapeSquare")
+                time.sleep(1.2)
+                w, h = dev.d.window_size()
+                dev.d.swipe(int(0.30 * w), int(0.30 * h), int(0.52 * w), int(0.46 * h), 0.8)
+                time.sleep(2.5)
+                made = tf._reader_clean_shot(dev)
+                cy = sel_y if sel_y else 0.20
+                d = max(tf._box_diff(dev, base, made, 0.5, cy, 0.42, 0.06),
+                        tf._box_diff(dev, base, made, 0.41, 0.38, 0.20, 0.14))
+                if d < 0.4:
+                    dev.save_dump(case_id, "r%d_marks_weak" % rnd)
+                    raise AssertionError("round%d 标注落页弱(diff %.2f)" % (rnd, d))
+            with dev.step(case_id, "round%d_exit_save" % rnd):
+                st0 = tf._file_stat(dev, book)
+                for _ in range(5):
+                    dev.d.press("back")
+                    time.sleep(1.3)
+                    if not tf._reader_alive(dev):
+                        break
+                deadline = time.time() + 30
+                st1 = None
+                while time.time() < deadline:
+                    st1 = tf._file_stat(dev, book)
+                    if st1 and st1 != st0:
+                        break
+                    time.sleep(2)
+                if not (st1 and st1 != st0):
+                    raise AssertionError("round%d 退出未回写原文件" % rnd)
+                if st_prev and st1 == st_prev:
+                    raise AssertionError("round%d mtime 未推进" % rnd)
+                st_prev = st1
+                print("  [%s] round%d 回写 %s" % (dev.serial, rnd, st1))
+            with dev.step(case_id, "round%d_verify_delete" % rnd):
+                if not tf._open_pdf_path(dev, case_id, book):
+                    raise AssertionError("round%d 重开失败" % rnd)
+                time.sleep(4)
+                re_open = tf._reader_clean_shot(dev)
+                cy = sel_y if sel_y else 0.20
+                d = max(tf._box_diff(dev, made, re_open, 0.5, cy, 0.42, 0.06),
+                        tf._box_diff(dev, made, re_open, 0.41, 0.38, 0.20, 0.14))
+                if d > 2.5:
+                    dev.save_dump(case_id, "r%d_marks_lost" % rnd)
+                    raise AssertionError("round%d 重开标注丢失(diff %.2f)" % (rnd, d))
+                tf._annot_delete_mode_tap(
+                    dev, case_id,
+                    points=((0.5, cy), (0.41, 0.38), (0.35, cy), (0.45, 0.38)),
+                    watch_box=(0.45, 0.30, 0.32, 0.22),
+                    before_im=made)
+                tf._exit_reader_with_changes(dev, case_id, save=True)
+    finally:
+        try:
+            tf._set_appstate_field(dev, "isSaveAnnotatationsAutomatically", False)
+        except Exception:
+            pass
+
 ALL = [
     ("PF-01", "冷启动耗时", pf01_cold_start, None),
     ("PF-03", "内存趋势", pf03_meminfo, None),
     ("PF-04", "远程首屏性能基线", pf04_remote_firstpaint, None),
     ("ST-01", "稳定性 monkey", st01_monkey, None),
+    ("ST-02", "标注稳定浸泡", st02_annotation_soak, None),
 ]

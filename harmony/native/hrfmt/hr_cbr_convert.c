@@ -114,6 +114,7 @@ static int cbr_skip_entry(const char *name)
 
 int hr_convert_cbr(const char *in_path, const char *out_cbz,
                    HrProgressFn progress, void *user,
+                   int *skipped_pages,
                    char *err, int err_len)
 {
     struct archive *a = NULL;
@@ -125,6 +126,7 @@ int hr_convert_cbr(const char *in_path, const char *out_cbz,
     int index = 0;
     int rc = HR_FMT_OK;
     int saw_image = 0;
+    int skipped = 0;
     long long file_size = 0;
     int last_percent = -1;
 
@@ -172,7 +174,17 @@ int hr_convert_cbr(const char *in_path, const char *out_cbz,
             break;
         }
         if (r == ARCHIVE_WARN) {
-            continue; /* recoverable header warning: skip the entry */
+            /* recoverable header warning: skip the entry, but count it when
+             * the name says it was one of the page images (V-12: silent loss) */
+            const char *wname = entry != NULL ? archive_entry_pathname(entry) : NULL;
+            char wext[16];
+            if (wname != NULL) {
+                cbr_ext_of(wname, wext, sizeof(wext));
+                if (cbr_is_image_ext(wext)) {
+                    skipped++;
+                }
+            }
+            continue;
         }
         if (r != ARCHIVE_OK) {
             hr_fmt_set_err(err, err_len, "corrupt archive entry");
@@ -186,6 +198,7 @@ int hr_convert_cbr(const char *in_path, const char *out_cbz,
             const char *use_ext = NULL;
             size_t got = 0;
             size_t want = 0;
+            int entry_lost = 0;
 
             if (archive_entry_filetype(entry) == AE_IFDIR) {
                 continue;
@@ -215,7 +228,10 @@ int hr_convert_cbr(const char *in_path, const char *out_cbz,
                 want = 64 * 1024;
             }
             if (want > CBR_MAX_ENTRY_BYTES) {
-                continue; /* oversized entry: not a page image we can handle */
+                if (use_ext != NULL) {
+                    skipped++; /* oversized page image: dropped */
+                }
+                continue;
             }
             if (buf_cap < want) {
                 unsigned char *nb = (unsigned char *)realloc(buf, want);
@@ -233,7 +249,8 @@ int hr_convert_cbr(const char *in_path, const char *out_cbz,
                     size_t ncap = buf_cap * 2;
                     unsigned char *nb = NULL;
                     if (ncap > CBR_MAX_ENTRY_BYTES) {
-                        break; /* oversized */
+                        entry_lost = 1; /* oversized */
+                        break;
                     }
                     nb = (unsigned char *)realloc(buf, ncap);
                     if (nb == NULL) {
@@ -250,6 +267,7 @@ int hr_convert_cbr(const char *in_path, const char *out_cbz,
                         if (use_ext != NULL || got > 0) {
                             /* partial data: drop this entry, keep going */
                             got = 0;
+                            entry_lost = 1;
                         }
                         break;
                     }
@@ -264,6 +282,12 @@ int hr_convert_cbr(const char *in_path, const char *out_cbz,
                 }
             }
 
+            if (entry_lost) {
+                if (use_ext != NULL) {
+                    skipped++; /* image page whose data could not be read */
+                }
+                continue;
+            }
             if (got == 0) {
                 continue; /* empty/skipped entry */
             }
@@ -327,8 +351,14 @@ int hr_convert_cbr(const char *in_path, const char *out_cbz,
     }
 
 out:
+    if (skipped_pages != NULL) {
+        *skipped_pages = skipped;
+    }
     if (zip.m_pState != NULL) {
-        mz_zip_writer_end(&zip);
+        if (!mz_zip_writer_end(&zip) && rc == HR_FMT_OK) {
+            hr_fmt_set_err(err, err_len, "cannot close output archive");
+            rc = HR_FMT_IO;
+        }
     }
     if (a != NULL) {
         archive_read_free(a);

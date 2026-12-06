@@ -230,11 +230,23 @@ function listHtml(dir: string): string[] {
   return out;
 }
 
+/** Recursive clear: fs.rmdirSync is NOT recursive (R-02 review), so the
+ * old code silently kept last run's files and packed them into the new
+ * product. */
 function cleanDir(dir: string): void {
   try {
-    if (fs.accessSync(dir)) {
-      fs.rmdirSync(dir);
+    if (!fs.accessSync(dir)) {
+      return;
     }
+    if (!fs.statSync(dir).isDirectory()) {
+      fs.unlinkSync(dir);
+      return;
+    }
+    const names: string[] = fs.listFileSync(dir);
+    for (let i = 0; i < names.length; i++) {
+      cleanDir(dir + '/' + names[i]);
+    }
+    fs.rmdirSync(dir);
   } catch (e) {
     /* best effort */
   }

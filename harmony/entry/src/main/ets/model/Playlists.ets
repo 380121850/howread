@@ -166,9 +166,10 @@ export function exportPlaylistsPayload(ctx: Context): Record<string, string[]> {
   return out;
 }
 
-/** Restore playlists; replace=true also deletes user lists absent from the payload. */
+/** Restore playlists; replace=true also deletes user lists absent from the payload.
+ * Returns false when the import failed (V-20 migration marker). */
 export function importPlaylistsPayload(ctx: Context, payload: Record<string, string[]>,
-  replace: boolean): void {
+  replace: boolean): boolean {
   try {
     ensureDir(ctx);
     const names: string[] = Object.keys(payload);
@@ -196,7 +197,9 @@ export function importPlaylistsPayload(ctx: Context, payload: Record<string, str
       }
     }
     console.info('[Playlists] import payload: ' + names.length + ' lists (replace=' + replace + ')');
+    return true;
   } catch (e) {
     console.error('[Playlists] import payload failed');
+    return false;
   }
 }

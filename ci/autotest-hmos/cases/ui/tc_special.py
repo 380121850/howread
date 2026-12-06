@@ -240,17 +240,17 @@ def st02_annotation_soak(dev, case_id, cfg, fixtures):
                                       _ensure_toolbar, _click_button_text,
                                       _menu_click, _row_check_click, _wait_any,
                                       _open_book_menu, _click_any_text_exact)
+    from cases.ui.tc_ext import _select_text, _ensure_text_pdf
     _ensure_home(dev, cfg)
+    _ensure_text_pdf(dev, cfg, fixtures)
     crashes = []
     for rnd in (1, 2, 3):
         with dev.step(case_id, 'round %d: draw highlight + ink + square' % rnd):
             _open_book(dev, 'test.pdf', timeout=60)
             _ensure_toolbar(dev)
-            dev.hilog_clear()
-            dev.long_click(660, 1400)
-            if not dev.wait_event('sel_menu_shown', timeout=15):
-                dev.save_dump('st02_sel_%d' % rnd)
-                raise TestFail('selection menu not raised (round %d)' % rnd)
+            # 2026-12-06: reuse the shared selector so a page without text
+            # rects SKIPs instead of clicking 高亮 on an empty selection.
+            _select_text(dev, 'test.pdf')
             if not _click_button_text(dev, ('高亮', 'Highlight')):
                 raise TestFail('highlight button not found (round %d)' % rnd)
             if not dev.wait_event('annot_saved', timeout=15):

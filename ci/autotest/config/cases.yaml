@@ -39,6 +39,10 @@ webdav:
 ai_mock:
   script: tools/ai_mock.py
   port: 8770
+
+opds_mock:
+  script: tools/opds_mock.py
+  port: 8791
   model: howread-test-model
   # 测试时把应用 AI 配置指向 http://<PC-IP>:8770/v1 即可，无需真实 API key
 
@@ -153,3 +157,29 @@ case_meta:
   FN-63: { layer: ui, priority: P1, timeout: 420, retries: 1 }   # FB2 切章+重开快开
   FN-64: { layer: ui, priority: P2, timeout: 420, retries: 1 }   # FB2 切章目录完整性
   FN-65: { layer: ui, priority: P2, timeout: 300, retries: 1 }   # FB2 带图切章冒烟
+  FN-66: { layer: ui, priority: P1, timeout: 360, retries: 1 }   # 书内搜索全链路
+  # --- 2026-12-05 CI 补齐扩展:标注域/听书/TTS-MP3/EML/云盘休眠/OPDS/AI 深化/格式矩阵/P2 批 ---
+  FN-67: { layer: ui, priority: P1, timeout: 420, retries: 1 }   # 标注① 选区文本标记 4 类
+  FN-68: { layer: ui, priority: P1, timeout: 420, retries: 1 }   # 标注② 持久化与删除闭环
+  FN-69: { layer: ui, priority: P1, timeout: 420, retries: 1 }   # 标注③ 形状 7 类
+  FN-70: { layer: ui, priority: P2, timeout: 360, retries: 0 }   # 标注④ 横屏入口锁(B12)
+  FN-71: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # 听书① 库与播放控制
+  FN-72: { layer: ui, priority: P1, timeout: 420, retries: 1 }   # 听书② 时长回填/删除/互斥
+  FN-73: { layer: ui, priority: P2, timeout: 300, retries: 0, enabled: false }   # TTS 导出 MP3(A2,2026-12-06 按用户指示暂跳:合成报成功但零产物待查)
+  FN-74: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # EML 打开(A3)
+  FN-75: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # 云盘休眠负面回归
+  FN-76: { layer: ui, priority: P1, timeout: 420, retries: 1 }   # OPDS 内网浏览与下载
+  FN-77: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # AI 全书导读(Pro)
+  FN-78: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # AI 问答(选区发送)
+  FN-79: { layer: ui, priority: P1, timeout: 420, retries: 1 }   # EPUB 页内双语对照
+  FN-80: { layer: ui, priority: P1, timeout: 600, retries: 1 }   # 格式矩阵补四(+azw4)
+  FN-82: { layer: ui, priority: P2, timeout: 300, retries: 1 }   # 加密 PDF 打开
+  FN-83: { layer: ui, priority: P2, timeout: 360, retries: 1 }   # 自动翻页
+  FN-84: { layer: ui, priority: P2, timeout: 300, retries: 1 }   # 自动滚动
+  FN-85: { layer: ui, priority: P2, timeout: 300, retries: 1 }   # 亮度左缘
+  FN-86: { layer: ui, priority: P2, timeout: 360, retries: 1 }   # 裁边
+  FN-87: { layer: ui, priority: P2, timeout: 300, retries: 1 }   # 书单播放列表
+  FN-88: { layer: ui, priority: P2, timeout: 300, retries: 1 }   # 批量多选标记已读
+  FN-89: { layer: ui, priority: P2, timeout: 420, retries: 1 }   # 打开预取
+  # --- L2 专项(标注稳定浸泡) ---
+  ST-02: { layer: ui, priority: P1, timeout: 1200, retries: 0 }

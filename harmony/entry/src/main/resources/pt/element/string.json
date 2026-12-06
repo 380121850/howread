@@ -3809,6 +3809,10 @@
       "value": "Apenas as primeiras %d páginas foram reflowadas"
     },
     {
+      "name": "convert_pages_skipped",
+      "value": "%d página(s) não puderam ser lidas e foram ignoradas"
+    },
+    {
       "name": "reflow_failed",
       "value": "Falha no reflow: %s"
     },

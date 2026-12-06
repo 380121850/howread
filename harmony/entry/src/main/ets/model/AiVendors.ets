@@ -37,14 +37,6 @@ async function getPrefs(ctx: Context): Promise<preferences.Preferences> {
   return prefInstance;
 }
 
-function parseList(json: string): AiVendorEntry[] {
-  try {
-    return JSON.parse(json) as AiVendorEntry[];
-  } catch (e) {
-    return [];
-  }
-}
-
 function parseDeleted(json: string): string[] {
   try {
     return JSON.parse(json) as string[];
@@ -71,14 +63,15 @@ async function readVendorKeys(): Promise<VendorKeyMap> {
   try {
     return { ok: true, map: JSON.parse(r.value) as Record<string, string> };
   } catch (e) {
-    return { ok: true, map: {} };
+    /* corrupt blob: an unavailable store, never "no keys" - otherwise the
+     * next save would silently drop every stored key (V-25) */
+    return { ok: false, map: {} };
   }
 }
 
 async function writeVendorKeys(map: Record<string, string>): Promise<boolean> {
   if (Object.keys(map).length === 0) {
-    await secureDelete(SEC_VENDOR_KEYS);
-    return true;
+    return await secureDelete(SEC_VENDOR_KEYS);
   }
   return await securePut(SEC_VENDOR_KEYS, JSON.stringify(map));
 }
@@ -119,33 +112,45 @@ async function persistVendors(ctx: Context, list: AiVendorEntry[]): Promise<void
   await putString(ctx, K_VENDORS, JSON.stringify(stored ? sanitizeVendors(list) : list));
 }
 
+/** Strict load: throws when the preference store cannot be read, so a
+ * transient failure is never mistaken for "no profiles" and used as the
+ * base of a save/delete that would overwrite the list (V-26 review). */
+async function loadVendorsStrict(ctx: Context): Promise<AiVendorEntry[]> {
+  const prefs = await getPrefs(ctx);
+  const json: string = await prefs.get(K_VENDORS, '[]') as string;
+  const list: AiVendorEntry[] = JSON.parse(json) as AiVendorEntry[];
+  if (!Array.isArray(list)) {
+    throw new Error('invalid AI vendor list');
+  }
+  /* FIX-5: re-hydrate keys; lift legacy plaintext into the store once */
+  const keys = await readVendorKeys();
+  let migrated = false;
+  for (let i = 0; i < list.length; i++) {
+    const e = list[i];
+    const stored = vendorKeyOf(keys.map, e.name);
+    const plain = typeof e.key === 'string' ? e.key : '';
+    if (stored.length > 0) {
+      e.key = stored;
+    } else if (plain.length > 0) {
+      keys.map[e.name] = plain;
+      migrated = true;
+    } else {
+      e.key = '';
+    }
+  }
+  if (migrated && keys.ok && await writeVendorKeys(keys.map)) {
+    await putString(ctx, K_VENDORS, JSON.stringify(sanitizeVendors(list)));
+    console.info('[AiVendors] api keys migrated to Asset Store');
+  }
+  return list;
+}
+
+/** Display-path load: an unreadable store shows as an empty list. */
 export async function listVendors(ctx: Context): Promise<AiVendorEntry[]> {
   try {
-    const prefs = await getPrefs(ctx);
-    const json: string = await prefs.get(K_VENDORS, '[]') as string;
-    const list = parseList(json);
-    /* FIX-5: re-hydrate keys; lift legacy plaintext into the store once */
-    const keys = await readVendorKeys();
-    let migrated = false;
-    for (let i = 0; i < list.length; i++) {
-      const e = list[i];
-      const stored = vendorKeyOf(keys.map, e.name);
-      const plain = typeof e.key === 'string' ? e.key : '';
-      if (stored.length > 0) {
-        e.key = stored;
-      } else if (plain.length > 0) {
-        keys.map[e.name] = plain;
-        migrated = true;
-      } else {
-        e.key = '';
-      }
-    }
-    if (migrated && keys.ok && await writeVendorKeys(keys.map)) {
-      await putString(ctx, K_VENDORS, JSON.stringify(sanitizeVendors(list)));
-      console.info('[AiVendors] api keys migrated to Asset Store');
-    }
-    return list;
+    return await loadVendorsStrict(ctx);
   } catch (e) {
+    console.error('[AiVendors] list failed');
     return [];
   }
 }
@@ -190,7 +195,7 @@ export async function activeVendor(ctx: Context): Promise<AiVendorEntry | null> 
 /** Upsert by name, make it active, clear its tombstone, and mirror the
  * entry into the legacy single-config blob so every reader keeps working. */
 export async function saveVendor(ctx: Context, e: AiVendorEntry): Promise<void> {
-  const list = await listVendors(ctx);
+  const list = await loadVendorsStrict(ctx);
   const out: AiVendorEntry[] = [];
   let replaced = false;
   for (let i = 0; i < list.length; i++) {
@@ -233,7 +238,7 @@ async function rawDeleted(ctx: Context): Promise<string> {
 /** Delete a profile and tombstone the name on this device. Deleting the
  * active profile also clears the effective config's pointer. */
 export async function deleteVendor(ctx: Context, name: string): Promise<void> {
-  const list = await listVendors(ctx);
+  const list = await loadVendorsStrict(ctx);
   const out: AiVendorEntry[] = [];
   for (let i = 0; i < list.length; i++) {
     if (list[i].name !== name) {
@@ -319,7 +324,7 @@ function vendorMapOf(v: Object | undefined): Record<string, Object> {
  * api keys included (android ProfileStateIO.exportAi parity: the top-level
  * key mirrors the active vendor, every vendor entry carries its own). */
 export async function exportAiPayload(ctx: Context): Promise<string> {
-  const list = await listVendors(ctx);
+  const list = await loadVendorsStrict(ctx);
   const activeName = await activeVendorName(ctx);
   const vendors: Record<string, Object> = {};
   let activeKey = '';
@@ -448,7 +453,7 @@ export async function importAiPayload(ctx: Context, json: string): Promise<void>
     const o = JSON.parse(json) as Record<string, Object>;
     const rv = vendorMapOf(o['vendors']);
     const del = parseDeleted(await rawDeleted(ctx));
-    const list = await listVendors(ctx);
+    const list = await loadVendorsStrict(ctx);
     const names = Object.keys(rv);
     for (let i = 0; i < names.length; i++) {
       const name = names[i];
@@ -492,7 +497,7 @@ export async function importAiPayload(ctx: Context, json: string): Promise<void>
     const fileKey = vendStr(o, 'apiKey', '');
     if (fileKey.length > 0) {
       const activeName = await activeVendorName(ctx);
-      const list2 = await listVendors(ctx);
+      const list2 = await loadVendorsStrict(ctx);
       for (let k = 0; k < list2.length; k++) {
         if (list2[k].name === activeName && list2[k].key.length === 0) {
           list2[k].key = fileKey;

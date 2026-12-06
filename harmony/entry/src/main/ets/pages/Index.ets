@@ -789,6 +789,8 @@ struct Index {
           };
           saveVendor(getContext(this), seededVendor).then((): void => {
             tlog('ai_cfg_seeded', 'name=' + seededVendor.name);
+          }).catch((err: Error): void => {
+            tlog('ai_cfg_seed_fail', 'err=' + err.message);
           });
           console.info('[Index] hrAiCfg seed applied: ' + seededVendor.name);
         }
@@ -4358,6 +4360,8 @@ tlog('download_start', 'name=' + fileName);    try {
       this.showSmbEdit = false;
       this.loadServers();
       this.status = 'SMB 服务器已保存';
+    }).catch((err: Error): void => {
+      this.status = '保存失败：' + err.message;
     });
   }
 
@@ -4372,6 +4376,8 @@ tlog('download_start', 'name=' + fileName);    try {
       }
       this.loadServers();
       this.status = 'SMB 服务器已删除';
+    }).catch((err: Error): void => {
+      this.status = '删除失败：' + err.message;
     });
   }
 
@@ -4431,6 +4437,8 @@ tlog('download_start', 'name=' + fileName);    try {
               rec.fingerprint = fp;
               saveSftpServer(getContext(this), rec, rec.host).then(() => {
                 this.loadServers();
+              }).catch((err: Error): void => {
+                console.error('[Index] sftp fingerprint save failed: ' + err.message);
               });
             }
           })
@@ -4484,6 +4492,8 @@ tlog('download_start', 'name=' + fileName);    try {
       this.showSftpEdit = false;
       this.loadServers();
       this.status = 'SFTP 服务器已保存';
+    }).catch((err: Error): void => {
+      this.status = '保存失败：' + err.message;
     });
   }
 
@@ -4498,6 +4508,8 @@ tlog('download_start', 'name=' + fileName);    try {
       }
       this.loadServers();
       this.status = 'SFTP 服务器已删除';
+    }).catch((err: Error): void => {
+      this.status = '删除失败：' + err.message;
     });
   }
 
@@ -4839,7 +4851,11 @@ tlog('download_start', 'name=' + fileName);    try {
       if (s !== undefined) {
         s.user = user;
         s.password = this.opdsAuthPass;
-        await saveOpdsServer(getContext(this), s, s.url);
+        try {
+          await saveOpdsServer(getContext(this), s, s.url);
+        } catch (err) {
+          console.error('[Index] opds auth save failed: ' + String(err));
+        }
         this.loadServers();
       }
     }
@@ -7543,6 +7559,8 @@ tlog('download_start', 'name=' + fileName);    try {
     saveVendor(getContext(this), e).then(() => {
       this.status = this.L($r('app.string.ai_saved'));
       this.showAiDialog = false;
+    }).catch((err: Error): void => {
+      this.status = '保存失败：' + err.message;
     });
   }
 
@@ -7616,6 +7634,8 @@ tlog('download_start', 'name=' + fileName);    try {
       this.aiVendorName = '';
       this.refreshAiVendors();
       this.status = this.L($r('app.string.ai_profile_deleted'));
+    }).catch((err: Error): void => {
+      this.status = '删除失败：' + err.message;
     });
   }
 
@@ -10468,7 +10488,10 @@ tlog('download_start', 'name=' + fileName);    try {
           return false;
         }
       });
-      await replaceBookmarks(ctx, res.list);
+      const saved: boolean = await replaceBookmarks(ctx, res.list);
+      if (!saved) {
+        throw new Error('bookmark persist failed');
+      }
       this.allBookmarks = await exportBookmarks(ctx);
       promptAction.showToast({
         message: this.L($r('app.string.bm_import_done'))
@@ -11541,6 +11564,8 @@ tlog('download_start', 'name=' + fileName);    try {
       this.showOpdsEdit = false;
       this.loadServers();
       this.status = this.L($r('app.string.opds_saved'));
+    }).catch((err: Error): void => {
+      this.status = '保存失败：' + err.message;
     });
   }
 
@@ -11552,6 +11577,8 @@ tlog('download_start', 'name=' + fileName);    try {
     removeOpdsServer(getContext(this), url).then(() => {
       this.loadServers();
       this.status = this.L($r('app.string.opds_deleted'));
+    }).catch((err: Error): void => {
+      this.status = '删除失败：' + err.message;
     });
   }
 
@@ -11596,6 +11623,8 @@ tlog('download_start', 'name=' + fileName);    try {
       this.showDavEdit = false;
       this.loadServers();
       this.status = this.L($r('app.string.dav_saved'));
+    }).catch((err: Error): void => {
+      this.status = '保存失败：' + err.message;
     });
   }
 
@@ -11610,6 +11639,8 @@ tlog('download_start', 'name=' + fileName);    try {
       }
       this.loadServers();
       this.status = this.L($r('app.string.dav_deleted'));
+    }).catch((err: Error): void => {
+      this.status = '删除失败：' + err.message;
     });
   }
 

@@ -510,8 +510,9 @@ export async function exportRecentBooks(ctx: Context): Promise<RecentBook[]> {
   return await getRecentBooks(ctx);
 }
 
-/** Replace the whole recent list (backup restore, sprint E). */
-export async function replaceRecentBooks(ctx: Context, list: RecentBook[]): Promise<void> {
+/** Replace the whole recent list (backup restore, sprint E).
+ * Returns false when the store write failed (V-20 migration marker). */
+export async function replaceRecentBooks(ctx: Context, list: RecentBook[]): Promise<boolean> {
   try {
     const prefs = await getPrefs(ctx);
     const trimmed: RecentBook[] = [];
@@ -521,7 +522,9 @@ export async function replaceRecentBooks(ctx: Context, list: RecentBook[]): Prom
     await prefs.put(KEY_RECENT, JSON.stringify(trimmed));
     await prefs.flush();
     console.info(`[Progress] Restored ${trimmed.length} recent books from backup`);
+    return true;
   } catch (e) {
     console.error('[Progress] replaceRecentBooks failed');
+    return false;
   }
 }

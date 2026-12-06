@@ -48,9 +48,12 @@ int hr_convert_azw4(const char *in_path, const char *out_pdf,
 int hr_convert_doc(const char *in_path, const char *out_html,
                    char *err, int err_len);
 
-/* CBR (RAR4/RAR5) -> CBZ at out_cbz (exact path); progress may be NULL. */
+/* CBR (RAR4/RAR5) -> CBZ at out_cbz (exact path); progress may be NULL.
+ * skipped_pages (may be NULL) receives the number of page images dropped
+ * because their header/data could not be read; 0 on a clean conversion. */
 int hr_convert_cbr(const char *in_path, const char *out_cbz,
                    HrProgressFn progress, void *user,
+                   int *skipped_pages,
                    char *err, int err_len);
 
 /* Folder of images (natural filename order) -> CBZ at out_cbz. */

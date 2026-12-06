@@ -76,6 +76,16 @@ export function stashWantUri(want: Want): void {
     AppStorage.setOrCreate('hrNoteText', noteT);
     hilog.info(0x0000, TAG, 'CI note text: %{public}d chars', noteT.length);
   }
+  /* 2026-12-06 CI hook: aa start --ps hrSelNote '<text>'; seeds the
+   * selection sticky-note input. Reader-page overlay TextInputs cannot be
+   * typed through uitest on the emulator (focused but text never lands),
+   * the same reason hrSearchQuery/hrNoteText travel through the Want. */
+  const selNote: string | undefined = params !== undefined && params !== null
+    ? params['hrSelNote'] as string : undefined;
+  if (selNote !== undefined && selNote.length > 0) {
+    AppStorage.setOrCreate('hrSelNote', selNote);
+    hilog.info(0x0000, TAG, 'CI selection note: %{public}d chars', selNote.length);
+  }
   /* 0.9.42 CI seed hook (hrSeedUrl parity): aa start --ps hrSyncCfg '<JSON>'
    * seeds the WebDAV sync config — the app sandbox is not writable from the
    * test harness, so the config travels through the Want parameters. */

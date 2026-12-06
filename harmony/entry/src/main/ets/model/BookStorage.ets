@@ -24,7 +24,10 @@ import { exportPlaylistsPayload, importPlaylistsPayload } from './Playlists';
  */
 
 const PREF_STORAGE = 'librera_storage';
-const KEY_MIGRATED = 'booksMigratedV2';
+/* V-20: v3 walks recents + bookmarks + notes + playlists (v2 only scanned
+ * recents and rewrote the other stores from that map). The new key makes
+ * installs that already ran v2 run the wider scan once. */
+const KEY_MIGRATED = 'booksMigratedV3';
 
 /** Persistent library root: filesDir/Books. */
 export function booksRoot(ctx: Context): string {
@@ -110,7 +113,8 @@ function isDemoSeedName(name: string): boolean {
  * One-time migration: move books referenced from recents/bookmarks/AI notes/
  * playlists that still live under cacheDir into filesDir/Books and re-point
  * every reference. Demo seeds are skipped. The marker is only written when
- * no file failed, so a partial run retries on the next launch.
+ * no file failed and every store write succeeded, so a partial run retries
+ * on the next launch.
  */
 export async function migrateCacheBooks(ctx: Context): Promise<number> {
   let prefs: preferences.Preferences | undefined = undefined;
@@ -128,18 +132,45 @@ export async function migrateCacheBooks(ctx: Context): Promise<number> {
   let moved: number = 0;
   let failed: boolean = false;
 
-  /* 1) recents */
+  /* 1) collect every cacheDir book referenced by ANY store (V-20: books
+   *    that only appear in bookmarks/notes/playlists used to be missed) */
   const recents: RecentBook[] = await exportRecentBooks(ctx);
-  let recentChanged: boolean = false;
-  for (let i = 0; i < recents.length; i++) {
-    const p: string = recents[i].path;
-    if (!p.startsWith(ctx.cacheDir + '/')) {
-      continue;
+  const bms: Bookmark[] = await exportBookmarks(ctx);
+  const notes: AiNote[] = await exportAllNotes(ctx);
+  const pls: Record<string, string[]> = exportPlaylistsPayload(ctx);
+  const candidates: string[] = [];
+  const seen: Record<string, boolean> = {};
+  const addCandidate = (p: string): void => {
+    if (p.length === 0 || !p.startsWith(ctx.cacheDir + '/')) {
+      return;
     }
     const name: string = p.substring(p.lastIndexOf('/') + 1);
-    if (isDemoSeedName(name)) {
-      continue;
+    if (isDemoSeedName(name) || seen[p] === true) {
+      return;
     }
+    seen[p] = true;
+    candidates.push(p);
+  };
+  for (let i = 0; i < recents.length; i++) {
+    addCandidate(recents[i].path);
+  }
+  for (let i = 0; i < bms.length; i++) {
+    addCandidate(bms[i].path);
+  }
+  for (let i = 0; i < notes.length; i++) {
+    addCandidate(notes[i].path);
+  }
+  const plNames: string[] = Object.keys(pls);
+  for (let i = 0; i < plNames.length; i++) {
+    const items: string[] = pls[plNames[i]];
+    for (let j = 0; j < items.length; j++) {
+      addCandidate(items[j]);
+    }
+  }
+
+  /* 2) move each existing candidate once */
+  for (let i = 0; i < candidates.length; i++) {
+    const p: string = candidates[i];
     let exists: boolean = false;
     try {
       exists = fs.accessSync(p);
@@ -152,19 +183,26 @@ export async function migrateCacheBooks(ctx: Context): Promise<number> {
     const np: string = moveCacheFileToBooks(ctx, p);
     if (np.length > 0) {
       map[p] = np;
-      recents[i].path = np;
-      recentChanged = true;
       moved++;
     } else {
       failed = true;
     }
   }
-  if (recentChanged) {
-    await replaceRecentBooks(ctx, recents);
-  }
 
-  /* 2) bookmarks */
-  const bms: Bookmark[] = await exportBookmarks(ctx);
+  /* 3) rewrite every reference store; a failed write keeps the marker from
+   *    being set so the next launch retries (V-20) */
+  let storeOk: boolean = true;
+  let recentChanged: boolean = false;
+  for (let i = 0; i < recents.length; i++) {
+    const np: string | undefined = map[recents[i].path];
+    if (np !== undefined) {
+      recents[i].path = np;
+      recentChanged = true;
+    }
+  }
+  if (recentChanged) {
+    storeOk = await replaceRecentBooks(ctx, recents) && storeOk;
+  }
   let bmChanged: boolean = false;
   for (let i = 0; i < bms.length; i++) {
     const np: string | undefined = map[bms[i].path];
@@ -174,11 +212,8 @@ export async function migrateCacheBooks(ctx: Context): Promise<number> {
     }
   }
   if (bmChanged) {
-    await replaceBookmarks(ctx, bms);
+    storeOk = await replaceBookmarks(ctx, bms) && storeOk;
   }
-
-  /* 3) AI notes */
-  const notes: AiNote[] = await exportAllNotes(ctx);
   let ntChanged: boolean = false;
   for (let i = 0; i < notes.length; i++) {
     const np: string | undefined = map[notes[i].path];
@@ -188,13 +223,9 @@ export async function migrateCacheBooks(ctx: Context): Promise<number> {
     }
   }
   if (ntChanged) {
-    await replaceAllNotes(ctx, notes);
+    storeOk = await replaceAllNotes(ctx, notes) && storeOk;
   }
-
-  /* 4) playlists (path rewrite only, lists are never removed) */
-  const pls: Record<string, string[]> = exportPlaylistsPayload(ctx);
   let plChanged: boolean = false;
-  const plNames: string[] = Object.keys(pls);
   for (let i = 0; i < plNames.length; i++) {
     const items: string[] = pls[plNames[i]];
     for (let j = 0; j < items.length; j++) {
@@ -206,10 +237,10 @@ export async function migrateCacheBooks(ctx: Context): Promise<number> {
     }
   }
   if (plChanged) {
-    importPlaylistsPayload(ctx, pls, false);
+    storeOk = importPlaylistsPayload(ctx, pls, false) && storeOk;
   }
 
-  if (!failed && prefs !== undefined) {
+  if (!failed && storeOk && prefs !== undefined) {
     try {
       await prefs.put(KEY_MIGRATED, true);
       await prefs.flush();
@@ -217,7 +248,7 @@ export async function migrateCacheBooks(ctx: Context): Promise<number> {
       console.error('[BookStorage] migration marker write failed');
     }
   }
-  console.info(`[BookStorage] cache book migration: moved=${moved} failed=${failed}`);
+  console.info(`[BookStorage] cache book migration: moved=${moved} failed=${failed} stores=${storeOk ? 'ok' : 'partial'}`);
   return moved;
 }
 
@@ -295,6 +326,8 @@ function copyToUserUri(srcPath: string, uri: string): boolean {
     }
   } catch (e) {
     console.error('[BookStorage] export copy failed');
+    /* V-22: do not leave a half-written file at the user's picked location */
+    try { fs.unlinkSync(uri); } catch (e2) { /* best effort */ }
     return false;
   } finally {
     if (dst !== undefined) {
@@ -306,6 +339,7 @@ function copyToUserUri(srcPath: string, uri: string): boolean {
   }
   if (done !== total) {
     console.error(`[BookStorage] export short copy ${done}/${total}`);
+    try { fs.unlinkSync(uri); } catch (e) { /* best effort */ }
     return false;
   }
   return true;

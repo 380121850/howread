@@ -19,7 +19,7 @@ cold_start_threshold_ms:
 # 种子书 http 服务（run_all.py 按需拉起 python -m http.server）
 seed_server:
   host_dir: "Z:/opt/librera/LibreraReader/ci/autotest/teskbook"
-  port: 8790
+  port: 8792   # 2026-12-06: isolated from the Android suite (8790)
 
 # 协议测试服务器（2026-11-08 起 50.23:8765 宕机，按预案切备用 50.104；与安卓 CI 共用，FN 网络用例）
 test_server:
@@ -36,13 +36,13 @@ test_server:
 # AI mock（与安卓 CI 同款 tools/ai_mock.py）
 ai_mock:
   script: tools/ai_mock.py
-  port: 8770
+  port: 8772   # 2026-12-06: isolated from the Android suite (8770)
   model: howread-test-model
 
 # OPDS mock（L3 用例 FN-34；tools/opds_mock.py）
 opds_mock:
   script: tools/opds_mock.py
-  port: 8791
+  port: 8793   # 2026-12-06: isolated from the Android suite (8791)
 
 # 性能/稳定性参数
 perf:
@@ -100,7 +100,7 @@ case_meta:
   FN-29: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # PDF 标注① 文本标记 4 类
   FN-30: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # PDF 标注② 形状与图章
   FN-31: { layer: ui, priority: P1, timeout: 360, retries: 1 }   # PDF 标注③ 墨迹/多边形/折线/插入符/便签
-  FN-32: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # 标注列表/删除/保存/持久化
+  FN-32: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # 标注保存/持久化闭环（列表/删除入口为 legacy）
   FN-33: { layer: ui, priority: P1, timeout: 360, retries: 1 }   # 听书导入与播放控制
   FN-34: { layer: ui, priority: P1, timeout: 300, retries: 1 }   # OPDS 目录浏览与下载
   FN-35: { layer: ui, priority: P1, timeout: 360, retries: 1 }   # WebDAV 同步端到端

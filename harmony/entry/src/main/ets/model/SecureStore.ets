@@ -92,11 +92,18 @@ export async function secureGet(alias: string): Promise<string | undefined> {
   return r.found ? r.value : undefined;
 }
 
-/** Remove one secret (missing alias is not an error). */
-export async function secureDelete(alias: string): Promise<void> {
+/** Remove one secret. Returns false only when the store itself failed
+ * (a missing alias still counts as success), so callers can tell "secret
+ * gone" from "secret still there" (V-24 review). */
+export async function secureDelete(alias: string): Promise<boolean> {
   try {
     await asset.remove(aliasQuery(alias));
+    return true;
   } catch (e) {
-    /* NOT_FOUND / unavailable: nothing to do */
+    if ((e as BusinessError).code === asset.ErrorCode.NOT_FOUND) {
+      return true;
+    }
+    console.warn('[SecureStore] delete failed: ' + String((e as BusinessError).code));
+    return false;
   }
 }

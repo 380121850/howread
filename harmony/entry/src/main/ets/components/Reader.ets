@@ -35,7 +35,7 @@ import { fileUri } from '@kit.CoreFileKit';
 import { importUriToSandbox } from '../model/FileImport';
 import { exportBookToUser } from '../model/BookStorage';
 import { DictProvider, DICT_KIND_DICT, DICT_KIND_SEARCH, parseDictProviders, formatDictUrl, findDictProvider } from '../model/WebDict';
-import { isNativeConvertExt, isMobiFamilyExt, convertForOpen, zipEntryNames, extractZipEntry } from '../model/FormatConvert';
+import { isNativeConvertExt, isMobiFamilyExt, convertForOpen, conversionSkippedPages, zipEntryNames, extractZipEntry } from '../model/FormatConvert';
 import {
   version, openDocument, openDocumentTxtLegacy, pageCount, renderPageAsync, closeDocument, getToc, getPageSize, saveAccelerator,
   searchText, getText, getAnnotations, addHighlight, addInkStroke, deleteAnnotation,
@@ -2224,6 +2224,14 @@ struct Reader {
       this.showNoteEdit = true;
       tlog('note_seeded', 'len=' + nt.length);
     }
+    /* 2026-12-06 CI hook: prefill the selection sticky-note input (the
+     * emulator's uitest cannot commit text into this overlay TextInput). */
+    const sn: string | undefined = AppStorage.get<string>('hrSelNote');
+    if (sn !== undefined && sn.length > 0) {
+      AppStorage.setOrCreate('hrSelNote', '');
+      this.selNoteInput = sn;
+      tlog('sel_note_seeded', 'len=' + sn.length);
+    }
   }
 
   /** Round 5: refresh clock + battery shown in the top bar. */
@@ -2907,7 +2915,16 @@ struct Reader {
         this.nativeConvertMsg = `正在转换 ${ext.toUpperCase()} … ${pct}%`;
       });
       this.nativeConvertMsg = '';
-      tlog('convert_ok', 'ext=' + ext + ' out=' + out.substring(out.lastIndexOf('/') + 1));
+      /* V-12: tell the user when the converter had to drop damaged pages
+       * instead of silently opening a book with gaps. */
+      const skippedPages: number = conversionSkippedPages(out);
+      if (skippedPages > 0) {
+        promptAction.showToast({
+          message: this.L($r('app.string.convert_pages_skipped')).replace('%d', String(skippedPages))
+        });
+      }
+      tlog('convert_ok', 'ext=' + ext + ' out=' + out.substring(out.lastIndexOf('/') + 1)
+        + ' skipped=' + skippedPages);
       if (this.logicalPath.length === 0) {
         this.logicalPath = src;
       }

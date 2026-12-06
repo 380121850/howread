@@ -3809,6 +3809,10 @@
       "value": "最初の %d ページのみリフローしました"
     },
     {
+      "name": "convert_pages_skipped",
+      "value": "一部のページを読み取れず、%d ページをスキップしました"
+    },
+    {
       "name": "reflow_failed",
       "value": "リフロー失敗: %s"
     },

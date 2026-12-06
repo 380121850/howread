@@ -11,7 +11,8 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
  * which davExec cannot send. This client accepts arbitrary methods and
  * headers; the custom-verb trick mirrors davExec (Record + JSON round-trip,
  * because ArkTS forbids `as unknown as` and the RequestMethod enum has no
- * MOVE/MKCOL members).
+ * MOVE/MKCOL members). PUT has a real enum member, so uploads build the
+ * options object directly and keep the ArrayBuffer body intact (N-01).
  */
 const TAG = 'DavWrite';
 
@@ -122,7 +123,12 @@ export async function davRemove(a: DavAuth, url: string): Promise<number> {
   return r.code;
 }
 
-/** PUT a local sandbox file (<=100MB). Progress via dataSendProgress. */
+/** PUT a local sandbox file (<=100MB). Progress via dataSendProgress.
+ * N-01 (2026-12-06 review): this request must NOT go through the Record +
+ * JSON round-trip used for custom methods - serializing an ArrayBuffer
+ * yields `{}`, so the bytes never reached client.request() and the server
+ * stored a 2-byte object while the UI reported success. RequestMethod.PUT
+ * is a real enum member: build the options object directly. */
 export async function davPutFile(a: DavAuth, url: string, localPath: string,
   onProgress?: (pct: number) => void): Promise<DavUploadOutcome> {
   const st = fs.statSync(localPath);
@@ -132,23 +138,58 @@ export async function davPutFile(a: DavAuth, url: string, localPath: string,
   }
   const f = fs.openSync(localPath, fs.OpenMode.READ_ONLY);
   let buf: ArrayBuffer;
+  let read: number = 0;
   try {
     buf = new ArrayBuffer(st.size);
-    fs.readSync(f.fd, buf);
+    while (read < st.size) {
+      const n: number = fs.readSync(f.fd, buf, { offset: read, length: st.size - read });
+      if (n <= 0) {
+        break;
+      }
+      read += n;
+    }
   } finally {
     fs.closeSync(f);
   }
-  const extra: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
-  const r = await davRequest(a, 'PUT', url, buf, extra, (sent: number, total: number): void => {
-    if (onProgress !== undefined && total > 0) {
-      onProgress(Math.min(99, Math.round(sent * 100 / total)));
-    }
-  });
-  if (onProgress !== undefined && r.code >= 200 && r.code < 300) {
-    onProgress(100);
+  if (read !== st.size) {
+    hilog.warn(0x0000, TAG, 'PUT local read short: %{public}d/%{public}d', read, st.size);
+    const badRead: DavUploadOutcome = { code: -1, size: st.size };
+    return badRead;
   }
-  const out: DavUploadOutcome = { code: r.code, size: st.size };
-  return out;
+  const client = http.createHttp();
+  try {
+    const header: Record<string, string> = { 'Content-Type': 'application/octet-stream' };
+    const auth: string = authHeader(a);
+    if (auth.length > 0) {
+      header['Authorization'] = auth;
+    }
+    if (onProgress !== undefined) {
+      client.on('dataSendProgress', (info: http.DataSendProgressInfo) => {
+        if (info.totalSize > 0) {
+          onProgress(Math.min(99, Math.round(info.sendSize * 100 / info.totalSize)));
+        }
+      });
+    }
+    const opts: http.HttpRequestOptions = {
+      method: http.RequestMethod.PUT,
+      header: header,
+      extraData: buf,
+      connectTimeout: 10000,
+      readTimeout: 60000
+    };
+    const resp = await client.request(url, opts);
+    if (onProgress !== undefined && resp.responseCode >= 200 && resp.responseCode < 300) {
+      onProgress(100);
+    }
+    const out: DavUploadOutcome = { code: resp.responseCode, size: st.size };
+    return out;
+  } catch (e) {
+    hilog.warn(0x0000, TAG, 'PUT fail: %{public}s', String(e));
+    const bad: DavUploadOutcome = { code: -1, size: st.size };
+    return bad;
+  } finally {
+    client.destroy();
+  }
 }
 
 /**

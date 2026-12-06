@@ -309,3 +309,35 @@ MIUI 11 上 `find /sdcard -name x.zip` 返回空而 `ls` 可见同一文件。
    + 删 `~/.android/avd/<AVD>.avd/*.lock`；③ 冷启后固定动作：`adb root` + 补默认路由（见 45）+
    查 locale zh-CN（见 44）+ `nc` 探 50.23:8765；④ 实例若落 5556，临时把 devices.json avd serial
    改成实际端口，跑完还原；⑤ 收尾清场**先杀壳再杀 qemu**，防僵尸壳占端口。
+
+
+## 五、2026-12-05 CI 补齐扩展新增(#38~#46)
+
+38. **纯文本标记(高亮/下划线/删除线/波浪线)退出时不触发「保存更改?」**:
+   MuPdfPage.addMarkupAnnotation 空选区直接 skip;有选区时 markDirty 正常,
+   但 hasAnnotationChanges 的退出询问实测只对形状类呈现——纯文本标记退出**静默丢弃**,
+   与任一形状共存时才随 saveInternal 落盘。FN-67 以 1 个方框作「登记锚」保证断言面;
+   产品侧建议确认口径(P1 缺陷候选)。
+39. **选区弹窗(DragingPopup)在空长按时也会弹出**(垂直 PDF):弹窗出现≠存在选区;
+   空选区点文本标记=零落色零登记。长按必须落在暗行检测出的正文行上
+   (`_text_row_y`,灰度行均值最低带),标注域长按一律 dark_first=True。
+40. **焦点弹窗打开期间 activity 节点从 u2 树消失**:此时 _reader_show_toolbar 会误判
+   工具条隐藏而点屏幕中央——vertical PDF 上正好点中弹窗的「添加书签」行(实测)。
+   铁律:拿到弹窗 dump 与点击弹窗按钮之间,不得插入任何"点屏幕中央"类助手。
+41. **标注点击=删除(onAnnotationTap)**:单点已存在的标注即 deleteAnnotation+
+   色板重开(render 异步,a11y/像素都无即时信号);tap 删除的自动化判定尚未闭环,
+   FN-68 删除子步转真机手测。**色板 closeDialog 会把 EDIT_DELETE 重置回 NONE**,
+   「关色板再点标注」的删除序列不成立;垃圾桶(position 0)点击需先点一个
+   非 COLORS[0] 色块,否则 equals 分支只做取消选中。
+42. **Button textAllCaps**:听书页倍速按钮 u2 文本为「1.00X」(大写),正则须 [xX]。
+43. **听书入口在 dashboard 的 item 上**:audioRow 整行中心是空白,点击无效;
+   必须点「听书」标签文本(addSource 的监听绑在左对齐 item 上)。
+44. **TTS 前台服务钉住阅读器**:播放中 back 出不了读者(overlay 吞 back);
+   自动化走 HOME 键 + `am start MainTabs2` 热拉起(同进程服务不死)。
+   ESC(keyevent 111)在 AlertDialog 上会**关掉整个对话框**(并非只收 IME)。
+45. **OPDS 添加目录正键两段式**:初击「添加」=校验(文字变「确定」),再击=保存;
+   url 任何文本变更把文字重置回「添加」。自动化必须两段点击,且确认前先收 IME。
+46. **夹具**:big25.pdf 每页仅一行 "Bench page N hello world"(≈0.07h,页面其余全空),
+   文本类用例一律换 ci_annot.pdf(=test.pdf,5 页真文本层);pdf_demo.pdf 是 220 页
+   **扫描版**(无文本层,长按无选区);pdf_demo 同样使 HVA onCrop 可见(非文本格式),
+   但其 a11y 树整树只有标题,工具条不可达(真机手测面)。

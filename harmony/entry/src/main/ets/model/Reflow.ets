@@ -58,17 +58,34 @@ function escapeHtml(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function safeKey(srcPath: string, size: number, mtime: number): string {
+function safeKey(srcPath: string, size: number, mtime: number, maxPages: number,
+  includeImages: boolean, fontSizePx: number): string {
   let base: string = srcPath.substring(srcPath.lastIndexOf('/') + 1).replace(/\.[^.]+$/, '')
     .replace(/[^A-Za-z0-9_-]/g, '_').substring(0, 40);
   if (base.length === 0) {
     base = 'pdf';
   }
-  return base + '_' + size + '_' + Math.floor(mtime);
+  /* N-04 (2026-12-06 review): the conversion options are part of the key -
+   * changing the page cap or the font size must never return an EPUB built
+   * with the old values. */
+  const opt: string = 'p' + maxPages + '_' + (includeImages ? 'i1' : 'i0')
+    + '_f' + Math.round(fontSizePx);
+  return base + '_' + size + '_' + Math.floor(mtime) + '_' + opt;
 }
 
 function removeTree(path: string): void {
   try {
+    if (!fs.accessSync(path)) {
+      return;
+    }
+    if (!fs.statSync(path).isDirectory()) {
+      fs.unlinkSync(path);
+      return;
+    }
+    const names: string[] = fs.listFileSync(path);
+    for (let i = 0; i < names.length; i++) {
+      removeTree(path + '/' + names[i]);
+    }
     fs.rmdirSync(path);
   } catch (e) {
     /* best effort */
@@ -81,6 +98,13 @@ interface ReflowMeta {
   srcMtime: number;
   pages: number;
   createdAt: number;
+  /* N-04: options + outcome; optional so metas written before 0.9.84 simply
+   * fail the cache check and trigger one clean reconversion. */
+  maxPages?: number;
+  includeImages?: boolean;
+  fontSizePx?: number;
+  images?: number;
+  truncated?: boolean;
 }
 
 function readMeta(path: string): ReflowMeta | null {
@@ -106,16 +130,20 @@ export async function convertPdfToEpub(ctx: Context, srcPath: string,
   } catch (e) {
     throw new Error('源文件不存在');
   }
-  const key: string = safeKey(srcPath, st.size, st.mtime);
+  const key: string = safeKey(srcPath, st.size, st.mtime, opts.maxPages,
+    opts.includeImages, opts.fontSizePx);
   const root: string = ctx.filesDir + '/reflow/' + key;
   const work: string = root + '/work';
   const outPath: string = root + '/book.epub';
   const metaPath: string = root + '/meta.json';
   const meta: ReflowMeta | null = readMeta(metaPath);
   if (meta !== null && meta.srcSize === st.size && meta.srcMtime === st.mtime
-    && fs.accessSync(outPath)) {
+    && meta.maxPages === opts.maxPages && meta.includeImages === opts.includeImages
+    && meta.fontSizePx === opts.fontSizePx && fs.accessSync(outPath)) {
     return {
-      epubPath: outPath, pages: meta.pages, images: 0, cancelled: false, truncated: false
+      epubPath: outPath, pages: meta.pages,
+      images: typeof meta.images === 'number' ? meta.images : 0,
+      cancelled: false, truncated: meta.truncated === true
     };
   }
   let handle: ESObject | undefined = undefined;
@@ -214,7 +242,9 @@ export async function convertPdfToEpub(ctx: Context, srcPath: string,
     }
     const outMeta: ReflowMeta = {
       srcPath: srcPath, srcSize: st.size, srcMtime: st.mtime,
-      pages: cap, createdAt: Date.now()
+      pages: cap, createdAt: Date.now(),
+      maxPages: opts.maxPages, includeImages: opts.includeImages,
+      fontSizePx: opts.fontSizePx, images: imageCount, truncated: cap < total
     };
     writeText(metaPath, JSON.stringify(outMeta));
     console.info(`[Reflow] epub written: ${outPath} pages=${cap} images=${imageCount}`);

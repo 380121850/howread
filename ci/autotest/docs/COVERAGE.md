@@ -385,3 +385,63 @@ FN-30/46 已改为调用,行为不变)。
 - **新发现存量缺陷**：转换型 fb2 目录"点击跳页"自历史版本不可用（JNI getLink 恒 "#0" +
   引擎 find_html_target 对该产物恒 -1，三种 uri 形态实测一致）——FN-64 已改口径验目录
   完整性，跳页修复列 native 专项；app 侧目录页码全局化(fb2SplitBaseOffset)已预置。
+
+
+## 2026-12-05 CI 用例补齐扩展(方案《安卓CI测试用例补齐实现方案_2026-12-05.md》,A0~A8)
+
+新增 24 条:L1 FN-66~89(除 FN-81 应用锁与 FN-73 TTS-MP3,见下)+ L2 ST-02 标注浸泡。
+首轮验收(P20=SNE-AL00 代 MI9,1080x2340/arm64;P30 抽样):**22 PASS / 3 SKIP / 1 按用户指示暂缓**。
+
+| 新用例 | 覆盖域 | 首轮结果(P20 除注明) |
+|---|---|---|
+| FN-66 | 书内搜索全链路(进度→命中→跳页→无结果→清除) | PASS |
+| FN-67 | 标注① 选区文本标记 4 类(高亮/下划线/删除线/波浪线)+保存/回写/重开渲染 | PASS |
+| FN-68 | 标注② 持久化与 tap 删除闭环(高亮+方框→回写→重开→删除) | PASS(删除子步见下) |
+| FN-69 | 标注③ 形状 7 类(方框/圆/直线/插入符/图章 CI-Stamp/多边形 3 点守卫/折线) | PASS(diff 2.77/1.85/1.17/0.13/1.24/1.66/0.66) |
+| FN-70 | 标注④ 横屏入口锁(B12) | SKIP(横屏无选区入口=锁语义天然成立;真机手测补) |
+| FN-71 | 听书① 库与播放控制(JSON 旁路→播放/暂停→通知 12→章节→倍速→定时) | PASS |
+| FN-72 | 听书② 时长回填/长按移除 + TTS 互斥(互斥步按用户指示暂缓) | PASS |
+| FN-73 | TTS 导出 MP3(A2) | **暂缓(用户指示)**:合成报「成功」但 TTS 目录零产物=待查缺陷;enabled:false |
+| FN-74 | EML 打开(message/rfc822→MhtContext→渲染翻页) | PASS |
+| FN-75 | 云盘休眠负面回归(4 页签/菜单无存入网盘/偏好无云盘) | PASS |
+| FN-76 | OPDS 内网浏览与下载(mock :8791→添加目录→feed→下载→落盘→打开) | PASS(两段式确认自动化) |
+| FN-77 | AI 全书导读(Pro)(✨ AI 简介书籍→回复→保存到笔记→落盘) | PASS |
+| FN-78 | AI 问答(选区→onSendToAi→提问→AI-MOCK→保存笔记) | PASS |
+| FN-79 | EPUB 页内双语对照(onTextReplacement→paras total=778→渲染/翻页/关闭) | PASS |
+| FN-80 | 格式矩阵补四+azw4(rtf/odt/cbr/xps/azw4 全开,fdroid cbr SKIP) | PASS(P30) |
+| FN-82 | 加密 PDF(AES-256 错误密码→正确密码进读者) | PASS |
+| FN-83 | 自动翻页(HVA autoScroll→对话框→间隔最小→≥2 页推进→停止) | PASS |
+| FN-84 | 自动滚动(底栏开关→漂移→调速→停) | PASS |
+| FN-85 | 亮度左缘(拖动→toastBrightnessText→点击恢复) | PASS(P30) |
+| FN-86 | 裁边(onCrop→dialogCustomCrop→还原) | SKIP(扫描版书工具条 a11y 不可达;文本格式书 onCrop 恒 GONE;真机手测) |
+| FN-87 | 书单播放列表(加入播放列表→.playlist 落盘→对话框列出) | PASS |
+| FN-88 | 批量多选标记已读(长按多选→已选 1 本→标记已读→还原) | PASS |
+| FN-89 | 打开预取(冷开 load-end vs 重开 + prefetch reuse) | PASS(P30) |
+| ST-02 | 标注稳定浸泡 3 轮(标记→回写→重开→删除) | PASS(P30) |
+
+未排入(与方案差异):FN-81 应用锁 PIN(此前 COVERAGE not-this-release 决策,维持排除);
+FN-90~(P3 真机项:外部词典联动/桌面卡片/SAF 导入/跨平台标注互认)。
+
+### 本轮新增真实缺陷/行为发现(已入 PITFALLS)
+1. **纯文本标记不触发保存询问**(P1 缺陷):高亮/下划线/删除线/波浪线(quadPoints 路径)
+   在空选区时 `addMarkupAnnotation` 直接 skip,有选区时 markDirty 正常;但
+   `hasAnnotationChanges` 的「保存更改?」询问只对形状类生效的场景待产品确认——
+   实测纯文本标记+退出**无提示且不回写**(标注静默丢失);与形状共存时随 saveInternal 一并落盘。
+2. **TTS 录制报成功但零产物**(P1 缺陷,FN-73):dialog_tts_wav progressText=「成功」后
+   `TTS_<书名>/` 目录为空;page-*.mp3/wav 均未生成。enabled:false 待 TTS 轮。
+3. **TTS 播放中 back 出不了阅读器**(前台服务钉住 overlay);自动化改走 HOME+am start 热拉起。
+4. **OPDS 添加目录正键两段式**:初击「添加」=校验(文字变「确定」),再击才保存;
+   url 的任何文本变更都会把文字重置回「添加」。
+5. **听书页入口**:dashboard audioRow 的点击监听在左对齐 item 上,整行中心点击无效。
+6. **文本格式书(PDF 有文本层)onCrop 恒 GONE**(HVA:858 isTextFomat 条款);裁边仅扫描版可达。
+7. **tap 删除标注的可观察面**:onAnnotationTap=deleteAnnotation+色板重开;render 异步使
+   a11y/像素侧均无法即时判定,删除态也不会体现到退出提示(自动化记录为真机手测项)。
+
+### 设备注意事项(新)
+- **P20/P30 为 EMUI10 zh/en**:英文 UI 设备(P30)上 zh 锚点用例(听书/播放列表/批量多选/
+  自动翻页入口/裁边入口)会 SKIP,只排语言中立用例。
+- **isSaveAnnotatationsAutomatically 泄漏**:FN-68 失败轮曾把自动保存置 true 且未还原,
+  使后续用例的「保存更改?」提示断言全部失真——FN-67 开场显式置 false、FN-68 恢复移入
+  atexit 兜底,设备侧一次性复位已执行。
+- **big25.pdf 每页仅一行 "Bench page N hello world"**(≈0.07h 处),标注域夹具已改用
+  ci_annot.pdf(=test.pdf,5 页真文本层,鸿蒙移植演示文档)。

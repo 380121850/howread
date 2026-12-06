@@ -49,7 +49,9 @@ int hr_convert_doc(const char *in_path, const char *out_html,
 {
     FILE *fp = NULL;
     FILE *out = NULL;
-    diagram_type *pDiag = NULL;
+    /* V-01 (2026-12-06 review): the pointer is written after setjmp and read
+     * after a longjmp, so it must not live in a clobbered register. */
+    volatile diagram_type *pDiag = NULL;
     long lFilesize = 0;
     int iWordVersion = 0;
     int rc = HR_FMT_OK;
@@ -78,20 +80,16 @@ int hr_convert_doc(const char *in_path, const char *out_html,
 
     hr_doc_set_options();
 
-    out = fopen(out_html, "wb");
-    if (out == NULL) {
-        hr_fmt_set_err(err, err_len, "cannot open output file");
-        rc = HR_FMT_IO;
-        goto out;
-    }
-    fputs("<html><head><meta charset=\"utf-8\"></head><body>\n", out);
-
-    hr_antiword_out = out;
+    /* Arm the jump target before the first antiword call: V-02 moved the
+     * format validation ahead of the output truncation, and the version
+     * guess itself may raise a fatal antiword error. */
+    hr_antiword_out = NULL;
     hr_antiword_jmp = &jb;
     if (setjmp(jb) != 0) {
-        /* longjmp from werr(1) inside antiword: corrupted/unsupported file.
-         * The half-built diagram is deliberately leaked (freed at exit);
-         * freeing it here would run destructors over unknown state. */
+        /* longjmp from werr(1): corrupted/unsupported file. Do NOT run the
+         * epilogue here - with the tag stack already broken it would hit the
+         * same fatal error again with the jump target disarmed, which ends
+         * the process (V-01). The diagram block below is freed raw. */
         hr_antiword_jmp = NULL;
         hr_antiword_out = NULL;
         hr_fmt_set_err(err, err_len, "document is corrupt or not a Word file");
@@ -99,6 +97,7 @@ int hr_convert_doc(const char *in_path, const char *out_html,
         goto out;
     }
 
+    /* V-02: validate before out_html is created/truncated. */
     iWordVersion = iGuessVersionNumber(fp, lFilesize);
     if (iWordVersion < 0 || iWordVersion == 3) {
         hr_antiword_jmp = NULL;
@@ -108,6 +107,24 @@ int hr_convert_doc(const char *in_path, const char *out_html,
         goto out;
     }
     rewind(fp);
+
+    out = fopen(out_html, "wb");
+    if (out == NULL) {
+        hr_antiword_jmp = NULL;
+        hr_antiword_out = NULL;
+        hr_fmt_set_err(err, err_len, "cannot open output file");
+        rc = HR_FMT_IO;
+        goto out;
+    }
+    if (fputs("<html><head><meta charset=\"utf-8\"></head><body>\n", out) == EOF) {
+        hr_antiword_jmp = NULL;
+        hr_antiword_out = NULL;
+        hr_fmt_set_err(err, err_len, "cannot write output file");
+        rc = HR_FMT_IO;
+        goto out;
+    }
+
+    hr_antiword_out = out;
 
     pDiag = pCreateDiagram("HowRead", in_path);
     if (pDiag == NULL) {
@@ -119,13 +136,18 @@ int hr_convert_doc(const char *in_path, const char *out_html,
     }
 
     {
-        BOOL ok = bWordDecryptor(fp, lFilesize, pDiag);
-        vDestroyDiagram(pDiag); /* writes the XML epilogue to hr_antiword_out */
+        BOOL ok = bWordDecryptor(fp, lFilesize, (diagram_type *)pDiag);
+        /* Normal path: the epilogue runs while the jump target is still
+         * armed, so a fatal error inside it is caught above. */
+        vDestroyDiagram((diagram_type *)pDiag);
         pDiag = NULL;
         hr_antiword_jmp = NULL;
         hr_antiword_out = NULL;
-        fputs("\n</body></html>\n", out);
-        if (!ok) {
+        if (fputs("\n</body></html>\n", out) == EOF) {
+            hr_fmt_set_err(err, err_len, "cannot write output file");
+            rc = HR_FMT_IO;
+        }
+        if (!ok && rc == HR_FMT_OK) {
             hr_fmt_set_err(err, err_len, "cannot decode Word document");
             rc = HR_FMT_CORRUPT;
         }
@@ -133,12 +155,18 @@ int hr_convert_doc(const char *in_path, const char *out_html,
 
 out:
     if (pDiag != NULL) {
-        vDestroyDiagram(pDiag);
+        /* Error/jump path: release only, never re-enter the epilogue (V-01). */
+        xfree((void *)pDiag);
+        pDiag = NULL;
     }
     hr_antiword_jmp = NULL;
     hr_antiword_out = NULL;
     if (out != NULL) {
-        fclose(out);
+        if (fclose(out) != 0 && rc == HR_FMT_OK) {
+            hr_fmt_set_err(err, err_len, "cannot write output file");
+            rc = HR_FMT_IO;
+        }
+        out = NULL;
     }
     if (fp != NULL) {
         fclose(fp);

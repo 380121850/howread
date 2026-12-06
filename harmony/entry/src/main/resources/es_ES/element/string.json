@@ -3809,6 +3809,10 @@
       "value": "Solo se reformatearon las primeras %d páginas"
     },
     {
+      "name": "convert_pages_skipped",
+      "value": "No se pudieron leer %d página(s); se omitieron"
+    },
+    {
       "name": "reflow_failed",
       "value": "Error al reformatear: %s"
     },

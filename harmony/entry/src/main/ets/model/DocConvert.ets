@@ -436,6 +436,26 @@ function convertRtf(rtf: string, key: string, outPath: string): string {
 
 /* ------------------------------------------------------------------ */
 
+/** Recursive clear: fs.rmdirSync is not recursive (R-02 review). */
+function removeTreeSync(path: string): void {
+  try {
+    if (!fs.accessSync(path)) {
+      return;
+    }
+    if (!fs.statSync(path).isDirectory()) {
+      fs.unlinkSync(path);
+      return;
+    }
+    const names: string[] = fs.listFileSync(path);
+    for (let i = 0; i < names.length; i++) {
+      removeTreeSync(path + '/' + names[i]);
+    }
+    fs.rmdirSync(path);
+  } catch (e) {
+    /* best effort */
+  }
+}
+
 /**
  * Convert a .docx/.rtf document to cached HTML and return the HTML path.
  * Repeated calls with the same unchanged source hit the cache directly.
@@ -464,9 +484,7 @@ export async function convertToHtml(ctx: Context, srcPath: string, ext: string):
   } catch (e) {
     /* not cached yet */
   }
-  try {
-    fs.rmdirSync(outDir);
-  } catch (e) { /* fresh rebuild below */ }
+  removeTreeSync(outDir);
   fs.mkdirSync(outDir, true);
   fs.mkdirSync(oebps, true);
   const htmlPath: string = oebps + '/index.html';
@@ -509,11 +527,7 @@ async function convertOdt(ctx: Context, src: string, key: string, outPath: strin
   /* 0.9.31 P1-7: unzip into OEBPS - content.xml and Pictures/ sit beside
    * index.html so <img src="Pictures/.."> resolves; the tree stays. */
   const dir: string = outPath.substring(0, outPath.lastIndexOf('/'));
-  try {
-    fs.rmdirSync(dir);
-  } catch (e) {
-    /* fresh */
-  }
+  removeTreeSync(dir);
   fs.mkdirSync(dir, true);
   const zopt: zlib.Options = { level: 1 };
   await zlib.unzipFile(src, dir, zopt);
@@ -682,9 +696,7 @@ export async function buildEpubFromPages(ctx: Context, key: string, title: strin
   } catch (e) {
     /* not built yet */
   }
-  try {
-    fs.rmdirSync(dir);
-  } catch (e) { /* fresh build below */ }
+  removeTreeSync(dir);
   fs.mkdirSync(oebps, true);
   const items: string[] = [];
   const spine: string[] = [];

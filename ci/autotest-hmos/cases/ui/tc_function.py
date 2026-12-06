@@ -109,12 +109,22 @@ def _open_book(dev, title, expect_pages=None, timeout=30):
 
 
 def _exit_reader(dev):
-    # The reader can be one Back behind (hidden chrome ate a Back, a panel
-    # was still open) — press up to 3 times and let the library tab settle.
-    for _ in range(3):
-        dev.key('Back')
-        if dev.wait_text('未读', timeout=6) or dev.wait_text('Unread', timeout=4):
+    """Leave the Reader and settle on whichever app tab opened it.
+
+    2026-12-06: the old probe waited for '未读' (shelf rows), but cases
+    that enter the Reader from 我的书库 (FN-42) come back to that tab,
+    where the text never appears - the loop then pressed Back twice more
+    and dropped the whole app to the launcher. Gate on the foreground
+    page instead, and never press Back while the app is already gone.
+    """
+    for _ in range(4):
+        b, page = dev.current_page()
+        if b != dev.bundle:
+            raise TestFail('app left the foreground after closing the reader')
+        if page != 'components/Reader':
             return
+        dev.key('Back')
+        time.sleep(1.2)
     raise TestFail('did not return to library from reader')
 
 
@@ -1218,18 +1228,37 @@ def _menu_click(dev, row_id, texts=(), scroll=0):
     return False
 
 
+def _shelf_list_marker(dev):
+    """True when the shelf renders list rows (LibRow) instead of grid cells.
+
+    2026-12-06: the old probe ('test.pdf' visible) lied - a freshly seeded
+    book sorts first and pushes test.pdf below the fold, so FN-39 failed even
+    though the shelf was already in list view. LibRow draws a text star
+    glyph and a 'pN/M' counter; LibGridCell draws the star as an Image."""
+    if dev.find(text='☆', contains=False) is not None:
+        return True
+    if dev.find(text='★', contains=False) is not None:
+        return True
+    for a in dev.find_all(type_='Text'):
+        if re.match(r'^p\d+/\d+$', (a.get('text') or '').strip()):
+            return True
+    return False
+
+
 def _switch_list_view(dev):
-    """Shelf list view (title text nodes exist only there). Idempotent.
-    Probes test.pdf: the demo book that is always near the top (Alice moves
-    up once read, demo.txt can sit below the fold)."""
-    if dev.wait_text('test.pdf', timeout=3):
+    """Shelf list view (title text nodes exist only there). Idempotent."""
+    if _shelf_list_marker(dev):
         return True
     dev.click_xy(1253, 391)
     time.sleep(0.8)
     if not dev.click_text('列表'):
         dev.click_text('List')
     time.sleep(1.2)
-    return dev.wait_text('test.pdf', timeout=8)
+    for _ in range(4):
+        if _shelf_list_marker(dev):
+            return True
+        time.sleep(0.8)
+    return False
 
 
 def fn21_book_search(dev, case_id, cfg, fixtures):

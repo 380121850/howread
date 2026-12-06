@@ -99,14 +99,14 @@ async function readSecretMap(alias: string): Promise<SecretMapRead> {
   try {
     return { ok: true, map: JSON.parse(r.value) as Record<string, string> };
   } catch (e) {
-    return { ok: true, map: {} };
+    /* corrupt blob: unavailable store, never an empty secret map (V-25) */
+    return { ok: false, map: {} };
   }
 }
 
 async function writeSecretMap(alias: string, map: Record<string, string>): Promise<boolean> {
   if (Object.keys(map).length === 0) {
-    await secureDelete(alias);
-    return true;
+    return await secureDelete(alias);
   }
   return await securePut(alias, JSON.stringify(map));
 }
@@ -231,11 +231,20 @@ async function getPrefs(ctx: Context): Promise<preferences.Preferences> {
   return prefInstance;
 }
 
+/** Strict list read for the mutating paths: a transient failure must abort
+ * the save/delete instead of being treated as an empty list and wiping every
+ * other entry (V-26 review). */
+async function readRawStrict(ctx: Context, key: string): Promise<string> {
+  const prefs = await getPrefs(ctx);
+  return await prefs.get(key, '[]') as string;
+}
+
+/** Display-path read: an unreadable store shows as empty. */
 async function readRaw(ctx: Context, key: string): Promise<string> {
   try {
-    const prefs = await getPrefs(ctx);
-    return await prefs.get(key, '[]') as string;
+    return await readRawStrict(ctx, key);
   } catch (e) {
+    console.error('[Servers] read failed: ' + key);
     return '[]';
   }
 }
@@ -354,7 +363,7 @@ export async function getOpdsServers(ctx: Context): Promise<OpdsServer[]> {
 }
 
 export async function saveOpdsServer(ctx: Context, server: OpdsServer, originalUrl: string): Promise<void> {
-  const json: string = await readRaw(ctx, KEY_OPDS);
+  const json: string = await readRawStrict(ctx, KEY_OPDS);
   const list: OpdsServer[] = JSON.parse(json) as OpdsServer[];
   let replaced = false;
   for (let i = 0; i < list.length; i++) {
@@ -391,7 +400,7 @@ export async function saveOpdsServer(ctx: Context, server: OpdsServer, originalU
 }
 
 export async function removeOpdsServer(ctx: Context, url: string): Promise<void> {
-  const json: string = await readRaw(ctx, KEY_OPDS);
+  const json: string = await readRawStrict(ctx, KEY_OPDS);
   const list: OpdsServer[] = JSON.parse(json) as OpdsServer[];
   const kept: OpdsServer[] = [];
   for (let i = 0; i < list.length; i++) {
@@ -444,7 +453,7 @@ export async function getDavServers(ctx: Context): Promise<DavServer[]> {
 }
 
 export async function saveDavServer(ctx: Context, server: DavServer, originalUrl: string): Promise<void> {
-  const json: string = await readRaw(ctx, KEY_DAV);
+  const json: string = await readRawStrict(ctx, KEY_DAV);
   const list: DavServer[] = JSON.parse(json) as DavServer[];
   /* FIX-5: secret -> Asset Store; the JSON keeps the sanitized list */
   const sec: SecretMapRead = await readSecretMap(SEC_DAV);
@@ -472,7 +481,7 @@ export async function saveDavServer(ctx: Context, server: DavServer, originalUrl
 }
 
 export async function removeDavServer(ctx: Context, url: string): Promise<void> {
-  const json: string = await readRaw(ctx, KEY_DAV);
+  const json: string = await readRawStrict(ctx, KEY_DAV);
   const list: DavServer[] = JSON.parse(json) as DavServer[];
   const kept: DavServer[] = [];
   for (let i = 0; i < list.length; i++) {
@@ -541,7 +550,7 @@ export async function getSmbServers(ctx: Context): Promise<SmbServer[]> {
 }
 
 export async function saveSmbServer(ctx: Context, server: SmbServer, originalHost: string): Promise<void> {
-  const json: string = await readRaw(ctx, KEY_SMB);
+  const json: string = await readRawStrict(ctx, KEY_SMB);
   const list: SmbServer[] = JSON.parse(json) as SmbServer[];
   /* FIX-5: secret -> Asset Store; the JSON keeps the sanitized list */
   const sec: SecretMapRead = await readSecretMap(SEC_SMB);
@@ -569,7 +578,7 @@ export async function saveSmbServer(ctx: Context, server: SmbServer, originalHos
 }
 
 export async function removeSmbServer(ctx: Context, host: string): Promise<void> {
-  const json: string = await readRaw(ctx, KEY_SMB);
+  const json: string = await readRawStrict(ctx, KEY_SMB);
   const list: SmbServer[] = JSON.parse(json) as SmbServer[];
   const kept: SmbServer[] = [];
   for (let i = 0; i < list.length; i++) {
@@ -631,7 +640,7 @@ export async function getSftpServers(ctx: Context): Promise<SftpServer[]> {
 }
 
 export async function saveSftpServer(ctx: Context, server: SftpServer, originalHost: string): Promise<void> {
-  const json: string = await readRaw(ctx, KEY_SFTP);
+  const json: string = await readRawStrict(ctx, KEY_SFTP);
   const list: SftpServer[] = JSON.parse(json) as SftpServer[];
   /* FIX-5: secrets -> Asset Store; the JSON keeps the sanitized list */
   const sec: SecretMapRead = await readSecretMap(SEC_SFTP);
@@ -658,7 +667,7 @@ export async function saveSftpServer(ctx: Context, server: SftpServer, originalH
 }
 
 export async function removeSftpServer(ctx: Context, host: string): Promise<void> {
-  const json: string = await readRaw(ctx, KEY_SFTP);
+  const json: string = await readRawStrict(ctx, KEY_SFTP);
   const list: SftpServer[] = JSON.parse(json) as SftpServer[];
   const kept: SftpServer[] = [];
   for (let i = 0; i < list.length; i++) {

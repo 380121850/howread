@@ -118,6 +118,19 @@ class SeedServer:
             [sys.executable, '-m', 'http.server', str(self.port),
              '--directory', self.dir],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # 2026-12-06: a silent bind failure left the whole run without a
+        # seed server (PF-04: 'seed_fail err=[object Object]' 1.1s in).
+        deadline = time.time() + 8.0
+        while time.time() < deadline:
+            if self.proc.poll() is not None:
+                raise RuntimeError('seed server exited on port %d (in use?)'
+                                   % self.port)
+            try:
+                with socket.create_connection(('127.0.0.1', self.port), timeout=1):
+                    return
+            except OSError:
+                time.sleep(0.25)
+        raise RuntimeError('seed server did not accept on port %d' % self.port)
 
     def stop(self):
         if self.proc and self.proc.poll() is None:
@@ -307,6 +320,9 @@ def main():
     ap.add_argument('--reset', action='store_true')
     ap.add_argument('--no-install', action='store_true')
     args = ap.parse_args()
+    if args.cases:
+        # exact ids only: substring matching made 'FN-3' select 'FN-38,FN-39'
+        args.cases = {c.strip().upper() for c in args.cases.split(',') if c.strip()}
     if args.reset and args.no_install:
         ap.error('--reset and --no-install are mutually exclusive')
 

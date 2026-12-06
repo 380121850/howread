@@ -3809,6 +3809,10 @@
       "value": "처음 %d페이지만 리플로우했습니다"
     },
     {
+      "name": "convert_pages_skipped",
+      "value": "일부 페이지를 읽지 못해 %d페이지를 건너뛰었습니다"
+    },
+    {
       "name": "reflow_failed",
       "value": "리플로우 실패: %s"
     },

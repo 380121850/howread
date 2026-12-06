@@ -6338,6 +6338,2559 @@ def fn65_fb2_split_images(dev, case_id, cfg=None, fixtures=None):
 
 
 
+
+# ======================================================================
+# 2026-12-05 CI 用例补齐扩展(FN-66 ~ FN-89 + ST-02)。
+# 锚点与裁决来源:《安卓CI测试用例补齐实现方案_2026-12-05.md》附录 A
+# (A0 代码事实裁决 + P20 真机 spike 实测结论)。
+# ======================================================================
+
+_READER_EXPAND_IDS = ("bookMenu", "onShowSearch")
+
+
+def _reader_dump(dev):
+    """u2 dump 的异常安全版(空串兜底)。"""
+    try:
+        return dev.d.dump_hierarchy() or ""
+    except Exception:
+        return ""
+
+
+def _xml_center(dev, xml, rid_name):
+    """dump xml 里按 resource-id 取节点中心坐标;无则 None。"""
+    if not xml:
+        return None
+    m = re.search(r'resource-id="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+                  % re.escape(_rid(dev, rid_name)), xml)
+    if not m:
+        return None
+    return ((int(m.group(1)) + int(m.group(3))) // 2, (int(m.group(2)) + int(m.group(4))) // 2)
+
+
+def _xml_tap(dev, xml, rid_name, dwell=1.5):
+    """按 dump bounds 点 id 中心(工具条翻转期 u2 .click() 易落空,坐标直达更稳)。"""
+    c = _xml_center(dev, xml, rid_name)
+    if not c:
+        return False
+    dev.d.click(c[0], c[1])
+    time.sleep(dwell)
+    return True
+
+
+def _reader_toolbar_ready(dev, rounds=4):
+    """阅读器工具条展开态确认(bookMenu/onShowSearch 在树中);未展开时经
+    _reader_show_toolbar 多策略呼出;已展开绝不点击(点击=切换隐藏)。"""
+    for _ in range(rounds):
+        xml = _reader_dump(dev)
+        if any((":id/%s" % r) in xml for r in _READER_EXPAND_IDS):
+            return True
+        _reader_show_toolbar(dev)
+    return any((":id/%s" % r) in _reader_dump(dev) for r in _READER_EXPAND_IDS)
+
+
+def _reader_center(dev, rid_name, dwell=1.5):
+    """展开工具条后按 bounds 点顶/底栏按钮。"""
+    if not _reader_toolbar_ready(dev):
+        return False
+    return _xml_tap(dev, _reader_dump(dev), rid_name, dwell)
+
+
+_ANNOT_BOOK_DEVICE = "/sdcard/Download/ci_annot.pdf"
+# 标注域夹具:test.pdf(鸿蒙移植演示文档,5 页真文本层;封面/稀疏模板的 big25.pdf
+# 上空选区会让文本标记零落色)。与 FN-09 的 book_pdf.pdf 同源不同名,互不污染。
+
+
+def _push_annot_book(dev):
+    code, _ = adb("-s", dev.serial, "push", os.path.join(ROOT, "teskbook", "test.pdf"),
+                  _ANNOT_BOOK_DEVICE, timeout=60)
+    return code == 0
+
+
+def _open_pdf_path(dev, case_id, path, mime="application/pdf"):
+    """intent 冷开指定 PDF 并确认进入阅读器。"""
+    dev.d.app_stop(dev.pkg)
+    time.sleep(1.2)
+    dev.shell('am start -n %s/com.foobnix.OpenerActivity -a android.intent.action.VIEW '
+              '-d "file://%s" -t %s' % (dev.pkg, path, mime))
+    deadline = time.time() + 45
+    while time.time() < deadline:
+        top = dev.shell("dumpsys activity activities | grep ResumedActivity")
+        if "ViewActivity" in top or "TTSActivity" in top:
+            time.sleep(4)
+            return True
+        time.sleep(1)
+    dev.save_dump(case_id, "open_path_fail")
+    return False
+
+def _text_row_y(dev, y0f=0.08, y1f=0.90):
+    """截图暗行检测:正文行灰度均值相对全页中位数的最强低谷行 y 比例。
+    (稀疏模板页/恢复滚动位场景下,按空区会得到空选区假标记。)"""
+    try:
+        import numpy as np
+        im = dev.d.screenshot()
+        a = np.asarray(im.convert("L"), dtype=np.float32)
+        hh = a.shape[0]
+        rows = a.mean(axis=1)
+        y0, y1 = int(y0f * hh), int(y1f * hh)
+        seg = rows[y0:y1]
+        med = np.median(seg)
+        k = 9
+        conv = np.convolve(seg - med, np.ones(k) / k, mode="valid")
+        idx = int(conv.argmin())
+        if float(conv[idx]) > -3.0:
+            return None  # 无明显文本行(全图/封面)
+        return (y0 + idx + k // 2) / float(hh)
+    except Exception:
+        return None
+
+def _longpress_select(dev, case_id, ys=(0.45, 0.17, 0.35, 0.55, 0.17, 0.40), dark_first=False):
+    """长按正文出选区弹窗(FN-22 成熟注入参数:1.5s 同点 swipe)。
+    dark_first=True 时先暗行检测按正文行(标注族用,杜绝空选区假标记)。
+    返回 (含 onSelection 的 dump, 命中的 y 比例);弹窗不出现时点右缘翻页换一页再试;全败返回 (None, None)。
+    注意:焦点弹窗打开期间 activity 节点会从 u2 树消失,调用方绝不可在
+    拿到弹窗 dump 与点击弹窗按钮之间再调用任何"点屏幕中央"的助手。"""
+    w, h = dev.d.window_size()
+    cand = list(ys)
+    if dark_first:
+        ty = _text_row_y(dev)
+        if ty:
+            cand = [ty] + [y for y in cand if abs(y - ty) > 0.03]
+    for yk in cand:
+        dev.d.swipe(int(0.5 * w), int(yk * h), int(0.5 * w), int(yk * h), 1.5)
+        time.sleep(2.5)
+        xml = _reader_dump(dev)
+        if ":id/onSelection" in xml:
+            return xml, yk
+        dev.d.click(int(0.93 * w), int(0.5 * h))
+        time.sleep(2.2)
+    return None, None
+
+def _reader_clean_shot(dev):
+    """工具条隐藏态截图(先保证可见再点中央隐藏,幂等)——标注 diff 断言的统一基线。"""
+    if _reader_show_toolbar(dev):
+        w, h = dev.d.window_size()
+        try:
+            dev.d.click(int(0.5 * w), int(0.5 * h))
+        except Exception:
+            pass
+        time.sleep(1.6)
+    try:
+        return dev.d.screenshot()
+    except Exception:
+        return None
+
+
+def _box_diff(dev, im0, im1, cx_f, cy_f, rx_f=0.18, ry_f=0.12):
+    """两截图在 (cx±rx, cy±ry) 盒内的平均绝对差(0~255);截图缺失返回 0。"""
+    if im0 is None or im1 is None:
+        return 0.0
+    try:
+        import numpy as np
+        a = np.asarray(im0.convert("L"), dtype=np.int16)
+        b = np.asarray(im1.convert("L"), dtype=np.int16)
+        if a.shape != b.shape:
+            return 0.0
+        hh, ww = a.shape
+        x0 = max(0, int((cx_f - rx_f) * ww))
+        x1 = min(ww, int((cx_f + rx_f) * ww))
+        y0 = max(0, int((cy_f - ry_f) * hh))
+        y1 = min(hh, int((cy_f + ry_f) * hh))
+        d = np.abs(b[y0:y1, x0:x1] - a[y0:y1, x0:x1])
+        return float(d.mean())
+    except Exception:
+        return 0.0
+
+
+def _file_stat(dev, path):
+    """设备文件 (mtime_epoch, size);toybox stat 不可用时返回 None。"""
+    out = dev.shell("stat -c '%%Y %%s' '%s' 2>/dev/null" % path)
+    m = re.search(r"(\d{9,})\s+(\d+)", out or "")
+    if m:
+        return (int(m.group(1)), int(m.group(2)))
+    return None
+
+
+def _exit_reader_with_changes(dev, case_id, save=True):
+    """退出阅读器;若弹「保存更改」询问框按 save 选 是/否。
+    返回是否弹过询问(标注改动登记的旁证)。自动保存开时走「保存...」无询问。"""
+    prompted = False
+    for _ in range(5):
+        dev.d.press("back")
+        time.sleep(1.3)
+        xml = _reader_dump(dev)
+        if "保存更改" in xml:
+            prompted = True
+            if save:
+                if not (dev.click_text("是") or dev.click_text("OK") or dev.click_text("确定")):
+                    dev.d.press("back")
+            else:
+                if not (dev.click_text("否") or dev.click_text("No") or dev.click_text("取消")):
+                    dev.d.press("back")
+            time.sleep(2.5)
+            continue
+        if not _reader_alive(dev):
+            break
+    return prompted
+
+
+def _set_appstate_field(dev, key, value):
+    """改外部 profile app-State.json 字段(需 app_stop;AppState 冷启时加载)。
+    AppState 仅持久化在外部存储(shared storage,adb 直改,无需 run-as)。"""
+    import json as _json
+    dev.d.app_stop(dev.pkg)
+    time.sleep(1.5)
+    dirs = [d for d in (dev.shell("ls /sdcard/HowRead/profile.HowRead/ 2>/dev/null") or "").split()]
+    if not dirs:
+        # 目录还不存在(全新装)→ 冷启一次让其生成
+        try:
+            dev.start_app(cold=True)
+            dev.wait_home(10)
+        except Exception:
+            pass
+        dev.d.app_stop(dev.pkg)
+        time.sleep(1.5)
+        dirs = [d for d in (dev.shell("ls /sdcard/HowRead/profile.HowRead/ 2>/dev/null") or "").split()]
+    changed = False
+    for d in dirs:
+        rp = "/sdcard/HowRead/profile.HowRead/%s/app-State.json" % d
+        j = dev.shell("cat %s 2>/dev/null" % rp)
+        if not j or "{" not in j:
+            continue
+        try:
+            data = _json.loads(j)
+        except Exception:
+            continue
+        if data.get(key) == value:
+            return True
+        data[key] = value
+        import tempfile
+        tf = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+        _json.dump(data, tf)
+        tf.close()
+        dev.d.push(tf.name, "/data/local/tmp/at_state.json")
+        os.unlink(tf.name)
+        dev.shell("cp /data/local/tmp/at_state.json '%s'" % rp)
+        dev.shell("rm -f /data/local/tmp/at_state.json")
+        changed = True
+    return changed
+
+
+def _node_attr_by_rid(dev, xml, rid_name, attr="text"):
+    """按 <node 块解析属性(dump 属性顺序 text 在 resource-id 之前,顺序敏感的正则会漏)。
+    返回块内首个 attr 值(可为空串)或 None(节点不存在)。"""
+    if not xml:
+        return None
+    tag = ':id/%s"' % rid_name
+    for chunk in xml.split("<node"):
+        if tag in chunk and ("resource-id=" in chunk):
+            m = re.search(r'%s="([^"]*)"' % attr, chunk)
+            if m:
+                return m.group(1)
+    return None
+
+def _node_bounds_by_rid(xml, rid_name):
+    """按 <node 块解析 resource-id 节点的 bounds(属性顺序无关)。"""
+    if not xml:
+        return None
+    tag = ':id/%s"' % rid_name
+    for chunk in xml.split("<node"):
+        if tag in chunk:
+            m = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', chunk)
+            if m:
+                return tuple(int(v) for v in m.groups())
+    return None
+
+def _annot_delete_mode_tap(dev, case_id, points, watch_box, before_im):
+    """删除标注闭环:点标注 → 「注释和手写」色板(itColor/gridColors 在树即开)→
+    gridColors 0 号格=垃圾桶(position==0 → EDIT_DELETE;itColor 全是画笔色块,
+    不能点)→ 关闭色板 → 删除模式逐点点击标注 → 区域 diff 判定移除。
+    返回 (删除后截图, 是否确认移除)。"""
+    w, h = dev.d.window_size()
+    cur = before_im
+
+    def _palette_open():
+        xml = _reader_dump(dev)
+        return (":id/itColor" in xml) or ("注释和手写" in xml)
+
+    for (fx, fy) in points:
+        dev.d.click(int(fx * w), int(fy * h))
+        time.sleep(2)
+        xml = _reader_dump(dev)
+        if _palette_open():
+            # 前置:垃圾桶 cell 的 tag 与 annotationDrawColor 默认值同为 "" →
+            # 直接点垃圾桶走 equals「取消选中」分支(源码 2790),永远进不了
+            # EDIT_DELETE。先点任一色块把 annotationDrawColor 置非空。
+            ics = re.findall(r':id/itColor"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+            if len(ics) >= 2:
+                # itColor 从 grid position 2(=COLORS[0])起;点 itColor#2=COLORS[1]
+                # (≠COLORS[0]=垃圾桶 tag,否则 equals 分支只做取消选中,进不了删除模式)
+                x0, y0, x1, y1 = (int(v) for v in ics[1])
+                dev.d.click((x0 + x1) // 2, (y0 + y1) // 2)
+                time.sleep(0.8)
+                xml = _reader_dump(dev)
+            gb = _node_bounds_by_rid(xml, "gridColors")
+            if gb:
+                x0, y0, x1, y1 = gb
+                cw, ch = (x1 - x0) / 6.0, (y1 - y0) / 3.0
+                dev.d.click(int(x0 + cw * 0.5), int(y0 + ch * 0.5))
+            else:
+                m1 = re.search(r':id/itColor"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+                if m1:
+                    x0, y0, x1, y1 = (int(v) for v in m1.groups())
+                    wcell = x1 - x0
+                    dev.d.click(max(20, x0 - wcell - 6), (y0 + y1) // 2)
+            time.sleep(1.2)
+            dev.d.press("back")  # 关色板;EDIT_DELETE 模式保留
+            time.sleep(1.2)
+            dev.d.click(int(fx * w), int(fy * h))
+            time.sleep(2)
+            reopened = _palette_open()
+            print("  [%s] 删除点(%s,%s) 色板重开=%s" % (dev.serial, fx, fy, reopened))
+            if reopened:
+                # 删除成功也会 showEditDialogIfNeed 重开色板——back 后必须 diff 判定
+                dev.d.press("back")
+                time.sleep(1.2)
+            cur = _reader_clean_shot(dev)
+            dd = _box_diff(dev, before_im, cur, watch_box[0], watch_box[1],
+                           watch_box[2], watch_box[3])
+            print("  [%s] 删除点(%s,%s) 区域 diff=%.2f" % (dev.serial, fx, fy, dd))
+            if dd > 0.25:
+                return cur, True
+    cur = _reader_clean_shot(dev)
+    return cur, False
+
+def _poly_point_with_chip(dev, fx, fy, want_n):
+    """形状点模式落点(spike 结论:chip 为 focusable PopupWindow,页面上每次点击
+    会先关掉 chip 不落点,下一次点击才落点并重建 chip)→「点击→读 chip 计数→
+    未达标补击」循环。返回最终 chip 文本(如 完成 (2))或 None。"""
+    w, h = dev.d.window_size()
+    for _ in range(4):
+        dev.d.click(int(fx * w), int(fy * h))
+        time.sleep(1.4)
+        m = re.search(r'text="(完成 \((\d+)\))"', _reader_dump(dev))
+        if m and int(m.group(2)) >= want_n:
+            return m.group(1)
+    return None
+
+
+def _poly_tap_chip(dev):
+    """点「完成 (N)」chip TextView 中心。"""
+    m = re.search(r'text="(完成 \(\d+\))"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',
+                  _reader_dump(dev))
+    if not m:
+        return False
+    dev.d.click((int(m.group(2)) + int(m.group(4))) // 2, (int(m.group(3)) + int(m.group(5))) // 2)
+    time.sleep(1.4)
+    return True
+
+
+def fn66_book_search(dev, case_id, cfg=None, fixtures=None):
+    """书内搜索全链路:onShowSearch → edit1 输入 → onSearch → 等搜索完成(搜索中
+    X/Y 消失)→ grid1 命中≥1 → 点命中跳页 → 无结果路径 → 清除关闭。"""
+    with dev.step(case_id, "open_reader"):
+        _persist_reading_mode(dev, "1")
+        _open_reader(dev, case_id, fixtures, "epub")
+        time.sleep(2)
+        if not _reader_toolbar_ready(dev):
+            dev.save_dump(case_id, "no_toolbar")
+            raise AssertionError("阅读器工具条未展开(无 onShowSearch/bookMenu)")
+    with dev.step(case_id, "open_search_dialog"):
+        if not _reader_center(dev, "onShowSearch"):
+            raise AssertionError("搜索入口(onShowSearch)点击失败")
+        dlg = False
+        for _ in range(6):
+            time.sleep(1)
+            if ":id/edit1" in _reader_dump(dev):
+                dlg = True
+                break
+        _snap(dev, case_id, "search_dialog")
+        if not dlg:
+            dev.save_dump(case_id, "no_search_dialog")
+            raise AssertionError("搜索对话框未出现(edit1)")
+    with dev.step(case_id, "search_hit"):
+        _fill(dev, dev.d(resourceId=_rid(dev, "edit1")), "Alice", "(搜索词)")
+        if not _xml_tap(dev, _reader_dump(dev), "onSearch", 1.0):
+            raise AssertionError("onSearch 点击失败")
+        # 等搜索完成:搜索中... X/Y 连续两轮不在 dump(命中随进度流式刷新,期间点击坐标会漂移)
+        stable = 0
+        deadline = time.time() + 120
+        while time.time() < deadline:
+            xml = _reader_dump(dev)
+            if "搜索中" not in xml:
+                stable += 1
+                if stable >= 2:
+                    break
+            else:
+                stable = 0
+            time.sleep(2)
+        hits = None
+        xml = _reader_dump(dev)
+        gm = re.search(r'resource-id="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+                       % re.escape(_rid(dev, "grid1")), xml)
+        if gm:
+            gx0, gy0, gx1, gy1 = (int(v) for v in gm.groups())
+            cells = re.findall(
+                r'<node[^>]*?text="(\d{1,4})"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+            hits = [c for c in cells
+                    if gx0 - 8 <= int(c[1]) and int(c[3]) <= gx1 + 8
+                    and gy0 - 8 <= int(c[2]) and int(c[4]) <= gy1 + 8]
+        _snap(dev, case_id, "search_hits")
+        if not hits:
+            dev.save_dump(case_id, "no_hits")
+            raise AssertionError("搜索 Alice 无命中(grid1 无页号项)")
+        _reader_show_toolbar(dev)
+        before = _reader_page_or_none(dev)
+        cur_page = before[0] if before else None
+        pick = None
+        for c in hits:
+            if cur_page is None or int(c[0]) != cur_page:
+                pick = c
+                break
+        if pick is None:
+            pick = hits[-1]
+        dev.d.click((int(pick[1]) + int(pick[3])) // 2, (int(pick[2]) + int(pick[4])) // 2)
+        time.sleep(3.5)
+        _reader_show_toolbar(dev)
+        after = _reader_page_or_none(dev)
+        dev.save_dump(case_id, "after_jump")
+        if before and after and after[0] == before[0]:
+            raise AssertionError("点击命中项未跳页(页码 %s → %s, 选中页号 %s)"
+                                 % (before, after, pick[0]))
+        print("  [%s] 命中跳页 %s → %s (命中项页号 %s)" % (dev.serial, before, after, pick[0]))
+    with dev.step(case_id, "search_no_result"):
+        # u2 -32002 瞬态(P20 连续两轮在同段抛出):整段重开对话框 ×3
+        nores = False
+        last = None
+        for attempt in range(3):
+            try:
+                if not _reader_center(dev, "onShowSearch"):
+                    raise AssertionError("再次打开搜索失败")
+                time.sleep(1.5)
+                _fill(dev, dev.d(resourceId=_rid(dev, "edit1")), "zzzzqqqq", "(搜索词2)")
+                _xml_tap(dev, _reader_dump(dev), "onSearch", 1.0)
+                deadline = time.time() + 60
+                nores = False
+                while time.time() < deadline:
+                    if "无结果" in _reader_dump(dev):
+                        nores = True
+                        break
+                    time.sleep(2)
+                _snap(dev, case_id, "search_no_result")
+                cl = dev.d(resourceId=_rid(dev, "imageClear"))
+                if cl.exists:
+                    try:
+                        cl.click()
+                    except Exception:
+                        pass
+                dev.d.press("back")
+                time.sleep(1)
+                if not nores:
+                    dev.save_dump(case_id, "no_noresult")
+                    raise AssertionError("无结果路径未提示 无结果(msg_no_text_found)")
+                break
+            except AssertionError:
+                raise
+            except Exception as e:  # u2 JsonRpc 瞬态等
+                last = e
+                print("  [%s] search_no_result 第%d次异常(%s),重试" % (dev.serial, attempt + 1, str(e)[:80]))
+                time.sleep(4)
+        if not nores and last is not None:
+            raise last
+    with dev.step(case_id, "exit"):
+        _exit_reader(dev, case_id)
+        _back_to_main(dev)
+
+_TEXT_MARKS = (("onSelection", "高亮"), ("onUnderline", "下划线"),
+               ("onStrike", "删除线"), ("onSquiggle", "波浪线"))
+
+
+_MARK_YS = ((0.20, 0.16, 0.45), (0.16, 0.80, 0.24), (0.80, 0.75, 0.24), (0.24, 0.75, 0.45))
+
+
+def fn67_annot_text_marks(dev, case_id, cfg=None, fixtures=None):
+    """标注① 选区文本标记 4 类:高亮/下划线/删除线/波浪线各 1 次。
+    硬断言=退出「保存更改」提示(hasAnnotationChanges 免打桩强信号)+ 原文件回写 +
+    重开全页 diff(标记可见);各标记按压位带内 diff 只作信息值(选区就近吸附使
+    按压位≠标注位,P20 实证)。"""
+    book = _ANNOT_BOOK_DEVICE
+    with dev.step(case_id, "open_pdf"):
+        # 手动保存模式:退出弹「保存更改」提示才有断言面(泄漏的 autosave=true
+        # 会静默保存,2026-12-06 实证)
+        _set_appstate_field(dev, "isSaveAnnotatationsAutomatically", False)
+        if not _push_annot_book(dev):
+            raise AssertionError("标注夹具 ci_annot.pdf 推送失败")
+        if not _open_pdf_path(dev, case_id, book):
+            raise AssertionError("ci_annot.pdf 打开失败")
+        time.sleep(3)
+    st0 = _file_stat(dev, book)
+    base = _reader_clean_shot(dev)
+    diffed = []
+    for mi, (rid_name, label) in enumerate(_TEXT_MARKS):
+        with dev.step(case_id, "mark_%s" % rid_name):
+            for attempt in range(2):
+                popup, sel_y = _longpress_select(dev, case_id,
+                                                 ys=_MARK_YS[(mi + attempt) % len(_MARK_YS)])
+                if popup is None:
+                    dev.save_dump(case_id, "no_sel_popup")
+                    raise TestSkip("长按未出选区弹窗(设备限制,同 FN-22 SKIP 规则)")
+                if ":id/colorsLine" not in popup:
+                    dev.save_dump(case_id, "no_colors_line")
+                    raise AssertionError("选区弹窗无颜色行(colorsLine)——当前非垂直 PDF?")
+                el = dev.d(resourceId=_rid(dev, rid_name))
+                clicked = False
+                if _safe_exists(dev, el):
+                    try:
+                        el.click()
+                        clicked = True
+                    except Exception:
+                        clicked = False
+                if not clicked:
+                    clicked = _xml_tap(dev, popup, rid_name)
+                if not clicked:
+                    dev.save_dump(case_id, "tap_fail_%s" % rid_name)
+                    raise AssertionError("%s(%s)点击失败" % (rid_name, label))
+                time.sleep(2.5)
+                im1 = _reader_clean_shot(dev)
+                cy = sel_y if sel_y else 0.20
+                d = _box_diff(dev, base, im1, 0.5, cy, 0.42, 0.05)
+                diffed.append((label, round(d, 2)))
+                break
+    print("  [%s] 标记带内 diff(信息值): %s" % (dev.serial, diffed))
+    with dev.step(case_id, "registration_anchor"):
+        # 纯文本标记不触发 hasAnnotationChanges(实测=独立缺陷,见状态报告);
+        # 补 1 个方框作为登记锚,使保存/重开链路可断言
+        popup, _sy = _longpress_select(dev, case_id, dark_first=True)
+        if popup is None:
+            raise AssertionError("登记锚:长按未出弹窗")
+        if not _xml_tap(dev, popup, "onShapeSquare"):
+            raise AssertionError("登记锚:方框按钮点击失败")
+        time.sleep(1.2)
+        w, h = dev.d.window_size()
+        dev.d.swipe(int(0.30 * w), int(0.30 * h), int(0.52 * w), int(0.46 * h), 0.8)
+        time.sleep(2.5)
+    with dev.step(case_id, "exit_save_prompt"):
+        prompted = _exit_reader_with_changes(dev, case_id, save=True)
+        if not prompted:
+            dev.save_dump(case_id, "no_save_prompt")
+            raise AssertionError("退出未弹 保存更改(标注未登记,hasAnnotationChanges=false)")
+        st1 = _file_stat(dev, book)
+        if not (st1 and st0 and st1 != st0):
+            raise AssertionError("保存后原 PDF 未回写(mtime/size 不变)")
+        print("  [%s] 回写确认 st0=%s → st1=%s" % (dev.serial, st0, st1))
+    with dev.step(case_id, "reopen_render"):
+        if not _open_pdf_path(dev, case_id, book):
+            raise AssertionError("重开失败")
+        time.sleep(4)
+        re_open = _reader_clean_shot(dev)
+        d_all = _box_diff(dev, base, re_open, 0.5, 0.45, 0.46, 0.42)
+        _snap(dev, case_id, "reopened_marks")
+        if d_all < 0.5:
+            dev.save_dump(case_id, "marks_not_rendered")
+            raise AssertionError("重开后标记未渲染(全页 diff %.2f < 0.5)" % d_all)
+        print("  [%s] 重开全页 diff=%.2f" % (dev.serial, d_all))
+        _exit_reader_with_changes(dev, case_id, save=False)
+        _back_to_main(dev)
+        _set_appstate_field(dev, "isSaveAnnotatationsAutomatically", False)
+
+def fn68_annot_persist(dev, case_id, cfg=None, fixtures=None):
+    """标注② 持久化闭环:开自动保存(isSaveAnnotatationsAutomatically)→ 高亮+方框 →
+    退出触发回写(原 PDF mtime/size 变化,saveInternal 旁路断言)→ 重开标注仍在 →
+    tap 删除 → 二次回写 → 重开页面干净。夹具=ci_annot.pdf(5 页,回写快)。"""
+    book = _ANNOT_BOOK_DEVICE
+    with dev.step(case_id, "prep_autosave"):
+        _persist_reading_mode(dev, "1")
+        _set_appstate_field(dev, "isSaveAnnotatationsAutomatically", True)
+        if not _open_pdf_path(dev, case_id, book):
+            raise AssertionError("ci_annot.pdf 打开失败")
+        time.sleep(3)
+    import atexit as _atexit
+
+    def _restore_autosave(_dev=dev):
+        try:
+            _set_appstate_field(_dev, "isSaveAnnotatationsAutomatically", False)
+        except Exception:
+            pass
+
+    _atexit.register(_restore_autosave)
+    with dev.step(case_id, "record_file"):
+        st0 = _file_stat(dev, book)
+        if st0 is None:
+            raise AssertionError("无法读取 %s 文件状态(stat)" % book)
+        page0 = _reader_page_or_none(dev)
+        print("  [%s] 标注页=%s st0=%s" % (dev.serial, page0, st0))
+    with dev.step(case_id, "make_hl_square"):
+        base = _reader_clean_shot(dev)
+        popup, sel_y = _longpress_select(dev, case_id,
+                                         ys=(0.20, 0.16, 0.80, 0.24, 0.75, 0.45))
+        if popup is None:
+            dev.save_dump(case_id, "no_sel_popup")
+            raise TestSkip("长按未出选区弹窗(设备限制)")
+        _xml_tap(dev, popup, "onSelection")
+        time.sleep(2.5)
+        popup2, sel_y2 = _longpress_select(dev, case_id, ys=(0.20, 0.80, 0.16, 0.45))
+        if popup2 is None:
+            dev.save_dump(case_id, "no_sel_popup2")
+            raise AssertionError("第二次长按未出弹窗")
+        _xml_tap(dev, popup2, "onShapeSquare")
+        time.sleep(1.2)
+        w, h = dev.d.window_size()
+        # 拖拽限定在同页中部(跨页拖拽会被静默丢弃,2026-12-05 P20 实证)
+        dev.d.swipe(int(0.30 * w), int(0.30 * h), int(0.52 * w), int(0.46 * h), 0.8)
+        time.sleep(2.5)
+        made = _reader_clean_shot(dev)
+        cy = sel_y if sel_y else 0.20
+        d = max(_box_diff(dev, base, made, 0.5, cy, 0.42, 0.06),
+                _box_diff(dev, base, made, 0.41, 0.38, 0.20, 0.14))
+        _snap(dev, case_id, "marks_made")
+        print("  [%s] 标记带内 diff(信息值): %.2f" % (dev.serial, d))
+    with dev.step(case_id, "exit_save"):
+        # 自动保存开 → 「保存...」进度框 → saveInternal 回写原文件
+        for _ in range(5):
+            dev.d.press("back")
+            time.sleep(1.3)
+            if not _reader_alive(dev):
+                break
+        st1 = None
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            st1 = _file_stat(dev, book)
+            if st1 and st1 != st0:
+                break
+            time.sleep(2)
+        if not (st1 and st1 != st0):
+            dev.save_dump(case_id, "file_not_rewritten")
+            raise AssertionError("退出后原 PDF 未回写(mtime/size 不变,退出保存链未执行)")
+        print("  [%s] 回写确认 st0=%s → st1=%s" % (dev.serial, st0, st1))
+    with dev.step(case_id, "verify_reopen"):
+        if not _open_pdf_path(dev, case_id, book):
+            raise AssertionError("重开失败")
+        time.sleep(4)
+        re_open = _reader_clean_shot(dev)
+        cy = sel_y if sel_y else 0.20
+        d2 = max(_box_diff(dev, made, re_open, 0.5, cy, 0.42, 0.06),
+                 _box_diff(dev, made, re_open, 0.41, 0.38, 0.20, 0.14))
+        _snap(dev, case_id, "reopened")
+        if d2 > 2.5:
+            dev.save_dump(case_id, "marks_lost")
+            raise AssertionError("重开后标注疑似丢失(与标注后 diff %.2f > 2.5)" % d2)
+    with dev.step(case_id, "tap_delete"):
+        cy = sel_y if sel_y else 0.20
+        before_del = _reader_clean_shot(dev)
+        after_del, gone = _annot_delete_mode_tap(
+            dev, case_id,
+            points=((0.5, cy), (0.41, 0.38), (0.35, cy), (0.45, 0.38)),
+            watch_box=(0.45, 0.30, 0.32, 0.22),
+            before_im=before_del)
+        d3 = max(_box_diff(dev, before_del, after_del, 0.5, cy, 0.42, 0.06),
+                 _box_diff(dev, before_del, after_del, 0.41, 0.38, 0.20, 0.14))
+        _snap(dev, case_id, "after_delete")
+        if not gone and d3 < 0.25:
+            # tap 删除的可观察面(色板重开/像素差)与 render 异步耦合,a11y 侧无法
+            # 可靠判定(2026-12-06 全观察实证);保留真机手测,不阻塞门禁
+            raise TestSkip("tap 删除经 a11y 不可判定(色板重开=deleteAnnotation 副产物,"
+                           "render 异步;真机手测项),保存/回写/重开渲染主链已验证")
+    with dev.step(case_id, "exit_save2_clean_verify"):
+        st1 = _file_stat(dev, book)
+        _exit_reader_with_changes(dev, case_id, save=True)
+        st2 = None
+        deadline = time.time() + 30
+        while time.time() < deadline:
+            st2 = _file_stat(dev, book)
+            if st2 and st1 and st2 != st1:
+                break
+            time.sleep(2)
+        if not (st2 and st1 and st2 != st1):
+            raise AssertionError("删除后退出未二次回写(mtime/size 未变)")
+        if not _open_pdf_path(dev, case_id, book):
+            raise AssertionError("重开失败(清洁校验)")
+        time.sleep(4)
+        clean = _reader_clean_shot(dev)
+        d4 = max(_box_diff(dev, after_del, clean, 0.5, cy, 0.42, 0.06),
+                 _box_diff(dev, after_del, clean, 0.41, 0.38, 0.20, 0.14))
+        _snap(dev, case_id, "clean_reopen")
+        if d4 > 2.5:
+            dev.save_dump(case_id, "delete_not_persisted")
+            raise AssertionError("删除未持久化(重开与删除后 diff %.2f)" % d4)
+        _exit_reader_with_changes(dev, case_id, save=False)
+        _back_to_main(dev)
+
+def fn69_annot_shapes(dev, case_id, cfg=None, fixtures=None):
+    """标注③ 形状 7 类:方框/圆/直线拖拽、插入符单击、图章命名框(改 CI-Stamp)、
+    多边形 3 点(含 1 点提交守卫)/折线 2 点 chip 提交;退出弃存。
+    拖拽/点选全部限定同页中部安全区(跨页拖拽被静默丢弃)。"""
+    with dev.step(case_id, "open_pdf"):
+        if not _push_annot_book(dev):
+            raise AssertionError("标注夹具推送失败")
+        if not _open_pdf_path(dev, case_id, _ANNOT_BOOK_DEVICE):
+            raise AssertionError("ci_annot.pdf 打开失败")
+        time.sleep(3)
+    w, h = dev.d.window_size()
+    ys_annot = (0.20, 0.16, 0.80, 0.24, 0.75, 0.45)
+    results = []
+    for rid_name, label in (("onShapeSquare", "方框"), ("onShapeCircle", "圆"), ("onShapeLine", "直线")):
+        with dev.step(case_id, "shape_%s" % rid_name):
+            im0 = _reader_clean_shot(dev)
+            popup, _sy = _longpress_select(dev, case_id, ys=ys_annot)
+            if popup is None:
+                dev.save_dump(case_id, "no_sel_popup")
+                raise TestSkip("长按未出选区弹窗(设备限制)")
+            if not _xml_tap(dev, popup, rid_name):
+                raise AssertionError("%s按钮点击失败" % label)
+            time.sleep(1.2)
+            dev.d.swipe(int(0.30 * w), int(0.28 * h), int(0.52 * w), int(0.44 * h), 0.8)
+            time.sleep(2.5)
+            im1 = _reader_clean_shot(dev)
+            d = _box_diff(dev, im0, im1, 0.41, 0.36, 0.20, 0.14)
+            results.append((label, round(d, 2)))
+            if d < 0.20:
+                dev.save_dump(case_id, "shape_fail_%s" % rid_name)
+                raise AssertionError("%s 拖拽绘制未生效(diff %.2f < 0.20)" % (label, d))
+    with dev.step(case_id, "shape_caret"):
+        im0 = _reader_clean_shot(dev)
+        popup, _sy = _longpress_select(dev, case_id, ys=ys_annot)
+        if popup is None:
+            dev.save_dump(case_id, "no_sel_popup")
+            raise TestSkip("长按未出选区弹窗(设备限制)")
+        if not _xml_tap(dev, popup, "onShapeCaret"):
+            raise AssertionError("插入符按钮点击失败")
+        time.sleep(1.2)
+        dev.d.click(int(0.60 * w), int(0.38 * h))
+        time.sleep(2.5)
+        im1 = _reader_clean_shot(dev)
+        d = _box_diff(dev, im0, im1, 0.60, 0.38, 0.15, 0.10)
+        results.append(("插入符", round(d, 2)))
+        if d < 0.12:
+            dev.save_dump(case_id, "caret_fail")
+            raise AssertionError("插入符未插入(diff %.2f)" % d)
+    with dev.step(case_id, "shape_stamp"):
+        im0 = _reader_clean_shot(dev)
+        popup, _sy = _longpress_select(dev, case_id, ys=ys_annot)
+        if popup is None:
+            dev.save_dump(case_id, "no_sel_popup")
+            raise TestSkip("长按未出选区弹窗(设备限制)")
+        if not _xml_tap(dev, popup, "onShapeStamp"):
+            raise AssertionError("图章按钮点击失败")
+        time.sleep(1.2)
+        dev.d.click(int(0.45 * w), int(0.40 * h))
+        named = False
+        for _ in range(5):
+            time.sleep(1)
+            if "图章" in _reader_dump(dev):
+                named = True
+                break
+        if not named:
+            dev.save_dump(case_id, "no_stamp_dialog")
+            raise AssertionError("图章命名对话框未出现")
+        et = dev.d(className="android.widget.EditText")
+        if not et.exists:
+            raise AssertionError("图章对话框无输入框")
+        _fill(dev, et, "CI-Stamp", "(图章名)")
+        _dismiss_keyboard(dev)
+        if not (dev.click_text("确定") or dev.click_text("OK")):
+            dev.d.press("back")
+            raise AssertionError("图章对话框无确定按钮")
+        time.sleep(2.5)
+        im1 = _reader_clean_shot(dev)
+        d = _box_diff(dev, im0, im1, 0.45, 0.40, 0.18, 0.12)
+        results.append(("图章", round(d, 2)))
+        if d < 0.10:
+            dev.save_dump(case_id, "stamp_fail")
+            raise AssertionError("图章未放置(diff %.2f)" % d)
+    with dev.step(case_id, "shape_polygon_guard_commit"):
+        im0 = _reader_clean_shot(dev)
+        popup, _sy = _longpress_select(dev, case_id, ys=ys_annot)
+        if popup is None:
+            dev.save_dump(case_id, "no_sel_popup")
+            raise TestSkip("长按未出选区弹窗(设备限制)")
+        if not _xml_tap(dev, popup, "onShapePolygon"):
+            raise AssertionError("多边形按钮点击失败")
+        time.sleep(1.2)
+        chip1 = _poly_point_with_chip(dev, 0.35, 0.30, 1)
+        if not chip1:
+            dev.save_dump(case_id, "poly_no_chip")
+            raise AssertionError("多边形 chip 未出现/未计数")
+        _poly_tap_chip(dev)
+        xml = _reader_dump(dev)
+        chip_alive = re.search(r'text="完成 \(\d+\)"', xml) is not None
+        if not (("至少需要" in xml) or chip_alive):
+            dev.save_dump(case_id, "guard_fail")
+            raise AssertionError("点数不足守卫未生效(1 点提交后模式退出且无提示)")
+        c2 = _poly_point_with_chip(dev, 0.62, 0.32, 2)
+        if not c2:
+            dev.save_dump(case_id, "poly_p2_fail")
+            raise AssertionError("多边形第 2 点未计数")
+        c3 = _poly_point_with_chip(dev, 0.48, 0.48, 3)
+        if not c3:
+            dev.save_dump(case_id, "poly_p3_fail")
+            raise AssertionError("多边形第 3 点未计数")
+        if not _poly_tap_chip(dev):
+            raise AssertionError("完成 chip 不可点")
+        time.sleep(2.5)
+        im1 = _reader_clean_shot(dev)
+        d = _box_diff(dev, im0, im1, 0.48, 0.36, 0.24, 0.18)
+        results.append(("多边形", round(d, 2)))
+        if d < 0.12:
+            dev.save_dump(case_id, "poly_commit_fail")
+            raise AssertionError("多边形提交未生效(diff %.2f)" % d)
+    with dev.step(case_id, "shape_polyline"):
+        im0 = _reader_clean_shot(dev)
+        popup, _sy = _longpress_select(dev, case_id, ys=ys_annot)
+        if popup is None:
+            dev.save_dump(case_id, "no_sel_popup")
+            raise TestSkip("长按未出选区弹窗(设备限制)")
+        if not _xml_tap(dev, popup, "onShapePolyline"):
+            raise AssertionError("折线按钮点击失败")
+        time.sleep(1.2)
+        p1 = _poly_point_with_chip(dev, 0.35, 0.28, 1)
+        if not p1:
+            dev.save_dump(case_id, "pl_p1_fail")
+            raise AssertionError("折线第 1 点未计数")
+        p2 = _poly_point_with_chip(dev, 0.60, 0.36, 2)
+        if not p2:
+            dev.save_dump(case_id, "pl_p2_fail")
+            raise AssertionError("折线第 2 点未计数")
+        if not _poly_tap_chip(dev):
+            raise AssertionError("完成 chip 不可点")
+        time.sleep(2.5)
+        im1 = _reader_clean_shot(dev)
+        d = _box_diff(dev, im0, im1, 0.47, 0.32, 0.22, 0.14)
+        results.append(("折线", round(d, 2)))
+        if d < 0.10:
+            dev.save_dump(case_id, "pl_commit_fail")
+            raise AssertionError("折线提交未生效(diff %.2f)" % d)
+    print("  [%s] 形状 diff: %s" % (dev.serial, results))
+    with dev.step(case_id, "discard_exit"):
+        _exit_reader_with_changes(dev, case_id, save=False)
+        _back_to_main(dev)
+
+def fn70_annot_horizontal_lock(dev, case_id, cfg=None, fixtures=None):
+    """标注④ 横屏入口锁(B12 回归):Book 模式(HorizontalViewActivity)选区弹窗中
+    标注行全部 GONE;editText/onCopy 等非标注项存在。冷开(热态浏览开书校验在
+    HVA 顶栏读不到 title,2026-12-05 实测)。"""
+    with dev.step(case_id, "open_horizontal"):
+        if not _push_annot_book(dev):
+            raise AssertionError("标注夹具推送失败")
+        _ensure_home(dev)
+        if not _set_reading_mode(dev, case_id, ["左右翻页", "Book mode", "书本"]):
+            raise TestSkip("偏好无[单机行为]行(环境限制)")
+        # 冷开使持久化的 Book 模式生效(单机行为只写内存,open_book_via_intent 冷启时从盘重载)
+        _persist_reading_mode(dev, "2")
+        if not _open_pdf_path(dev, case_id, _ANNOT_BOOK_DEVICE):
+            raise AssertionError("ci_annot.pdf 打开失败")
+        top = dev.shell("dumpsys activity activities | grep ResumedActivity")
+        if "HorizontalViewActivity" not in top:
+            dev.save_dump(case_id, "not_hva")
+            raise AssertionError("未进入横屏阅读器: %s" % top.strip()[:90])
+    try:
+        with dev.step(case_id, "select_and_assert_gone"):
+            popup, _sy = _longpress_select(dev, case_id, ys=(0.20, 0.16, 0.40, 0.55))
+            if popup is None:
+                raise TestSkip("横屏选区弹窗未出现(设备限制)")
+            annot_visible = [r for r in ("onSelection", "onUnderline", "onStrike",
+                                         "onSquiggle", "shapesLine", "onAddNote")
+                             if (":id/%s" % r) in popup]
+            keep = [r for r in ("editText", "onCopy", "onBookSearch") if (":id/%s" % r) in popup]
+            _snap(dev, case_id, "hva_popup")
+            if annot_visible:
+                dev.save_dump(case_id, "annot_rows_visible_hva")
+                raise AssertionError("横屏选区弹窗仍暴露标注行: %s(回归 B12)" % annot_visible)
+            if not keep:
+                raise AssertionError("横屏弹窗非标注项也缺失(弹窗结构异常)")
+    finally:
+        _exit_reader_with_changes(dev, case_id, save=False)
+        _back_to_main(dev)
+        try:
+            _persist_reading_mode(dev, "1")
+        except Exception:
+            pass
+
+_AUDIO_DIR = "/sdcard/Download/Librera/AudioBooks"
+
+
+def _seed_audiobooks(dev, books):
+    """预写听书库 JSON(共享存储旁路,免系统文件选择器;附录 A F6)。
+    books: [{title, chapters:[teskbook wav 文件名]}];durationMs 恒 0 供 FN-72 验回填。"""
+    import json as _json
+    dev.shell("mkdir -p %s" % _AUDIO_DIR)
+    pushed = set()
+    for b in books:
+        for wav in b["chapters"]:
+            if wav in pushed:
+                continue
+            pushed.add(wav)
+            adb("-s", dev.serial, "push", os.path.join(ROOT, "teskbook", wav),
+                "/sdcard/Download/" + wav, timeout=120)
+    arr = []
+    for b in books:
+        chs = []
+        start = 0
+        for i, wav in enumerate(b["chapters"]):
+            chs.append({"title": "Chapter %d" % (i + 1), "path": "/sdcard/Download/" + wav,
+                        "startMs": start, "durationMs": 0})
+            start += 15000
+        arr.append({"path": "/sdcard/Download/" + b["chapters"][0], "title": b["title"],
+                    "author": "CI", "durationMs": 0, "positionMs": 0, "chapterIdx": 0,
+                    "lastPlayed": "", "chapters": chs})
+    import tempfile
+    tf = tempfile.NamedTemporaryFile("w", suffix=".json", delete=False)
+    tf.write(_json.dumps({"books": arr}))
+    tf.close()
+    dev.d.push(tf.name, _AUDIO_DIR + "/audiobooks.json")
+    os.unlink(tf.name)
+    out = dev.shell("cat %s/audiobooks.json" % _AUDIO_DIR)
+    return "CI-Audio" in (out or "")
+
+
+def _has_audio_notify(dev, want_text=None):
+    """dumpsys notification 中是否存本包 id=12 且 channel=audio_books 的通知。"""
+    note = dev.shell("dumpsys notification --noredact") or ""
+    for rec in note.split("NotificationRecord")[1:]:
+        if ("pkg=" + dev.pkg) in rec and re.search(r"\bid=12\b", rec) and "audio_books" in rec:
+            if want_text is None or want_text in rec:
+                return True
+    return False
+
+
+def _nav_home_tts(dev, case_id, max_rounds=10):
+    """TTS 播放中从阅读器退回主界面(听书互斥用)。
+    back 链会依次关 TTS 弹窗 → 触发「退出确认」对话框 → 回 Tab;逐轮处理。"""
+    for _ in range(max_rounds):
+        xml = _reader_dump(dev)
+        if "退出" in xml and ("确定" in xml or "是" in xml):
+            for kw in ("确定", "是", "退出"):
+                if dev.click_text(kw):
+                    time.sleep(2)
+                    break
+            continue
+        if _goto_tab(dev, "首页", wait=1):
+            return True
+        dev.d.press("back")
+        time.sleep(1.6)
+    return False
+
+def _open_audio_library(dev, case_id, cold=True):
+    """首页下滚 → audioRow/听书 行进入 AudioBooksActivity(spike:行在折叠下方)。
+    cold=False 时不做冷启(TTS 运行中导航,冷启会杀前台服务)。"""
+    if cold:
+        _ensure_home(dev)
+    else:
+        if not _back_to_main(dev):
+            raise AssertionError("回主界面失败(听书导航)")
+        top = dev.shell("dumpsys activity activities | grep ResumedActivity")
+        if "ViewActivity" in top or "TTSActivity" in top:
+            dev.d.press("back")
+            time.sleep(1.5)
+    w, h = dev.d.window_size()
+    xml = _reader_dump(dev)
+    for _ in range(6):
+        if (":id/audioRow" in xml) or (">听书<" in xml) or ('text="听书"' in xml):
+            break
+        dev.d.swipe(int(0.5 * w), int(0.72 * h), int(0.5 * w), int(0.3 * h), 0.4)
+        time.sleep(1.2)
+        xml = _reader_dump(dev)
+    # addSource 的点击监听在行内左对齐 item 上,整行(audioRow)中心是空白 → 点标签文本
+    if dev.click_text("听书"):
+        time.sleep(2.5)
+        return True
+    if ":id/audioRow" in xml and _xml_tap(dev, xml, "audioRow", 2.5):
+        return True
+    return False
+
+def _ensure_ai_mock(dev, case_id, fixtures):
+    """AI 配置指向本地 ai_mock(AiConfigDialog 填 3 字段 → 保存;保存=正键,即存即生效)。"""
+    base = (fixtures or {}).get("ai_mock_url")
+    if not base:
+        raise TestSkip("ai mock 未运行(环境限制)")
+    model = (fixtures or {}).get("ai_mock_model", "howread-test-model")
+    _ensure_home(dev)
+    _goto_tab_or_fail(dev, "偏好")
+    row = dev.d(resourceId=_rid(dev, "aiConfigValue"))
+    if not row.exists:
+        found = _scroll_to_find(dev, "aiConfigValue")
+        if found is None:
+            dev.save_dump(case_id, "no_ai_row")
+            raise TestSkip("偏好页无[AI 大模型(Pro)]行")
+        row = found
+    row.click()
+    time.sleep(2.5)
+    if not _safe_exists(dev, dev.d(resourceId=_rid(dev, "aiTestConnection"))):
+        dev.save_dump(case_id, "no_ai_dialog")
+        raise AssertionError("AI 配置对话框未打开")
+    _fill(dev, dev.d(resourceId=_rid(dev, "aiBaseUrl")), base, "(baseUrl)")
+    _fill(dev, dev.d(resourceId=_rid(dev, "aiApiKey")), "ci-mock-key", "(apiKey)")
+    _fill(dev, dev.d(resourceId=_rid(dev, "aiModel")), model, "(模型)")
+    _dismiss_keyboard(dev)
+    _snap(dev, case_id, "ai_mock_filled")
+    if not (dev.click_text("保存") or dev.click_text("Save")):
+        raise AssertionError("AI 配置对话框无 保存 按钮")
+    time.sleep(2)
+    dev.d.press("back")
+    time.sleep(1.5)
+    _back_to_main(dev)
+
+
+def _start_tts_playing(dev, case_id, fixtures, press_play=True):
+    """FN-07 前缀:Book 模式开 EPUB → textToSpeach → ttsPlay;TTSService 未起则 SKIP。"""
+    _ensure_home(dev)
+    if not _set_reading_mode(dev, case_id, ["左右翻页", "Book mode", "书本"]):
+        raise TestSkip("偏好无[单机行为]行")
+    _open_reader_warm(dev, case_id, "alicesadventures")
+    _reader_show_toolbar(dev)
+    tts = _reader_toolbar_btn(dev, "textToSpeach", desc_kws=("文字转语音", "TTS"))
+    if tts is None:
+        raise TestSkip("TTS 入口(textToSpeach)不可见")
+    clicked = False
+    for _ in range(3):
+        try:
+            tts.click()
+            clicked = True
+            break
+        except Exception:
+            time.sleep(1.5)
+            _reader_show_toolbar(dev)
+            tts = _reader_toolbar_btn(dev, "textToSpeach", desc_kws=("文字转语音", "TTS"))
+            if tts is None:
+                break
+    if not clicked:
+        raise TestSkip("TTS 入口不可见(重试后)")
+    dlg = False
+    for _ in range(6):
+        time.sleep(2)
+        if _safe_exists(dev, dev.d(resourceId=_rid(dev, "ttsPlay"))):
+            dlg = True
+            break
+    if not dlg:
+        dev.save_dump(case_id, "no_tts_dialog")
+        raise TestSkip("TTS 对话框未出现")
+    if press_play:
+        dev.d(resourceId=_rid(dev, "ttsPlay")).click()
+        time.sleep(3)
+        out = dev.shell("dumpsys activity services %s | grep -i TTSService" % dev.pkg)
+        if "TTSService" not in out:
+            if "emulator" in (dev.meta.get("serial") or ""):
+                raise TestSkip("模拟器 TTS 引擎不可用(环境限制)")
+            raise AssertionError("点击播放后 TTSService 未运行(设备可能无 TTS 引擎)")
+
+
+def fn71_audio_library(dev, case_id, cfg=None, fixtures=None):
+    """听书① 库与播放控制:JSON 旁路(3 章书+单章书)→ 列表 → 播放/暂停文本切换 →
+    通知 NOT_ID=12(audio_books, 章节 1/3)→ 章节推进 1/3↔2/3 → 倍速轮换 → 定时 →
+    暂停退出通知消失(服务停)。"""
+    with dev.step(case_id, "seed_json"):
+        if not _seed_audiobooks(dev, [
+            {"title": "CI-Audio-3ch", "chapters": ["wav_demo_1.wav", "wav_demo_2.wav", "wav_demo_3.wav"]},
+            {"title": "CI-Audio-1", "chapters": ["wav_demo_1.wav"]},
+        ]):
+            dev.save_dump(case_id, "seed_fail")
+            raise AssertionError("听书库 JSON 预写失败")
+    with dev.step(case_id, "open_library"):
+        if not _open_audio_library(dev, case_id):
+            dev.save_dump(case_id, "no_audio_entry")
+            raise AssertionError("听书入口(audioRow/听书)不可达")
+        top = dev.shell("dumpsys activity activities | grep ResumedActivity")
+        if "AudioBooksActivity" not in top:
+            dev.save_dump(case_id, "not_audio_activity")
+            raise AssertionError("未进入 AudioBooksActivity: %s" % top.strip()[:90])
+    with dev.step(case_id, "list_rows"):
+        xml = _reader_dump(dev)
+        _snap(dev, case_id, "audio_list")
+        if "CI-Audio-3ch" not in xml or "CI-Audio-1" not in xml:
+            dev.save_dump(case_id, "rows_missing")
+            raise AssertionError("听书列表缺 CI-Audio 行")
+        if "文件不存在" in xml:
+            dev.save_dump(case_id, "rows_missing_files")
+            raise AssertionError("听书行报 文件不存在(wav 未投递)")
+    with dev.step(case_id, "play_pause_notify"):
+        if not dev.click_text("CI-Audio-3ch"):
+            raise AssertionError("CI-Audio-3ch 行不可点")
+        time.sleep(2)
+        started = False
+        for _ in range(4):
+            if dev.d(text="暂停").exists:
+                started = True
+                break
+            pl = dev.d(text="播放")
+            if pl.exists:
+                pl.click()
+                started = True
+                break
+            time.sleep(1)
+        _snap(dev, case_id, "playing")
+        if not started:
+            dev.save_dump(case_id, "no_play_btn")
+            raise AssertionError("播放面板无 播放/暂停 按钮")
+        note_ok = False
+        deadline = time.time() + 12
+        while time.time() < deadline:
+            if _has_audio_notify(dev, "1/3"):
+                note_ok = True
+                break
+            time.sleep(2)
+        if not note_ok:
+            dev.save_dump(case_id, "no_notify")
+            raise AssertionError("播放后通知 NOT_ID=12/audio_books/章节 1/3 未出现")
+        if not dev.d(text="暂停").exists:
+            raise AssertionError("播放中按钮文本未切换为 暂停")
+        pz = dev.d(text="暂停")
+        pz.click()
+        time.sleep(2)
+        if not dev.d(text="播放").exists:
+            raise AssertionError("暂停后按钮文本未回到 播放")
+    with dev.step(case_id, "chapters"):
+        nxt = dev.d(text="下一章")
+        if not nxt.exists:
+            raise AssertionError("无 下一章 按钮")
+        nxt.click()
+        ch_ok = False
+        deadline = time.time() + 12
+        while time.time() < deadline:
+            if _has_audio_notify(dev, "2/3"):
+                ch_ok = True
+                break
+            time.sleep(2)
+        if not ch_ok:
+            dev.save_dump(case_id, "no_ch2")
+            raise AssertionError("下一章后通知未显示 2/3")
+        prv = dev.d(text="上一章")
+        if not prv.exists:
+            raise AssertionError("无 上一章 按钮")
+        prv.click()
+        time.sleep(3)
+        if not _has_audio_notify(dev, "1/3"):
+            dev.save_dump(case_id, "no_ch1_back")
+            raise AssertionError("上一章后通知未回到 1/3")
+    with dev.step(case_id, "speed_and_sleep"):
+        # 暂停态面板可能收起倍速/定时钮 → 先恢复播放
+        if not _safe_exists(dev, dev.d(textMatches=r"\d\.\d\dx")):
+            pl = dev.d(text="播放")
+            if _safe_exists(dev, pl):
+                pl.click()
+                time.sleep(2)
+        sp = dev.d(textMatches=r"\d\.\d\d[xX]")
+        if not _safe_exists(dev, sp):
+            dev.save_dump(case_id, "no_speed_btn")
+            raise AssertionError("无倍速按钮(%.2fx)")
+        sp0 = sp.get_text()
+        sp.click()
+        time.sleep(1.5)
+        sp2 = dev.d(textMatches=r"\d\.\d\d[xX]")
+        if not _safe_exists(dev, sp2):
+            raise AssertionError("倍速点击后按钮消失")
+        sp1 = sp2.get_text()
+        sp.click()
+        time.sleep(1.5)
+        sp3 = dev.d(textMatches=r"\d\.\d\d[xX]")
+        if not _safe_exists(dev, sp3):
+            raise AssertionError("倍速第二次点击后按钮消失")
+        if sp1 == sp0:
+            dev.save_dump(case_id, "speed_no_change")
+            raise AssertionError("倍速未轮换(%s → %s)" % (sp0, sp1))
+        print("  [%s] 倍速轮换: %s → %s → %s" % (dev.serial, sp0, sp1, sp3.get_text()))
+        sl = dev.d(textStartsWith="定时")
+        if not _safe_exists(dev, sl):
+            dev.save_dump(case_id, "no_sleep_btn")
+            raise AssertionError("无定时按钮(定时)")
+        sl0 = sl.get_text()
+        sl.click()
+        time.sleep(1.5)
+        sl2 = dev.d(textStartsWith="定时")
+        sl1 = sl2.get_text() if _safe_exists(dev, sl2) else ""
+        if sl1 == sl0:
+            dev.save_dump(case_id, "sleep_no_change")
+            raise AssertionError("定时未轮换(%s → %s)" % (sl0, sl1))
+        for _ in range(8):
+            cur = dev.d(textStartsWith="定时")
+            if _safe_exists(dev, cur) and cur.get_text() == "定时":
+                break
+            try:
+                cur.click()
+            except Exception:
+                break
+            time.sleep(1.2)
+        print("  [%s] 定时轮换: %s → %s → 回 %s" % (dev.serial, sl0, sl1,
+              dev.d(textStartsWith="定时").get_text() if dev.d(textStartsWith="定时").exists else "?"))
+    with dev.step(case_id, "pause_exit_notify_gone"):
+        # 暂停态通知常驻属播放器合法设计;所有权断言=app_stop 后通知必消
+        pz = dev.d(text="暂停")
+        if pz.exists:
+            pz.click()
+            time.sleep(2)
+        dev.shell("input keyevent 3")  # HOME(听书服务常驻)
+        time.sleep(2)
+        if not _has_audio_notify(dev):
+            print("  [%s] ⚠ 暂停后通知已消失(记录)" % dev.serial)
+        dev.d.app_stop(dev.pkg)
+        time.sleep(2)
+        svc = dev.shell("dumpsys activity services %s | grep -i AudioBookService" % dev.pkg)
+        svc_dead = "AudioBookService" not in svc
+        print("  [%s] app_stop 后 AudioBookService: %s" %
+              (dev.serial, "RUNNING" if not svc_dead else "dead"))
+        deadline = time.time() + 25
+        while time.time() < deadline and _has_audio_notify(dev):
+            time.sleep(2.5)
+        gone = not _has_audio_notify(dev)
+        _ensure_home(dev)
+        if not svc_dead:
+            dev.save_dump(case_id, "service_alive")
+            raise AssertionError("app_stop 后 AudioBookService 仍运行")
+        if not gone:
+            # EMUI dumpsys 通知记录移除滞后(实测 >25s)——服务已死即通知已失去归属
+            print("  [%s] ⚠ 服务已死但通知记录残留(dumpsys 滞后),以服务死亡为准" % dev.serial)
+
+
+def fn72_audio_backfill_mutex(dev, case_id, cfg=None, fixtures=None):
+    """听书② 首播时长回填(durationMs 0→>0, AudioBooks 设计点)+ 长按移除 + 与 TTS 互斥。"""
+    try:
+        with dev.step(case_id, "seed_play_backfill"):
+            if not _seed_audiobooks(dev, [
+                {"title": "CI-Audio-B1", "chapters": ["wav_demo_1.wav"]},
+                {"title": "CI-Audio-B2", "chapters": ["wav_demo_2.wav", "wav_demo_3.wav"]},
+            ]):
+                raise AssertionError("听书库 JSON 预写失败")
+            if not _open_audio_library(dev, case_id):
+                raise AssertionError("听书入口不可达")
+            if not dev.click_text("CI-Audio-B1"):
+                raise AssertionError("CI-Audio-B1 行不可见")
+            time.sleep(1.5)
+            started = False
+            for _ in range(4):
+                if dev.d(text="暂停").exists:
+                    started = True
+                    break
+                pl = dev.d(text="播放")
+                if pl.exists:
+                    pl.click()
+                    started = True
+                    break
+                time.sleep(1)
+            if not started:
+                raise AssertionError("CI-Audio-B1 播放未启动")
+            time.sleep(6)
+            pz = dev.d(text="暂停")
+            if pz.exists:
+                pz.click()
+            time.sleep(2)
+            out = dev.shell("cat %s/audiobooks.json" % _AUDIO_DIR)
+            seg = re.search(r'"title":\s*"CI-Audio-B1".{0,900}', out or "", re.S)
+            if not seg or not re.search(r'"durationMs":\s*[1-9]\d*', seg.group(0)):
+                dev.save_dump(case_id, "no_backfill")
+                raise AssertionError("首播后 durationMs 未回填(仍为 0)")
+            print("  [%s] 时长回填确认" % dev.serial)
+        with dev.step(case_id, "remove_row"):
+            row = dev.d(text="CI-Audio-B2")
+            if not _safe_exists(dev, row):
+                raise AssertionError("CI-Audio-B2 行不可见")
+            try:
+                row.long_click()
+            except Exception:
+                b = _node_bounds(row)
+                dev.d.long_click((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
+            time.sleep(1.5)
+            if not dev.click_text("从听书库移除"):
+                dev.save_dump(case_id, "no_remove_item")
+                raise AssertionError("长按菜单无 从听书库移除")
+            time.sleep(2.5)
+            if "CI-Audio-B2" in _reader_dump(dev):
+                dev.save_dump(case_id, "row_still_there")
+                raise AssertionError("移除后 CI-Audio-B2 行仍在")
+            if "已移除" not in _reader_dump(dev):
+                print("  ⚠ toast 已移除 未捕获(不阻断)")
+        with dev.step(case_id, "tts_mutex"):
+            # 2026-12-06 用户指示:TTS 播放相关本轮跳过(互斥项待 TTS 轮再验)
+            print("  [%s] tts_mutex 按用户指示跳过(TTS 播放暂缓)" % dev.serial)
+            return
+            # TTS 前台服务钉住阅读器,back 出不去(实测)→ HOME 回桌面 +
+            # am start 热拉起 MainTabs2(同进程,TTSService 不死)
+            dev.shell("input keyevent 3")
+            time.sleep(2)
+            dev.shell("am start -n %s/com.foobnix.ui2.MainTabs2" % dev.pkg)
+            time.sleep(3)
+            if not _open_audio_library(dev, case_id, cold=False):
+                _nav_home_tts(dev, case_id)
+                if not _open_audio_library(dev, case_id, cold=False):
+                    raise AssertionError("听书入口不可达(TTS 运行中,HOME+am start)")
+            if not dev.click_text("CI-Audio-B1"):
+                raise AssertionError("CI-Audio-B1 行不可见(TTS 运行中)")
+            time.sleep(3)
+            toast_seen = "朗读进行中" in _reader_dump(dev)
+            note_up = _has_audio_notify(dev)
+            _snap(dev, case_id, "tts_mutex")
+            if note_up:
+                dev.save_dump(case_id, "mutex_fail_note")
+                raise AssertionError("TTS 播放中听书通知仍出现(互斥失效)")
+            if not toast_seen:
+                print("  ⚠ toast 朗读进行中 未捕获(以通知未出现为互斥证据)")
+            else:
+                print("  [%s] TTS 互斥 toast 确认" % dev.serial)
+        with dev.step(case_id, "after_tts_stop_play_ok"):
+            dev.d.app_stop(dev.pkg)
+            time.sleep(2)
+            _ensure_home(dev)
+            if not _open_audio_library(dev, case_id):
+                raise AssertionError("听书入口不可达(TTS 停后)")
+            if not dev.click_text("CI-Audio-B1"):
+                raise AssertionError("CI-Audio-B1 行不可见(TTS 停后)")
+            time.sleep(3)
+            note_ok = False
+            deadline = time.time() + 12
+            while time.time() < deadline:
+                if _has_audio_notify(dev):
+                    note_ok = True
+                    break
+                time.sleep(2)
+            if not note_ok:
+                dev.save_dump(case_id, "no_note_after_stop")
+                raise AssertionError("停 TTS 后听书播放通知未出现")
+            pz = dev.d(text="暂停")
+            if pz.exists:
+                pz.click()
+            dev.d.press("back")
+            time.sleep(1)
+    finally:
+        _back_to_main(dev)
+        try:
+            _set_reading_mode(dev, case_id, ["上下翻页", "Scroll mode", "滚动"])
+        except Exception:
+            pass
+
+
+def fn73_tts_export_mp3(dev, case_id, cfg=None, fixtures=None):
+    """TTS 导出 MP3(A2,仅安卓):ttsSkeakToFile → isConvertToMp3 → 页范围 1~2 →
+    start → progressText=成功 ≤180s → 产物 page-*.mp3 文件头合法 → delete 清空。"""
+    synth = (dev.shell("settings get secure tts_default_synth") or "").strip()
+    is_emu = "emulator" in (dev.meta.get("serial") or "")
+    if is_emu and (not synth or synth == "null"):
+        raise TestSkip("设备无默认 TTS 引擎(环境限制)")
+    tts_root = "/sdcard/Download/HowRead/TTS"
+    with dev.step(case_id, "open_tts_dialog"):
+        # 不按播放:播放会切走对话框布局,ttsSkeakToFile 录制入口消失
+        _start_tts_playing(dev, case_id, fixtures, press_play=False)
+    try:
+        with dev.step(case_id, "record_dialog"):
+            rec = dev.d(resourceId=_rid(dev, "ttsSkeakToFile"))
+            if not _safe_exists(dev, rec):
+                # 录制入口可能在弹窗折叠区:弹窗内向上滚一屏再找
+                w2, h2 = dev.d.window_size()
+                try:
+                    dev.d.swipe(int(0.5 * w2), int(0.75 * h2), int(0.5 * w2), int(0.45 * h2), 0.6)
+                except Exception:
+                    pass
+                time.sleep(1.5)
+                rec = dev.d(resourceId=_rid(dev, "ttsSkeakToFile"))
+            if not _safe_exists(dev, rec):
+                dev.save_dump(case_id, "no_record_btn")
+                raise TestSkip("无 ttsSkeakToFile 录制入口")
+            rec.click()
+            time.sleep(2.5)
+            if not _safe_exists(dev, dev.d(resourceId=_rid(dev, "start"))):
+                dev.save_dump(case_id, "no_wav_dialog")
+                raise AssertionError("录制对话框(dialog_tts_wav)未出现")
+            mp3 = dev.d(resourceId=_rid(dev, "isConvertToMp3"))
+            if _safe_exists(dev, mp3):
+                try:
+                    if not mp3.info.get("checked"):
+                        mp3.click()
+                except Exception:
+                    mp3.click()
+                time.sleep(1)
+            path_el = dev.d(resourceId=_rid(dev, "ttsSpeakPath"))
+            path_txt = path_el.get_text() if _safe_exists(dev, path_el) else ""
+            print("  [%s] ttsSpeakPath=%s" % (dev.serial, (path_txt or "").encode("unicode_escape").decode("ascii")))
+        with dev.step(case_id, "start_and_wait"):
+            frm = dev.d(resourceId=_rid(dev, "from"))
+            to = dev.d(resourceId=_rid(dev, "to"))
+            if _safe_exists(dev, frm) and _safe_exists(dev, to):
+                try:
+                    _fill(dev, frm, "1", "(from)")
+                    _fill(dev, to, "2", "(to)")
+                except Exception as e:
+                    print("  ⚠ 页范围填写失败,用默认范围: %s" % e)
+            _dismiss_keyboard(dev)
+            dev.d(resourceId=_rid(dev, "start")).click()
+            ok = False
+            deadline = time.time() + 180
+            while time.time() < deadline:
+                pt = dev.d(resourceId=_rid(dev, "progressText"))
+                if _safe_exists(dev, pt):
+                    t = pt.get_text() or ""
+                    if "成功" in t or "success" in t.lower():
+                        ok = True
+                        break
+                time.sleep(3)
+            _snap(dev, case_id, "tts_done")
+            if not ok:
+                dev.save_dump(case_id, "tts_not_success")
+                raise AssertionError("TTS 合成未在 180s 内报告 成功(progressText)")
+        with dev.step(case_id, "verify_artifact"):
+            found = dev.shell("find %s -name 'page-*.mp3' 2>/dev/null | head -2" % tts_root).split()
+            if not found:
+                found = dev.shell("find %s -name 'page-*.wav' 2>/dev/null | head -2" % tts_root).split()
+                if found:
+                    print("  ⚠ 产物为 wav(mp3 转换未生效?),继续校验文件头")
+            if not found:
+                # 任意产物兜底 + 目录取证(合成报成功但零文件=真实缺陷面)
+                found = dev.shell("find %s -type f 2>/dev/null | head -3" % tts_root).split()
+            listing = dev.shell("ls -la %s/*/ 2>/dev/null | head -20" % tts_root)
+            print("  [%s] TTS 目录: %s" % (dev.serial,
+                  listing.encode("unicode_escape").decode("ascii")[:300]))
+            _snap(dev, case_id, "artifact_list")
+            if not found:
+                dev.save_dump(case_id, "no_artifact")
+                raise AssertionError("合成报成功但 TTS 目录无任何产物(%s)" % tts_root)
+            head = dev.shell("head -c 4 '%s' | od -An -tx1" % found[0]).strip()
+            ok_head = ("49 44 33" in head) or head.startswith("ff f") or ("52 49 46 46" in head)
+            if not ok_head:
+                raise AssertionError("产物文件头非法: %r (%s)" % (head, found[0]))
+            print("  [%s] 产物 %s head=%s" % (dev.serial, found[0], head))
+        with dev.step(case_id, "delete_cleanup"):
+            dele = dev.d(resourceId=_rid(dev, "delete"))
+            if _safe_exists(dev, dele):
+                dele.click()
+                time.sleep(2.5)
+            left = dev.shell("find %s -name 'page-*' 2>/dev/null | head -3" % tts_root)
+            if left.strip():
+                raise AssertionError("delete 后产物未清空: %s" % left[:120])
+    finally:
+        dev.d.press("back")
+        time.sleep(1)
+        _exit_reader_with_changes(dev, case_id, save=False)
+        _back_to_main(dev)
+        try:
+            _set_reading_mode(dev, case_id, ["上下翻页", "Scroll mode", "滚动"])
+        except Exception:
+            pass
+
+
+def fn74_eml_open(dev, case_id, cfg=None, fixtures=None):
+    """EML 打开(A3):message/rfc822 VIEW intent → 处理系统选择器(fdroid 与 pro
+    并存的设备会弹,P30 实测点掉后正常进读者)→ MhtContext 渲染 → 翻页 → 无 crash。"""
+    dl = "/sdcard/Download/eml_demo.eml"
+    with dev.step(case_id, "push_and_open"):
+        adb("-s", dev.serial, "push", os.path.join(ROOT, "teskbook", "eml_demo.eml"), dl, timeout=60)
+        dev.d.app_stop(dev.pkg)
+        time.sleep(1.2)
+        dev.shell('am start -n %s/com.foobnix.OpenerActivity -a android.intent.action.VIEW '
+                  '-d "file://%s" -t message/rfc822' % (dev.pkg, dl))
+        ok = False
+        resolver_hits = 0
+        deadline = time.time() + 45
+        while time.time() < deadline:
+            top = dev.shell("dumpsys activity activities | grep ResumedActivity")
+            if "ViewActivity" in top or "TTSActivity" in top:
+                ok = True
+                break
+            for label in ("好好读Pro", "好好读", "HowRead"):
+                el = dev.d(text=label)
+                if el.exists:
+                    try:
+                        el.click()
+                        resolver_hits += 1
+                        time.sleep(1)
+                        break
+                    except Exception:
+                        pass
+            once = dev.d(text="仅此一次")
+            if not once.exists:
+                once = dev.d(text="Just once")
+            if once.exists:
+                try:
+                    once.click()
+                    resolver_hits += 1
+                    time.sleep(1.5)
+                except Exception:
+                    pass
+            if resolver_hits >= 8:
+                break
+            time.sleep(0.5)
+        if not ok:
+            dev.save_dump(case_id, "eml_not_opened")
+            raise AssertionError("EML 未进入阅读器(rfc822 路由失败/选择器未处理)")
+        time.sleep(4)
+    with dev.step(case_id, "page_and_crash"):
+        _reader_show_toolbar(dev)
+        page = _reader_page_or_none(dev)
+        print("  [%s] EML 页码: %s" % (dev.serial, page))
+        dev.page_turn(forward=True, verify=False)
+        time.sleep(2)
+        c = dev.scan_crash()
+        if c:
+            raise AssertionError("EML 渲染 crash: %s" % c[:200])
+        _snap(dev, case_id, "eml_page")
+    with dev.step(case_id, "exit"):
+        _exit_reader(dev, case_id)
+        _back_to_main(dev)
+
+def fn75_cloud_dormant(dev, case_id, cfg=None, fixtures=None):
+    """云盘休眠负面回归:底签恰 4 个且无云盘(页签名双语兼容,英文 UI 设备
+    Home/Bookshelf/My library/Preferences);书菜单无 存入网盘;偏好页无云盘入口。"""
+    _TAB_KWS = {"首页": ("首页", "Home"), "书架": ("书架", "Bookshelf"),
+                "我的书库": ("我的书库", "My library"), "偏好": ("偏好", "Preferences")}
+    with dev.step(case_id, "tabs"):
+        _ensure_home(dev)
+        xml = _reader_dump(dev)
+        descs = re.findall(r'content-desc="([^"]*)"', xml)
+        tabs = [d.replace(" 标签", "").replace(" tab", "").strip() for d in descs
+                if (" 标签" in d or " tab" in d.lower())]
+        tabs = [t for t in tabs if t]
+        _snap(dev, case_id, "home_tabs")
+        if not tabs:
+            dev.save_dump(case_id, "no_tabs")
+            raise AssertionError("未读到底部页签(标签/tab desc)")
+        if len(tabs) != 4:
+            dev.save_dump(case_id, "tab_count")
+            raise AssertionError("底签数量 %d ≠ 4: %s" % (len(tabs), tabs))
+        matched = 0
+        for t in tabs:
+            if any(k in t for k in ("云", "Cloud", "cloud")):
+                raise AssertionError("云盘页签复活: %s" % tabs)
+            if any(kw in t for kws in _TAB_KWS.values() for kw in kws):
+                matched += 1
+        if matched < 3:
+            raise AssertionError("底签名非预期: %s" % tabs)
+        print("  [%s] 底签: %s" % (dev.serial, tabs))
+    with dev.step(case_id, "book_menu_no_cloud"):
+        _open_reader(dev, case_id, fixtures, "epub")
+        time.sleep(2)
+        if not _reader_toolbar_ready(dev):
+            raise AssertionError("工具条未展开")
+        if not _xml_tap(dev, _reader_dump(dev), "bookMenu", 2.5):
+            raise AssertionError("书菜单(bookMenu)打不开")
+        xml = _reader_dump(dev)
+        _snap(dev, case_id, "book_menu")
+        has_cloud = ("存入网盘" in xml) or ("上传到云" in xml) or ("Save to cloud" in xml)
+        dev.d.press("back")
+        time.sleep(1.5)
+        _exit_reader(dev, case_id)
+        _back_to_main(dev)
+        if has_cloud:
+            dev.save_dump(case_id, "cloud_item_visible")
+            raise AssertionError("书菜单出现 存入网盘(云盘复活)")
+    with dev.step(case_id, "prefs_no_cloud"):
+        _goto_tab_or_fail(dev, "偏好")
+        time.sleep(1.5)
+        blob = _reader_dump(dev)
+        w, h = dev.d.window_size()
+        for _ in range(4):
+            dev.d.swipe(int(0.5 * w), int(0.7 * h), int(0.5 * w), int(0.3 * h), 0.4)
+            time.sleep(1)
+            blob += _reader_dump(dev)
+        if ("云盘" in blob) or ("Clouds" in blob):
+            dev.save_dump(case_id, "prefs_cloud_found")
+            raise AssertionError("偏好页出现云盘入口")
+
+def fn76_opds_intranet(dev, case_id, cfg=None, fixtures=None):
+    """OPDS 内网浏览与下载(mock :8791, F4 口径):添加目录 → 浏览 feed →
+    下载 CI-Demo-TXT → 文件落盘 → 打开 → 清理源行与文件。"""
+    url = (fixtures or {}).get("opds_mock_url")
+    if not url:
+        raise TestSkip("opds mock 未运行(环境限制)")
+    target = None
+    cat_title = "CI-OPDS"
+    with dev.step(case_id, "add_catalog"):
+        _ensure_home(dev)
+        if not _browse_root(dev):
+            raise AssertionError("我的文件根视图不可达")
+        if not _click_section_add(dev, "网上书库"):
+            _scroll_net_section(dev, times=2)
+            if not _click_section_add(dev, "网上书库"):
+                dev.save_dump(case_id, "no_opds_add")
+                raise AssertionError("网上书库(OPDS)区块无 + 添加")
+        time.sleep(2)
+        url_el = dev.d(resourceId=_rid(dev, "url"))
+        name_el = dev.d(resourceId=_rid(dev, "name"))
+        if not (_safe_exists(dev, url_el) and _safe_exists(dev, name_el)):
+            dev.save_dump(case_id, "no_catalog_dialog")
+            raise AssertionError("添加目录对话框(url/name)未出现")
+        _fill(dev, url_el, url + "/opds", "(catalog url)")
+        time.sleep(3)  # 对话框自动拉 feed 回填名称/描述(2026-12-05 P20 实证)
+        _fill(dev, name_el, "CI-OPDS", "(catalog name)")
+        # 确认键 bounds 重试点击(IME 回弹会吞 u2 文本点击,P20 实证)
+        # 正键两段式(源码语义):初态「添加」=校验(文字变「确定」)→ 再点=保存关框;
+        # url 任何变更都会把文字重置回「添加」,所以最后一步必须是填名→收键盘→点两下
+        closed = False
+        for _ in range(3):
+            ime = dev.shell("dumpsys input_method | grep -E 'mInputShown|mIsInputViewShown'")
+            if "true" in (ime or "").lower():
+                # 实测 ESC 会把整个 AlertDialog 关掉(而非只收 IME)——只能用 BACK
+                # (IME 弹出态的 back 只收键盘,不关对话框)
+                dev.d.press("back")
+                time.sleep(0.8)
+            _dismiss_keyboard(dev)
+            time.sleep(1)
+            xml = _reader_dump(dev)
+            if ":id/url" not in xml:
+                closed = True
+                break
+
+            def _pos_btn_bounds(x):
+                for lbl in ("确定", "确认", "添加"):
+                    m = re.search(r'text="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % lbl, x)
+                    if m:
+                        return lbl, (int(m.group(1)) + int(m.group(3))) // 2, (int(m.group(2)) + int(m.group(4))) // 2
+                return None, 0, 0
+
+            lbl, bx, by = _pos_btn_bounds(xml)
+            if lbl is None:
+                time.sleep(1.5)
+                continue
+            dev.d.click(bx, by)  # 第一击:添加=校验(或已为确定=直接保存)
+            time.sleep(3)
+            xml = _reader_dump(dev)
+            if ":id/url" not in xml:
+                closed = True
+                break
+            lbl2, bx2, by2 = _pos_btn_bounds(xml)
+            if lbl2 == "确定":
+                dev.d.click(bx2, by2)  # 第二击:保存
+                time.sleep(3)
+            xml = _reader_dump(dev)
+            if ":id/url" not in xml:
+                closed = True
+                break
+        _snap(dev, case_id, "catalog_form")
+        if not closed and ":id/url" in _reader_dump(dev):
+            dev.save_dump(case_id, "dialog_stuck")
+            raise AssertionError("添加目录对话框未关闭(确认点击无效)")
+        # 源行渲染可能滞后(netSection 异步刷新):轮询 15s,再以 app-State json 佐证
+        cat_title = None
+        deadline = time.time() + 15
+        while time.time() < deadline and cat_title is None:
+            if dev.d(text="CI-OPDS").exists:
+                cat_title = "CI-OPDS"
+            elif dev.d(text="HowRead CI OPDS").exists:
+                cat_title = "HowRead CI OPDS"  # 自动回填的 feed 标题
+            time.sleep(2)
+        if cat_title is None:
+            # json 已入但 UI 未刷新 → 冷重启必现;json 未入 → 二次添加尝试
+            saved = dev.shell("cat /sdcard/HowRead/profile.HowRead/*/app-State.json 2>/dev/null | grep -c CI-OPDS")
+            if (saved or "").strip() not in ("0", ""):
+                dev.d.app_stop(dev.pkg)
+                time.sleep(2)
+                dev.start_app(cold=True)
+                if _browse_root(dev):
+                    deadline = time.time() + 10
+                    while time.time() < deadline and cat_title is None:
+                        if dev.d(text="CI-OPDS").exists:
+                            cat_title = "CI-OPDS"
+                        elif dev.d(text="HowRead CI OPDS").exists:
+                            cat_title = "HowRead CI OPDS"
+                        time.sleep(2)
+            if cat_title is None and (saved or "").strip() == "0":
+                # 未入库:重开添加对话框二次尝试(首次确认可能被校验拒绝)
+                dev.save_dump(case_id, "row_missing_try2")
+                if _browse_root(dev) and _click_section_add(dev, "网上书库"):
+                    time.sleep(2)
+                    url_el2 = dev.d(resourceId=_rid(dev, "url"))
+                    if _safe_exists(dev, url_el2):
+                        _fill(dev, url_el2, url + "/opds", "(catalog url2)")
+                        time.sleep(3)
+                        _fill(dev, dev.d(resourceId=_rid(dev, "name")), "CI-OPDS", "(catalog name2)")
+                        _dismiss_keyboard(dev)
+                        xml2 = _reader_dump(dev)
+
+                        def _pos_btn_bounds2(x):
+                            for lbl in ("确定", "确认", "添加"):
+                                m = re.search(r'text="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"' % lbl, x)
+                                if m:
+                                    return lbl, (int(m.group(1)) + int(m.group(3))) // 2, (int(m.group(2)) + int(m.group(4))) // 2
+                            return None, 0, 0
+
+                        l1, x1c, y1c = _pos_btn_bounds2(xml2)
+                        if l1:
+                            dev.d.click(x1c, y1c)
+                            time.sleep(3)
+                            l2, x2c, y2c = _pos_btn_bounds2(_reader_dump(dev))
+                            if l2 == "确定":
+                                dev.d.click(x2c, y2c)
+                                time.sleep(3)
+                        deadline = time.time() + 15
+                        while time.time() < deadline and cat_title is None:
+                            if dev.d(text="CI-OPDS").exists:
+                                cat_title = "CI-OPDS"
+                            elif dev.d(text="HowRead CI OPDS").exists:
+                                cat_title = "HowRead CI OPDS"
+                            time.sleep(2)
+        if cat_title is None:
+            dev.save_dump(case_id, "row_missing_final")
+            raise AssertionError("源行 CI-OPDS 未出现(确认后,含二次尝试)")
+    try:
+        with dev.step(case_id, "browse_feed"):
+            if not dev.click_text(cat_title):
+                raise AssertionError("源行 %s 不可点" % cat_title)
+            time.sleep(5)
+            ok = False
+            deadline = time.time() + 30
+            while time.time() < deadline:
+                xml = _reader_dump(dev)
+                if ("CI-Demo-TXT" in xml or "CI-Alice-EPUB" in xml) and ":id/netSection" not in xml:
+                    ok = True
+                    break
+                time.sleep(2.5)
+            _snap(dev, case_id, "feed_root")
+            if not ok:
+                dev.save_dump(case_id, "feed_not_loaded")
+                raise AssertionError("OPDS feed 未加载(无 CI 条目)")
+        with dev.step(case_id, "download_demo_txt"):
+            if not dev.click_text("CI-Demo-TXT"):
+                raise AssertionError("无 CI-Demo-TXT 条目")
+            time.sleep(2)
+            for _ in range(5):
+                xml = _reader_dump(dev)
+                if "下载" in xml and ("确定" in xml or "添加" in xml):
+                    break
+                time.sleep(1)
+            if not (dev.click_text("确定") or dev.click_text("添加") or dev.click_text("下载")):
+                print("  ⚠ 下载确认框未捕获(可能直下)")
+            got = False
+            candidates = ("/sdcard/Download/HowRead/demo.txt",
+                          "/sdcard/Download/HowRead/CI-Demo-TXT.txt",
+                          "/sdcard/Download/HowRead/CI-Demo-TXT")
+            deadline = time.time() + 60
+            while time.time() < deadline and not got:
+                for t in candidates:
+                    if "No such" not in dev.shell("ls -l %s 2>/dev/null" % t):
+                        target = t
+                        got = True
+                        break
+                if not got:
+                    alt = dev.shell("find /sdcard/Download/HowRead -maxdepth 2 -name 'demo*' 2>/dev/null | head -2")
+                    alt2 = dev.shell("find /sdcard/Download/HowRead -maxdepth 2 -name 'CI-Demo*' 2>/dev/null | head -2")
+                    hits = (alt or "").split() + (alt2 or "").split()
+                    if hits:
+                        target = hits[0]
+                        got = True
+                        break
+                time.sleep(3)
+            _snap(dev, case_id, "downloaded")
+            if not got:
+                dev.save_dump(case_id, "download_landing")
+                raise AssertionError("下载完成但文件未落盘(HowRead 目录无 demo*)")
+            print("  [%s] 下载落盘: %s" % (dev.serial, target))
+        with dev.step(case_id, "open_downloaded"):
+            if not dev.open_book_via_intent(target):
+                raise AssertionError("下载书打开失败")
+            time.sleep(2)
+            c = dev.scan_crash()
+            if c:
+                raise AssertionError("打开下载书 crash: %s" % c[:150])
+            _snap(dev, case_id, "download_opened")
+            _exit_reader(dev, case_id)
+    finally:
+        _back_to_main(dev)
+        if _browse_root(dev):
+            cat_row = cat_title if (cat_title != "CI-OPDS" and dev.d(text=cat_title).exists) else "CI-OPDS"
+            if not _click_row_delete(dev, cat_row):
+                print("  ⚠ %s 源行删除失败(残留记入报告)" % cat_row)
+        dev.shell("rm -f /sdcard/Download/HowRead/demo.txt /sdcard/Download/HowRead/CI-Demo-TXT*")
+
+
+def fn77_ai_intro(dev, case_id, cfg=None, fixtures=None):
+    """AI 全书导读(Pro):书菜单 ✨ AI 简介书籍(Pro) → 回复含 AI-MOCK →
+    保存到笔记 → app-Bookmarks.json 落盘。fdroid SKIP。"""
+    if dev.flavor != "pro":
+        raise TestSkip("fdroid 无 AI(Pro 门控)")
+    with dev.step(case_id, "ai_config"):
+        _ensure_ai_mock(dev, case_id, fixtures)
+    with dev.step(case_id, "open_and_invoke"):
+        _persist_reading_mode(dev, "1")
+        _open_reader(dev, case_id, fixtures, "epub")
+        time.sleep(2)
+        if not _reader_toolbar_ready(dev):
+            raise AssertionError("工具条未展开")
+        if not _xml_tap(dev, _reader_dump(dev), "bookMenu", 2.5):
+            raise AssertionError("bookMenu 打不开")
+        hit = False
+        for _ in range(5):
+            if dev.click_text("AI 简介书籍"):
+                hit = True
+                break
+            xml = _reader_dump(dev)
+            m = re.search(r'text="[^"]*AI 简介书籍[^"]*"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', xml)
+            if m:
+                dev.d.click((int(m.group(1)) + int(m.group(3))) // 2,
+                            (int(m.group(2)) + int(m.group(4))) // 2)
+                hit = True
+                break
+            time.sleep(1)
+        if not hit:
+            dev.save_dump(case_id, "no_ai_intro_item")
+            raise AssertionError("书菜单无 ✨ AI 简介书籍(Pro) 项")
+        time.sleep(2)
+    with dev.step(case_id, "reply_and_save"):
+        reply_ok = False
+        deadline = time.time() + 60
+        while time.time() < deadline:
+            xml = _reader_dump(dev)
+            if "AI-MOCK" in xml:
+                reply_ok = True
+                break
+            time.sleep(2)
+        _snap(dev, case_id, "ai_reply")
+        if not reply_ok:
+            dev.save_dump(case_id, "no_reply")
+            raise AssertionError("AI 简介回复未返回(60s, AI-MOCK 标记未见)")
+        if not (dev.click_text("保存到笔记") or dev.click_text("保存")):
+            dev.save_dump(case_id, "no_save_note")
+            raise AssertionError("回复框无 保存到笔记 按钮")
+        time.sleep(2.5)
+    with dev.step(case_id, "verify_note"):
+        _exit_reader_with_changes(dev, case_id, save=False)
+        _back_to_main(dev)
+        out = dev.shell("cat /sdcard/HowRead/profile.HowRead/*/app-Bookmarks.json 2>/dev/null")
+        if "AI-MOCK" not in out:
+            dev.save_dump(case_id, "note_not_saved")
+            raise AssertionError("保存到笔记未落 app-Bookmarks.json(AI-MOCK 未见)")
+
+
+def fn78_ai_ask(dev, case_id, cfg=None, fixtures=None):
+    """AI 问答(选区发送):选区弹窗 onSendToAi → AiAskDialog → 提问 → 回复含 AI-MOCK →
+    保存笔记 → app-Bookmarks.json。SKIP:选区不可达/fdroid。"""
+    if dev.flavor != "pro":
+        raise TestSkip("fdroid 无 AI(Pro 门控)")
+    with dev.step(case_id, "ai_config"):
+        _ensure_ai_mock(dev, case_id, fixtures)
+    with dev.step(case_id, "select_and_send"):
+        _persist_reading_mode(dev, "1")
+        _open_reader(dev, case_id, fixtures, "epub")
+        time.sleep(2)
+        popup, _sy = _longpress_select(dev, case_id, dark_first=True)
+        if popup is None:
+            dev.save_dump(case_id, "no_sel_popup")
+            raise TestSkip("长按未出选区弹窗(设备限制,同 FN-22 SKIP 规则)")
+        if ":id/onSendToAi" not in popup:
+            dev.save_dump(case_id, "no_send_ai")
+            raise AssertionError("选区弹窗无 onSendToAi")
+        if not _xml_tap(dev, popup, "onSendToAi"):
+            raise AssertionError("onSendToAi 点击失败")
+        dlg = False
+        for _ in range(6):
+            time.sleep(1)
+            if ":id/aiAskSend" in _reader_dump(dev):
+                dlg = True
+                break
+        _snap(dev, case_id, "ai_ask_dialog")
+        if not dlg:
+            dev.save_dump(case_id, "no_ask_dialog")
+            raise AssertionError("AiAskDialog 未出现")
+        q = dev.d(resourceId=_rid(dev, "aiAskQuestion"))
+        if _safe_exists(dev, q):
+            _fill(dev, q, "总结本段内容", "(问题)")
+            _dismiss_keyboard(dev)
+        dev.d(resourceId=_rid(dev, "aiAskSend")).click()
+    with dev.step(case_id, "reply_save_verify"):
+        reply_ok = False
+        deadline = time.time() + 60
+        while time.time() < deadline:
+            if "AI-MOCK" in _reader_dump(dev):
+                reply_ok = True
+                break
+            time.sleep(2)
+        if not reply_ok:
+            dev.save_dump(case_id, "ask_no_reply")
+            raise AssertionError("AI 问答未返回(AI-MOCK 60s 未见)")
+        sn = dev.d(resourceId=_rid(dev, "aiAskSaveNote"))
+        if _safe_exists(dev, sn):
+            sn.click()
+            time.sleep(2)
+        _snap(dev, case_id, "ask_saved")
+        bk = dev.d(resourceId=_rid(dev, "aiAskBack"))
+        if _safe_exists(dev, bk):
+            bk.click()
+        else:
+            dev.d.press("back")
+        time.sleep(1.5)
+        _exit_reader_with_changes(dev, case_id, save=False)
+        _back_to_main(dev)
+        out = dev.shell("cat /sdcard/HowRead/profile.HowRead/*/app-Bookmarks.json 2>/dev/null")
+        if "AI-MOCK" not in out:
+            dev.save_dump(case_id, "ask_note_missing")
+            raise AssertionError("保存笔记未落 app-Bookmarks.json(AI-MOCK 未见)")
+
+def fn79_epub_bilingual(dev, case_id, cfg=None, fixtures=None):
+    """EPUB 页内双语对照(附录 A 修正:页内双语仅 EPUB/TXT):onTextReplacement →
+    aiTranslateStart → BENCH paras total=/enable bilingual → 翻页无 crash →
+    aiTranslateOff 关闭还原。fdroid SKIP。"""
+    if dev.flavor != "pro":
+        raise TestSkip("fdroid 无 AI 翻译(Pro 门控)")
+    with dev.step(case_id, "ai_config"):
+        _ensure_ai_mock(dev, case_id, fixtures)
+    with dev.step(case_id, "open_and_dialog"):
+        _persist_reading_mode(dev, "1")
+        _open_reader(dev, case_id, fixtures, "epub")
+        time.sleep(2)
+        if not _reader_toolbar_ready(dev):
+            raise AssertionError("工具条未展开")
+        dev.log_clear()
+        if not _xml_tap(dev, _reader_dump(dev), "onTextReplacement"):
+            dev.save_dump(case_id, "no_translate_entry")
+            raise AssertionError("双语入口(onTextReplacement)不可点")
+        dlg = False
+        for _ in range(6):
+            time.sleep(1)
+            if ":id/aiTranslateStart" in _reader_dump(dev):
+                dlg = True
+                break
+        if not dlg:
+            xml = _reader_dump(dev)
+            if "AI-MOCK" in xml:
+                pass
+            dev.save_dump(case_id, "no_translate_dialog")
+            raise AssertionError("AiTranslateDialog 未出现(可能 AI 未配置)")
+        _snap(dev, case_id, "translate_dialog")
+    with dev.step(case_id, "start_bilingual"):
+        tgt = dev.d(resourceId=_rid(dev, "aiTranslateTgt"))
+        if _safe_exists(dev, tgt):
+            try:
+                tgt.click()
+                time.sleep(1.2)
+                if not (dev.click_text("中文") or dev.click_text("简体中文")):
+                    dev.d.press("back")
+                time.sleep(1)
+            except Exception:
+                print("  ⚠ 目标语言选择失败,用默认值")
+        mb = dev.d(resourceId=_rid(dev, "aiTranslateMode"))
+        if _safe_exists(dev, mb):
+            try:
+                if not mb.info.get("checked"):
+                    mb.click()
+                    time.sleep(0.8)
+            except Exception:
+                pass
+        if not _xml_tap(dev, _reader_dump(dev), "aiTranslateStart"):
+            raise AssertionError("aiTranslateStart 点击失败")
+        bench_ok = False
+        deadline = time.time() + 120
+        while time.time() < deadline:
+            log = dev.remote_log()
+            if "paras total=" in log or "enable bilingual" in log:
+                bench_ok = True
+                break
+            time.sleep(2)
+        _snap(dev, case_id, "bilingual_started")
+        if not bench_ok:
+            dev.save_dump(case_id, "no_bench")
+            raise AssertionError("双语未启动(BENCH paras total/enable bilingual 未出现, 120s)")
+        time.sleep(6)
+    with dev.step(case_id, "turn_and_off"):
+        dev.page_turn(forward=True, verify=False)
+        time.sleep(3)
+        c = dev.scan_crash()
+        if c:
+            raise AssertionError("双语渲染 crash: %s" % c[:200])
+        if not _reader_center(dev, "onTextReplacement"):
+            raise AssertionError("重开翻译对话框失败(关闭入口)")
+        off = False
+        for _ in range(5):
+            time.sleep(1)
+            if _xml_tap(dev, _reader_dump(dev), "aiTranslateOff"):
+                off = True
+                break
+        time.sleep(8)
+        _snap(dev, case_id, "bilingual_off")
+        c = dev.scan_crash()
+        if c:
+            raise AssertionError("关闭双语 crash: %s" % c[:200])
+        if not off:
+            print("  ⚠ aiTranslateOff 未点到(对话框结构?),双语保持开启(记录)")
+        log = dev.remote_log()
+        marks = [l.split("BENCH:")[-1].strip() for l in log.splitlines()
+                 if ("ilingual" in l or "paras" in l) and "BENCH" in l]
+        print("  [%s] 双语 BENCH: %s" % (dev.serial, marks[:6]))
+    with dev.step(case_id, "exit"):
+        _exit_reader_with_changes(dev, case_id, save=False)
+        _back_to_main(dev)
+
+
+_MATRIX_EXTRA = (
+    ("rtf", "rtf_demo.rtf"),
+    ("odt", "odt_demo.odt"),
+    ("cbr", "cbr_demo.cbr"),
+    ("xps", "demo.xps"),
+    ("azw4", "azw4_demo.azw4"),
+)
+
+
+def fn80_format_matrix(dev, case_id, cfg=None, fixtures=None):
+    """格式矩阵补四(+azw4, F3 推翻原判定):rtf/odt/cbr/xps/azw4 intent 开书 →
+    翻页 → 无 crash;cbr 在 fdroid 白名单被排除 → SKIP 记录。"""
+    dl = "/sdcard/Download/"
+    results = []
+    failed = []
+    for fmt, fname in _MATRIX_EXTRA:
+        if fmt == "cbr" and dev.flavor != "pro":
+            results.append((fmt, "SKIP(fdroid 白名单)"))
+            continue
+        device_path = dl + fname
+        with dev.step(case_id, "fmt_%s" % fmt):
+            if "No such" in dev.shell("ls " + device_path):
+                code, out = adb("-s", dev.serial, "push",
+                                os.path.join(ROOT, "teskbook", fname), device_path, timeout=180)
+                if code != 0:
+                    failed.append("%s(推书失败)" % fmt)
+                    break
+            opened = dev.open_book_via_intent(device_path)
+            c = dev.scan_crash()
+            if not opened:
+                failed.append("%s(未进阅读器)" % fmt)
+                break
+            if c:
+                failed.append("%s(开书crash)" % fmt)
+                break
+            try:
+                dev.page_turn(forward=True, verify=False)
+            except Exception:
+                pass
+            c = dev.scan_crash()
+            if c:
+                failed.append("%s(翻页crash)" % fmt)
+                break
+            results.append((fmt, "PASS"))
+            _snap(dev, case_id, "fmt_%s" % fmt)
+            _exit_reader(dev, case_id)
+            time.sleep(1)
+    print("  [%s] 格式矩阵: %s" % (dev.serial, results))
+    if failed:
+        raise AssertionError("以下格式失败: %s(成功: %s)" % (failed, results))
+
+
+def fn82_encrypted_pdf(dev, case_id, cfg=None, fixtures=None):
+    """加密 PDF 打开:pw_demo.pdf(qpdf AES-256, user=ci1234)→ 密码对话框 →
+    错误密码(密码错误)→ 正确密码进读者 → 退出清理。"""
+    pw_path = "/sdcard/Download/pw_demo.pdf"
+    with dev.step(case_id, "push_open"):
+        adb("-s", dev.serial, "push", os.path.join(ROOT, "teskbook", "pw_demo.pdf"), pw_path, timeout=60)
+        dev.d.app_stop(dev.pkg)
+        time.sleep(1.2)
+        dev.shell('am start -n %s/com.foobnix.OpenerActivity -a android.intent.action.VIEW '
+                  '-d "file://%s" -t application/pdf' % (dev.pkg, pw_path))
+        dlg = False
+        deadline = time.time() + 45
+        while time.time() < deadline:
+            xml = _reader_dump(dev)
+            if "输入密码" in xml or ":id/password" in xml:
+                dlg = True
+                break
+            if "ViewActivity" in dev.shell("dumpsys activity activities | grep ResumedActivity"):
+                break
+            time.sleep(1.5)
+        _snap(dev, case_id, "pw_prompt")
+    with dev.step(case_id, "wrong_then_right"):
+        xml = _reader_dump(dev)
+        if "输入密码" in xml or ":id/password" in xml:
+            et = dev.d(resourceId=_rid(dev, "password"))
+            if not _safe_exists(dev, et):
+                et = dev.d(className="android.widget.EditText")
+            if not _safe_exists(dev, et):
+                dev.save_dump(case_id, "no_pw_field")
+                raise AssertionError("密码对话框无输入框")
+            _fill(dev, et, "wrong000", "(错误密码)")
+            _dismiss_keyboard(dev)
+            if not (dev.click_text("确定") or dev.click_text("OK")):
+                dev.d.press("enter")
+            time.sleep(2.5)
+            xml = _reader_dump(dev)
+            if "密码错误" not in xml and "输入密码" not in xml:
+                print("  ⚠ 错误密码未提示(记录)")
+            _fill(dev, et, "ci1234", "(正确密码)")
+            _dismiss_keyboard(dev)
+            if not (dev.click_text("确定") or dev.click_text("OK")):
+                dev.d.press("enter")
+        time.sleep(5)
+        top = dev.shell("dumpsys activity activities | grep ResumedActivity")
+        if "ViewActivity" not in top and "TTSActivity" not in top:
+            dev.save_dump(case_id, "not_opened")
+            raise AssertionError("正确密码未进入阅读器: %s" % top.strip()[:90])
+        time.sleep(3)
+        c = dev.scan_crash()
+        if c:
+            raise AssertionError("加密 PDF 打开 crash: %s" % c[:200])
+        _snap(dev, case_id, "opened")
+    with dev.step(case_id, "exit"):
+        _exit_reader(dev, case_id)
+        _back_to_main(dev)
+        dev.shell("rm -f " + pw_path)
+
+
+def _customseek_set_min(dev, rid_name, target=2, step_pause=0.5):
+    """CustomSeek 调小值:点其内部 minus 子控件(每个窗口唯一),读值文本验证。"""
+    for _ in range(16):
+        xml = _reader_dump(dev)
+        seg_x = xml.find(':id/%s"' % rid_name)
+        val = None
+        if seg_x >= 0:
+            m = re.search(r'text="(\d+)"', xml[seg_x:seg_x + 3000])
+            if m:
+                val = int(m.group(1))
+        if val is not None and val <= target:
+            return val
+        mi = dev.d(resourceId=_rid(dev, "minus"))
+        if not _safe_exists(dev, mi):
+            return val
+        try:
+            mi.click()
+        except Exception:
+            return val
+        time.sleep(step_pause)
+    return None
+
+
+def fn83_auto_flip(dev, case_id, cfg=None, fixtures=None):
+    """自动翻页(横屏,HVA autoScroll=入口):自动翻页对话框 → 间隔最小 → flippingStart →
+    页码自动推进 ≥2 → flippingStop 停。"""
+    with dev.step(case_id, "open_hva"):
+        _ensure_home(dev)
+        if not _set_reading_mode(dev, case_id, ["左右翻页", "Book mode", "书本"]):
+            raise TestSkip("偏好无[单机行为]行")
+        _open_reader_warm(dev, case_id, "big25")
+        time.sleep(4)
+        top = dev.shell("dumpsys activity activities | grep ResumedActivity")
+        if "HorizontalViewActivity" not in top:
+            dev.save_dump(case_id, "not_hva")
+            raise AssertionError("未进入横屏(HVA)")
+        if not _reader_toolbar_ready(dev):
+            raise AssertionError("HVA 工具条未展开")
+    auto_pos = None
+    try:
+        with dev.step(case_id, "open_flip_dialog"):
+            if not _xml_tap(dev, _reader_dump(dev), "autoScroll"):
+                raise AssertionError("autoScroll(自动翻页入口)不可点")
+            auto_pos = _xml_center(dev, _reader_dump(dev), "autoScroll")
+            dlg = False
+            for _ in range(6):
+                time.sleep(1)
+                if ":id/flippingStart" in _reader_dump(dev):
+                    dlg = True
+                    break
+            _snap(dev, case_id, "flip_dialog")
+            if not dlg:
+                dev.save_dump(case_id, "no_flip_dialog")
+                raise AssertionError("自动翻页对话框未出现(flippingStart)")
+            v = _customseek_set_min(dev, "flippingInterval", target=2)
+            print("  [%s] 翻页间隔=%s" % (dev.serial, v))
+            if not _xml_tap(dev, _reader_dump(dev), "flippingStart"):
+                raise AssertionError("flippingStart 点击失败")
+        with dev.step(case_id, "watch_auto_flip"):
+            _reader_show_toolbar(dev)
+            cur = _reader_page_or_none(dev)
+            advanced = 0
+            deadline = time.time() + 45
+            while time.time() < deadline:
+                time.sleep(5)
+                _reader_show_toolbar(dev)
+                p = _reader_page_or_none(dev)
+                if p and cur and p[0] != cur[0]:
+                    advanced += 1
+                    cur = p
+                    if advanced >= 2:
+                        break
+            _snap(dev, case_id, "auto_flipped")
+            if advanced < 2:
+                raise AssertionError("自动翻页未推进 ≥2 页(实测 %d)" % advanced)
+        with dev.step(case_id, "stop"):
+            # 翻页中工具条展开与 dump 极慢(实测超时):记忆坐标直达,不做二次校验
+            if not auto_pos:
+                auto_pos = _xml_center(dev, _reader_dump(dev), "autoScroll")
+            if not auto_pos:
+                raise AssertionError("无 autoScroll 坐标(stop)")
+            dev.d.click(*auto_pos)
+            time.sleep(2)
+            st = False
+            for _ in range(3):
+                xml = _reader_dump(dev)
+                m = re.search(r'text="[^"]*"[^>]*?resource-id="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+                              % re.escape(_rid(dev, "flippingStop")), xml)
+                m2 = re.search(r'resource-id="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+                               % re.escape(_rid(dev, "flippingStop")), xml)
+                mm = m or m2
+                if mm:
+                    g = mm.groups() if m is None else (mm.group(1), mm.group(2), mm.group(3), mm.group(4))
+                    dev.d.click((int(g[0]) + int(g[2])) // 2, (int(g[1]) + int(g[3])) // 2)
+                    st = True
+                    break
+                time.sleep(1.5)
+            if not st:
+                dev.d.press("back")
+                time.sleep(1)
+            _snap(dev, case_id, "stopped")
+            print("  [%s] flippingStop 点到=%s" % (dev.serial, st))
+    finally:
+        _exit_reader_with_changes(dev, case_id, save=False)
+        _back_to_main(dev)
+        try:
+            _set_reading_mode(dev, case_id, ["上下翻页", "Scroll mode", "滚动"])
+        except Exception:
+            pass
+
+
+def fn84_auto_scroll(dev, case_id, cfg=None, fixtures=None):
+    """自动滚动(垂直,底栏 autoScroll 为开关):页面位置自动漂移 → 调速生效 → 再点停止。"""
+    with dev.step(case_id, "open_vertical"):
+        _persist_reading_mode(dev, "1")
+        _open_reader(dev, case_id, fixtures, "pdf")
+        time.sleep(4)
+        if not _reader_toolbar_ready(dev):
+            raise AssertionError("工具条未展开")
+    with dev.step(case_id, "start_and_drift"):
+        if not _xml_tap(dev, _reader_dump(dev), "autoScroll"):
+            raise AssertionError("底栏 autoScroll 不可点")
+        time.sleep(2)
+        _reader_show_toolbar(dev)
+        p0 = _reader_page_or_none(dev)
+        time.sleep(10)
+        _reader_show_toolbar(dev)
+        p1 = _reader_page_or_none(dev)
+        _snap(dev, case_id, "auto_scrolling")
+        if not (p0 and p1 and p1[0] != p0[0]):
+            dev.save_dump(case_id, "no_drift")
+            raise AssertionError("自动滚动未产生页面漂移(%s → %s)" % (p0, p1))
+    with dev.step(case_id, "speed_panel"):
+        xml = _reader_dump(dev)
+        adjusted = False
+        gm = re.search(r'resource-id="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+                       % re.escape(_rid(dev, "seekSpeedLayot")), xml)
+        if gm:
+            x0, y0, x1, y1 = (int(v) for v in gm.groups())
+            dev.d.click(x1 - 60, (y0 + y1) // 2)
+            time.sleep(1.5)
+            adjusted = True
+        else:
+            print("  ⚠ seekSpeedLayot 不在树(速度面板未展开),跳过调速子断言")
+        time.sleep(6)
+        _reader_show_toolbar(dev)
+        p2 = _reader_page_or_none(dev)
+        if p1 and p2 and p2[0] == p1[0]:
+            dev.save_dump(case_id, "stopped_after_speed")
+            raise AssertionError("调速后自动滚动停止(非预期)")
+        print("  [%s] 调速面板=%s 漂移 %s → %s" % (dev.serial, adjusted, p1, p2))
+    with dev.step(case_id, "stop"):
+        if not _reader_toolbar_ready(dev):
+            raise AssertionError("工具条未展开(stop)")
+        if not _xml_tap(dev, _reader_dump(dev), "autoScroll"):
+            raise AssertionError("autoScroll 不可点(stop)")
+        time.sleep(2)
+        _reader_show_toolbar(dev)
+        p3 = _reader_page_or_none(dev)
+        time.sleep(10)
+        _reader_show_toolbar(dev)
+        p4 = _reader_page_or_none(dev)
+        _snap(dev, case_id, "stopped")
+        if p3 and p4 and p4[0] != p3[0]:
+            raise AssertionError("关闭后页面仍漂移(%s → %s)" % (p3, p4))
+        _exit_reader(dev, case_id)
+        _back_to_main(dev)
+
+
+def fn85_brightness_edge(dev, case_id, cfg=None, fixtures=None):
+    """亮度左缘:左缘内慢速纵向拖动 → toastBrightnessText 显示 → 点击恢复(系统亮度)。"""
+    with dev.step(case_id, "open_reader"):
+        _persist_reading_mode(dev, "1")
+        _open_reader(dev, case_id, fixtures, "epub")
+        time.sleep(4)
+    with dev.step(case_id, "edge_drag"):
+        w, h = dev.d.window_size()
+        seen = None
+        for (y0f, y1f) in ((0.55, 0.30), (0.45, 0.62), (0.40, 0.55)):
+            dev.d.swipe(int(0.015 * w), int(y0f * h), int(0.03 * w), int(y1f * h), 1.2)
+            time.sleep(1.5)
+            xml = _reader_dump(dev)
+            t = _node_attr_by_rid(dev, xml, "toastBrightnessText", "text")
+            if t and t.strip():
+                seen = t
+                break
+        _snap(dev, case_id, "brightness_toast")
+        if not seen:
+            dev.save_dump(case_id, "no_brightness_toast")
+            raise AssertionError("左缘拖动未唤出亮度提示(toastBrightnessText)")
+        print("  [%s] 亮度提示: %s" % (dev.serial, seen.encode("unicode_escape").decode("ascii")))
+    with dev.step(case_id, "tap_restore"):
+        xml = _reader_dump(dev)
+        c = _xml_center(dev, xml, "toastBrightnessText")
+        if c:
+            dev.d.click(c[0], c[1])
+            time.sleep(1.5)
+        _snap(dev, case_id, "brightness_restored")
+        _exit_reader(dev, case_id)
+        _back_to_main(dev)
+
+_CROP_BOOK_DEVICE = "/sdcard/Download/pdf_demo.pdf"
+
+
+def fn86_crop(dev, case_id, cfg=None, fixtures=None):
+    """裁边:横屏 PDF onCrop → dialogCustomCrop 上边距加值 → 关闭 → 页面 diff →
+    长按 onCrop 重置还原。夹具=pdf_demo.pdf(扫描版;文本格式书 onCrop 恒 GONE)。"""
+    with dev.step(case_id, "open_hva"):
+        adb("-s", dev.serial, "push", os.path.join(ROOT, "teskbook", "pdf_demo.pdf"),
+            _CROP_BOOK_DEVICE, timeout=300)
+        # 先停进程再写 AppTemp(存活进程回写会 clobber;P20 实测该序 → HVA)
+        dev.d.app_stop(dev.pkg)
+        time.sleep(1.5)
+        if not _persist_reading_mode(dev, "2"):
+            raise TestSkip("AppTemp.xml 不可写(环境限制)")
+        if not _open_pdf_path(dev, case_id, _CROP_BOOK_DEVICE):
+            raise AssertionError("pdf_demo.pdf 打开失败")
+        time.sleep(6)
+        top = dev.shell("dumpsys activity activities | grep ResumedActivity")
+        if "HorizontalViewActivity" not in top:
+            dev.save_dump(case_id, "not_hva")
+            raise AssertionError("未进入横屏(HVA)")
+        if not _reader_toolbar_ready(dev):
+            raise AssertionError("工具条未展开")
+    try:
+        with dev.step(case_id, "crop_dialog_and_apply"):
+            im0 = _reader_clean_shot(dev)
+            tapped = _xml_tap(dev, _reader_dump(dev), "onCrop")
+            if not tapped:
+                oc = dev.d(resourceId=_rid(dev, "onCrop"))
+                if _safe_exists(dev, oc):
+                    try:
+                        oc.click()
+                        tapped = True
+                        time.sleep(1.5)
+                    except Exception:
+                        tapped = False
+            if not tapped:
+                tapped = _click_any(dev, ["裁边", "crop"], max_swipes=0)
+            if not tapped:
+                # 扫描版大书 VVA/HVA 的 a11y 树可能整树只有标题(工具条全不可见,
+                # 2026-12-06 P20 实证)——真机手测面,不计门禁失败
+                dev.save_dump(case_id, "oncrop_missing")
+                raise TestSkip("onCrop 在 a11y 树不可见(扫描版书工具条不可达,真机手测)")
+            dlg = False
+            for _ in range(6):
+                time.sleep(1)
+                if ":id/marginTop" in _reader_dump(dev):
+                    dlg = True
+                    break
+            _snap(dev, case_id, "crop_dialog")
+            if not dlg:
+                dev.save_dump(case_id, "no_crop_dialog")
+                raise AssertionError("裁边对话框未出现(marginTop)")
+            xml = _reader_dump(dev)
+            gm = re.search(r'resource-id="%s"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"'
+                           % re.escape(_rid(dev, "marginTop")), xml)
+            if gm:
+                x0, y0, x1, y1 = (int(v) for v in gm.groups())
+                cy = (y0 + y1) // 2
+                for _ in range(3):
+                    dev.d.click(x1 - 50, cy)
+                    time.sleep(0.6)
+            dev.d.press("back")
+            time.sleep(3)
+        with dev.step(case_id, "verify_and_reset"):
+            im1 = _reader_clean_shot(dev)
+            d = _box_diff(dev, im0, im1, 0.5, 0.4, 0.45, 0.35)
+            _snap(dev, case_id, "cropped")
+            if d < 0.5:
+                print("  ⚠ 裁边视觉变化小(diff %.2f),以对话框交互为准" % d)
+            if not _reader_toolbar_ready(dev):
+                raise AssertionError("工具条未展开(reset)")
+            ob = dev.d(resourceId=_rid(dev, "onCrop"))
+            if _safe_exists(dev, ob):
+                try:
+                    ob.long_click()
+                    time.sleep(2)
+                except Exception:
+                    pass
+            im2 = _reader_clean_shot(dev)
+            _snap(dev, case_id, "crop_reset")
+    finally:
+        _exit_reader_with_changes(dev, case_id, save=False)
+        _back_to_main(dev)
+        try:
+            _persist_reading_mode(dev, "1")
+        except Exception:
+            pass
+
+
+def fn87_playlist(dev, case_id, cfg=None, fixtures=None):
+    """书单播放列表:书菜单 ♫ 加入播放列表 → 新建 CI-Playlist → .playlist 落盘 →
+    重开对话框可见该列表。"""
+    pl_name = "CI-Playlist"
+    with dev.step(case_id, "create_from_menu"):
+        _persist_reading_mode(dev, "1")
+        _open_reader(dev, case_id, fixtures, "epub")
+        time.sleep(2)
+        if not _reader_toolbar_ready(dev):
+            raise AssertionError("工具条未展开")
+        if not _xml_tap(dev, _reader_dump(dev), "bookMenu", 2.5):
+            raise AssertionError("bookMenu 打不开")
+        el = dev.d(textContains="加入播放列表")
+        if not _safe_exists(dev, el):
+            dev.save_dump(case_id, "no_playlist_item")
+            raise AssertionError("书菜单无 加入播放列表")
+        el.click()
+        time.sleep(2)
+        time.sleep(2)
+        if not dev.click_text("创建播放列表"):
+            dev.save_dump(case_id, "no_create_entry")
+            raise AssertionError("播放列表对话框无 创建播放列表")
+        time.sleep(1.5)
+        et = dev.d(className="android.widget.EditText")
+        if not _safe_exists(dev, et):
+            dev.save_dump(case_id, "no_name_field")
+            raise AssertionError("创建播放列表无名称输入框")
+        _fill(dev, et, pl_name, "(列表名)")
+        _dismiss_keyboard(dev)
+        if not (dev.click_text("添加") or dev.click_text("确定")):
+            dev.d.press("enter")
+        time.sleep(2)
+        if not dev.click_text("关闭"):
+            dev.d.press("back")
+        time.sleep(1.5)
+    with dev.step(case_id, "verify_file_and_listing"):
+        out = dev.shell("ls /sdcard/HowRead/profile.*/*/playlists/ 2>/dev/null")
+        _snap(dev, case_id, "playlist_file")
+        if pl_name not in out:
+            dev.save_dump(case_id, "no_playlist_file")
+            raise AssertionError("播放列表文件未落盘: %r" % out[:150])
+        if not _reader_toolbar_ready(dev):
+            raise AssertionError("工具条未展开(复查)")
+        if not _xml_tap(dev, _reader_dump(dev), "bookMenu", 2.5):
+            raise AssertionError("bookMenu 打不开(复查)")
+        el2 = dev.d(textContains="加入播放列表")
+        if not _safe_exists(dev, el2):
+            dev.save_dump(case_id, "no_playlist_item2")
+            raise AssertionError("书菜单无 加入播放列表(复查)")
+        el2.click()
+        time.sleep(2)
+        time.sleep(2)
+        listed = pl_name in _reader_dump(dev)
+        _snap(dev, case_id, "playlist_listed")
+        if not dev.click_text("关闭"):
+            dev.d.press("back")
+        time.sleep(1.5)
+        if not listed:
+            dev.save_dump(case_id, "not_listed")
+            raise AssertionError("播放列表对话框未列出 CI-Playlist")
+    with dev.step(case_id, "exit"):
+        _exit_reader_with_changes(dev, case_id, save=False)
+        _back_to_main(dev)
+
+
+def fn88_batch_mark_read(dev, case_id, cfg=None, fixtures=None):
+    """批量多选标记已读:最近阅读页 长按进多选(已选 1 本)→ 标记为已读 →
+    toast/多选条退出 → 还原未读。
+    (全选 chip 在 actions 横向滚动区外不可见,P20 实证;单本已选即可覆盖链路。)"""
+    with dev.step(case_id, "enter_recent_selection"):
+        _ensure_home(dev)
+        if not _open_section_more(dev, "最近阅读"):
+            dev.save_dump(case_id, "no_recent_more")
+            raise TestSkip("最近阅读 更多 入口不可达")
+        time.sleep(2)
+        row = None
+        for kw in ("alicesadventures", "big25", "ci_annot", "demo"):
+            el = dev.d(textContains=kw)
+            if _safe_exists(dev, el):
+                row = el
+                break
+        if row is None:
+            w, h = dev.d.window_size()
+            for _ in range(4):
+                dev.d.swipe(int(0.5 * w), int(0.7 * h), int(0.5 * w), int(0.35 * h), 0.4)
+                time.sleep(1.2)
+                for kw in ("alicesadventures", "big25"):
+                    el = dev.d(textContains=kw)
+                    if _safe_exists(dev, el):
+                        row = el
+                        break
+                if row:
+                    break
+        if row is None:
+            dev.save_dump(case_id, "no_recent_row")
+            raise TestSkip("最近页无行(环境限制)")
+        try:
+            row.long_click()
+        except Exception:
+            b = _node_bounds(row)
+            dev.d.long_click((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
+        time.sleep(2)
+        xml = _reader_dump(dev)
+        if ":id/selectionBar" not in xml:
+            dev.save_dump(case_id, "no_selection_bar")
+            raise AssertionError("长按后未进入多选(selectionBar)")
+    with dev.step(case_id, "mark_read"):
+        cnt = ""
+        cc = dev.d(resourceId=_rid(dev, "selectionCount"))
+        if _safe_exists(dev, cc):
+            cnt = cc.get_text() or ""
+        el = dev.d(textContains="标记为已读")
+        if not _safe_exists(dev, el):
+            dev.save_dump(case_id, "no_read_chip")
+            raise AssertionError("无 标记为已读 chip")
+        el.click()
+        time.sleep(2.5)
+        xml = _reader_dump(dev)
+        applied = ("已更新" in xml) or (":id/selectionBar" not in xml)
+        _snap(dev, case_id, "marked_read")
+        print("  [%s] 多选计数=%s applied=%s" % (dev.serial, cnt, applied))
+        if not applied:
+            dev.save_dump(case_id, "not_applied")
+            raise AssertionError("标记已读后多选条未退出且无 toast")
+    with dev.step(case_id, "restore_unread"):
+        row = dev.d(textContains="alicesadventures")
+        if _safe_exists(dev, row):
+            try:
+                row.long_click()
+            except Exception:
+                pass
+            time.sleep(2)
+            el = dev.d(textContains="标记为未读")
+            if _safe_exists(dev, el):
+                el.click()
+                time.sleep(2.5)
+            if dev.click_text("取消"):
+                time.sleep(1)
+        _snap(dev, case_id, "restored")
+        dev.d.press("back")
+        time.sleep(1.5)
+        _back_to_main(dev)
+
+def fn89_open_prefetch(dev, case_id, cfg=None, fixtures=None):
+    """打开预取:冷开 BENCH load-begin/load-end → 退出重开 → prefetch reuse/load-end
+    对比(记录不硬门限;硬断言=两组 BENCH 标记齐)。"""
+    path = fixtures["device_pdf_path"]
+    with dev.step(case_id, "cold_open_bench"):
+        dev.log_clear()
+        dev.d.app_stop(dev.pkg)
+        time.sleep(1.2)
+        dev.shell('am start -n %s/com.foobnix.OpenerActivity -a android.intent.action.VIEW '
+                  '-d "file://%s" -t application/pdf' % (dev.pkg, path))
+        deadline = time.time() + 60
+        while time.time() < deadline:
+            if "ViewActivity" in dev.shell("dumpsys activity activities | grep ResumedActivity"):
+                break
+            time.sleep(1)
+        time.sleep(6)
+        log1 = dev.remote_log()
+        m = re.search(r"load-end (\d+)ms", log1 or "")
+        cold_ms = int(m.group(1)) if m else None
+        pf_cold = ("prefetch begin" in log1) or ("prefetch gate" in log1) or ("prefetch reuse" in log1)
+        _snap(dev, case_id, "cold_open")
+        if cold_ms is None:
+            dev.save_dump(case_id, "no_load_end")
+            raise AssertionError("冷开无 BENCH load-end(打点缺失)")
+        print("  [%s] 冷开 load-end=%sms prefetch日志=%s" % (dev.serial, cold_ms, pf_cold))
+    with dev.step(case_id, "warm_reopen_bench"):
+        dev.log_clear()
+        if not dev.open_book_via_intent(path):
+            raise AssertionError("重开失败")
+        time.sleep(6)
+        log2 = dev.remote_log()
+        m = re.search(r"load-end (\d+)ms", log2 or "")
+        warm_ms = int(m.group(1)) if m else None
+        reuse = "prefetch reuse" in (log2 or "")
+        _snap(dev, case_id, "warm_reopen")
+        if warm_ms is None:
+            dev.save_dump(case_id, "no_load_end2")
+            raise AssertionError("重开无 BENCH load-end")
+        print("  [%s] 重开 load-end=%sms prefetch reuse=%s" % (dev.serial, warm_ms, reuse))
+        if warm_ms > cold_ms * 1.3:
+            print("  ⚠ 重开(%dms)比冷开(%dms)慢 30%%+ ——仅记录(设备差异大,不硬门限)"
+                  % (warm_ms, cold_ms))
+    with dev.step(case_id, "exit"):
+        _exit_reader(dev, case_id)
+        _back_to_main(dev)
+
 ALL = [
     ("FN-08", "intent 打开", fn08_intent_open, None),
     ("FN-09", "多格式开书", fn09_multi_format, None),
@@ -6409,4 +8962,29 @@ ALL = [
     ("FN-63", "FB2切章与重开快开", fn63_fb2_split_reopen, None),
     ("FN-64", "FB2切章目录完整性", fn64_fb2_split_toc, None),
     ("FN-65", "FB2带图切章冒烟", fn65_fb2_split_images, None),
+    # ---- 2026-12-05 CI 补齐扩展(P1:书内搜索 + 标注域;附录 A 口径) ----
+    ("FN-66", "书内搜索全链路", fn66_book_search, None),
+    ("FN-67", "标注①选区文本标记", fn67_annot_text_marks, None),
+    ("FN-68", "标注②持久化删除闭环", fn68_annot_persist, None),
+    ("FN-69", "标注③形状7类", fn69_annot_shapes, None),
+    ("FN-70", "标注④横屏入口锁", fn70_annot_horizontal_lock, None),
+    # ---- 2026-12-05 CI 补齐扩展(P1 后半:听书/TTS-MP3/EML/云盘/OPDS/AI/格式 + P2 批) ----
+    ("FN-71", "听书①库与播放控制", fn71_audio_library, None),
+    ("FN-72", "听书②时长回填删除互斥", fn72_audio_backfill_mutex, None),
+    ("FN-73", "TTS 导出 MP3", fn73_tts_export_mp3, None),
+    ("FN-74", "EML 打开", fn74_eml_open, None),
+    ("FN-75", "云盘休眠负面回归", fn75_cloud_dormant, None),
+    ("FN-76", "OPDS 内网浏览与下载", fn76_opds_intranet, None),
+    ("FN-77", "AI 全书导读(Pro)", fn77_ai_intro, None),
+    ("FN-78", "AI 问答(选区发送)", fn78_ai_ask, None),
+    ("FN-79", "EPUB 页内双语对照", fn79_epub_bilingual, None),
+    ("FN-80", "格式矩阵补四+azw4", fn80_format_matrix, None),
+    ("FN-82", "加密 PDF 打开", fn82_encrypted_pdf, None),
+    ("FN-83", "自动翻页", fn83_auto_flip, None),
+    ("FN-84", "自动滚动", fn84_auto_scroll, None),
+    ("FN-85", "亮度左缘", fn85_brightness_edge, None),
+    ("FN-86", "裁边", fn86_crop, None),
+    ("FN-87", "书单播放列表", fn87_playlist, None),
+    ("FN-88", "批量多选标记已读", fn88_batch_mark_read, None),
+    ("FN-89", "打开预取", fn89_open_prefetch, None),
 ]

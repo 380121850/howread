@@ -39,6 +39,16 @@ EVT_RE = re.compile(r'HRTEST: evt=(\S+) ts=(\d+)(?:\s+(.*))?$')
 BOUNDS_RE = re.compile(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]')
 
 
+def safe_tag(name):
+    """Windows-safe evidence filename fragment.
+
+    2026-12-06: ST-02 used step names like 'round 1: draw ...'; the ':'
+    made open() fail on Windows, so its screenshots/dumps/hilogs were
+    silently lost (only 0-byte leftovers survived).
+    """
+    return re.sub(r'[\\/:*?"<>|]+', '_', str(name)).strip(' .') or 'x'
+
+
 class TestSkip(Exception):
     """Environment problem — case not counted as failure."""
 
@@ -417,21 +427,24 @@ class HdcDevice:
 
     # ------------------------------------------------------------ evidence
     def screenshot(self, tag='shot'):
-        local = os.path.join(self.evidence_dir, '%s_%d.jpeg' % (tag, int(time.time())))
+        local = os.path.join(self.evidence_dir,
+                             '%s_%d.jpeg' % (safe_tag(tag), int(time.time())))
         self.shell('snapshot_display -f %s' % DEV_TMP_SHOT, timeout=30)
         hdc('-t', self.serial, 'file', 'recv', DEV_TMP_SHOT, local, timeout=60)
         return local
 
     def save_dump(self, tag='dump'):
         tree = self.dump()
-        local = os.path.join(self.evidence_dir, '%s_%d.json' % (tag, int(time.time())))
+        local = os.path.join(self.evidence_dir,
+                             '%s_%d.json' % (safe_tag(tag), int(time.time())))
         with open(local, 'w', encoding='utf-8') as f:
             json.dump(tree, f, ensure_ascii=False, indent=1)
         return local
 
     def save_hilog(self, tag='hilog'):
         out = self.shell('hilog -x', timeout=30)
-        local = os.path.join(self.evidence_dir, '%s_%d.txt' % (tag, int(time.time())))
+        local = os.path.join(self.evidence_dir,
+                             '%s_%d.txt' % (safe_tag(tag), int(time.time())))
         with open(local, 'w', encoding='utf-8') as f:
             f.write(out)
         return local

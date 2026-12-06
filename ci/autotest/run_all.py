@@ -12,6 +12,7 @@ import argparse
 import glob
 import json
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -217,6 +218,62 @@ def push_fixtures(dev, fixtures):
         adb("-s", dev.serial, "push", src, dst, timeout=120)
 
 
+# --- 2026-12-05 CI 补齐:本地 mock 服务(opds/ai),L1/L2 轮次自动起停(FN-76/77/78/79) ---
+def _lan_ip():
+    """设备经 WiFi 回连 PC 的局域网 IP(udp connect 不发包取路由源地址)。"""
+    import socket
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("10.255.255.255", 1))
+        return s.getsockname()[0]
+    except Exception:
+        return "127.0.0.1"
+    finally:
+        s.close()
+
+
+class _ToolMock(object):
+    """cases.yaml <name>.{script,port} 声明的本地 mock 服务。端口已被占用视为复用。"""
+
+    def __init__(self, script, port):
+        self.script = script
+        self.port = int(port)
+        self.proc = None
+
+    def alive(self):
+        import socket
+        try:
+            socket.create_connection(("127.0.0.1", self.port), 0.5).close()
+            return True
+        except Exception:
+            return False
+
+    def ensure(self):
+        """返回 True=本轮新启动,False=复用已有实例;失败返回 False 且 alive()=False。"""
+        if self.alive():
+            return False
+        self.proc = subprocess.Popen([sys.executable, self.script, str(self.port)],
+                                     cwd=os.path.dirname(self.script),
+                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        for _ in range(10):
+            if self.alive():
+                return True
+            time.sleep(0.5)
+        return False
+
+    def stop(self):
+        if self.proc is None:
+            return
+        try:
+            self.proc.terminate()
+            self.proc.wait(timeout=5)
+        except Exception:
+            try:
+                self.proc.kill()
+            except Exception:
+                pass
+        self.proc = None
+
 def case_list(level):
     """返回 [(case_id, name, fn, extra_kwargs)]，按层级选择用例模块。"""
     if level.upper() == "L0":
@@ -326,6 +383,31 @@ def main():
     log("运行标识: %s | flavor=%s pkg=%s level=%s devices=%s" %
         (run_id, args.flavor, pkg, args.level, [d["serial"] for d in devices]))
     fixtures = devices_cfg["fixtures"]
+
+    # --- mock 服务:opds(FN-76 内网 OPDS)/ai(FN-77/78/79 固定回复),端口已被占用则复用 ---
+    mocks = []
+    if args.level.upper() in ("L1", "L2"):
+        ip = _lan_ip()
+        for name in ("opds_mock", "ai_mock"):
+            sec = cases_cfg.get(name) or {}
+            script, port = sec.get("script"), sec.get("port")
+            if not script or not port:
+                continue
+            m = _ToolMock(os.path.join(ROOT, script), port)
+            started = m.ensure()
+            if m.alive():
+                fixtures[name + "_url"] = "http://%s:%d" % (ip, port)
+                if name == "ai_mock":
+                    fixtures["ai_mock_url"] = "http://%s:%d/v1" % (ip, port)
+                    fixtures["ai_mock_model"] = sec.get("model", "howread-test-model")
+                mocks.append(m)
+                log("[mock] %s %s http://%s:%d" % (name, "started" if started else "reused", ip, port))
+            else:
+                log("[mock] ⚠ %s 启动失败,相关用例将按缺依赖处理" % name)
+        if mocks:
+            import atexit
+            atexit.register(lambda: [m.stop() for m in mocks])
+
 
     def worker(meta):
         try:
